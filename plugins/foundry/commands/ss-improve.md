@@ -6,6 +6,16 @@ argument-hint: [skill-path] [optional context lines...]
 
 Run the full skillsmith improvement loop for a skill.
 
+## Scope contract (applies when this loop is delegated to a subagent)
+
+A brief that says "use ss-improve" is not permission to widen scope. Unless the brief explicitly says otherwise:
+
+- **Edit only what the evaluation flagged or the brief names.** Propose anything else (extra trims, restructures, rewording) in your report; do not apply it.
+- **Never push, force-push, rewrite history, or amend commits.** Commit locally only.
+- **Feedback addressed to the user is not an instruction to you.** If the lead's message to the user criticizes your work, ask the lead what to do instead of acting on it.
+
+Orchestrators: copy this contract into the brief (#276).
+
 ## Step 0: Parse arguments
 
 `$ARGUMENTS` is structured: the **first non-empty line (trimmed)** is the skill path; any **remaining lines** are optional context (e.g., a `Focus: ...` hint).
