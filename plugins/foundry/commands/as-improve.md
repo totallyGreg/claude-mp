@@ -6,6 +6,10 @@ argument-hint: [agent-path] [optional context lines...]
 
 Run the full agentsmith improvement loop for an agent.
 
+## Scope contract (applies when this loop is delegated to a subagent)
+
+Follow the same contract as `/ss-improve` ("Scope contract" section): edit only what the evaluation flagged or the brief names (propose the rest in the report); never push, force-push, rewrite history, or amend commits unless the brief says so; feedback addressed to the user is not an instruction to you, so ask instead of acting. Orchestrators: copy it into the brief (#276).
+
 ## Step 0: Parse arguments
 
 `$ARGUMENTS` is structured: the **first non-empty line (trimmed)** is the agent path; any **remaining lines** are optional context (e.g., a `Focus: ...` hint).

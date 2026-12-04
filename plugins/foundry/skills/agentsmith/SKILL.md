@@ -3,7 +3,7 @@ name: agentsmith
 description: This skill should be used when users ask to "evaluate my agent", "improve agent quality", "agent metrics", "check agent description", "agent isn't triggering", "validate agent", "agent score", "as-evaluate", "as-improve", "agent quality", "fix agent description", or "why isn't my agent triggering". Provides agent quality evaluation with 3 scored dimensions and an improvement loop that orchestrates skillsmith and marketplace-manager. Do NOT use for skill evaluation — route to skillsmith instead. Do NOT use for agent creation — route to plugin-dev:agent-development instead.
 metadata:
   author: J. Greg Williams
-  version: "1.2.1"
+  version: "1.3.0"
 compatibility: Requires python3 and uv for script execution
 license: MIT
 ---
@@ -63,6 +63,8 @@ uv run scripts/evaluate_agent.py agents/my-agent.md
 7. **Update README** — add version history row to plugin README.md
 8. **Version bump** — bump `plugin.json` (agents inherit plugin version)
 9. **Check bumps** — `validate.py --check-versions` confirms every changed plugin and skill is bumped (the pre-commit hook enforces it)
+
+When delegating `/as-improve` to a subagent, include the "Scope contract" from `commands/ss-improve.md` in the brief (#276).
 
 ## Agent File Patterns
 

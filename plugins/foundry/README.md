@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.3.0 | [#276](https://github.com/totallyGreg/claude-mp/issues/276): Scope contract for delegated improve loops: edit only what was flagged, never push or rewrite history, user-addressed feedback is not an instruction. Added to `/ss-improve` and `/as-improve`; skillsmith and agentsmith tell orchestrators to put it in the brief. A restricted improve-loop agent type is deferred. Scores: skillsmith 95, agentsmith 98 |
 | 2.2.0 | [#237](https://github.com/totallyGreg/claude-mp/issues/237): marketplace-manager 5.2.0 — the pre-commit hook fails when a plugin, skill or agent is renamed or removed without listing the old name in `.stale-names.json`; `validate.py --check-versions --fix` adds it. Score 100 |
 | 2.1.1 | [#237](https://github.com/totallyGreg/claude-mp/issues/237): old names removed from live docs. skillsmith 6.13.1 (`attache:gtd-coach` example), agentsmith 1.2.1 (calibration row labelled `attache (pre-#167)`), skill-observer examples use gtd-coach. Scores unchanged: skillsmith 95, agentsmith 98 |
 | 2.1.0 | [#219](https://github.com/totallyGreg/claude-mp/issues/219): align with current Anthropic skill guidance. skillsmith 6.13.0 (description scoring: third person, `when_to_use`, 1,536-char cap, broader trigger-phrase detection; PEP 723 only for entry points; Claude Code extensions reference), agentsmith 1.2.0 (ignored plugin-agent fields), marketplace-manager 5.1.0 (command `argument-hint` check, command wrapper scaffold). `/ss-validate --strict` also runs `claude plugin validate` |
@@ -106,7 +107,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 ### Current Metrics
 
-**Score: 95/100** (Excellent) — 2026-10-18
+**Score: 95/100** (Excellent) — 2026-12-04
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -116,6 +117,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 6.14.0 | 2026-12-04 | [#276](https://github.com/totallyGreg/claude-mp/issues/276) | Delegation pointer to the improve-loop scope contract | 100 | 100 | 100 | 100 | 100 | 95 |
 | 6.13.0 | 2026-10-18 | [#219](https://github.com/totallyGreg/claude-mp/issues/219) | Description scoring follows current Claude Code docs: any third-person phrasing passes (no "This skill should be used when" required), trigger phrases count from `when_to_use` too and are no longer limited to a 29-verb whitelist, length checks the 1,536-char listing cap. PEP 723 required only for entry points (hook + evaluator). New `claude_code_skill_extensions.md`; spec reference refreshed; init templates lead with the capability and hint invocation controls. 6.13.1: `attache:gtd-coach` replaces `omnifocus-manager:gtd-coach` in skill_patterns.md | 100 | 100 | 100 | 100 | 100 | 95 |
 | 6.12.0 | 2026-09-29 | - | Fix eval score discrepancy: conciseness measures the SKILL.md body, not the full file including frontmatter. `--store-metrics` injected its metric block into frontmatter, inflating line/token counts and lowering conciseness (and overall) on the next eval — evaluation is now idempotent (eval→store→eval yields a stable score). Surfaced by mise-tooling reporting 98 on display but 97 on receipt/verify. +v6.12.1 (2026-09-29): integration and workflow guides describe version-bump checks instead of marketplace.json sync ([#193](https://github.com/totallyGreg/claude-mp/issues/193)) | 100 | 100 | 100 | 100 | 100 | 90 |
 | 6.11.0 | 2026-07-23 | [#191](https://github.com/totallyGreg/claude-mp/issues/191) | Verifiable eval receipts: `--write-receipt` records score + content hash + provenance to `.skillsmith-receipt.json`; `--verify [--expect-score]` fails on stale/mismatched/README-inconsistent scores; `--update-readme` auto-writes a receipt. Anti-confabulation guidance in Step 6. Resolves confabulated-score friction (2026-06-10) | 100 | 100 | 100 | 100 | 100 | 100 |
@@ -157,7 +159,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-10-18
+**Score: 98/100** (Excellent) — 2026-12-04
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -167,6 +169,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.3.0 | 2026-12-04 | [#276](https://github.com/totallyGreg/claude-mp/issues/276) | Delegation pointer to the improve-loop scope contract | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-10-18 | [#219](https://github.com/totallyGreg/claude-mp/issues/219) | Warn when a plugin-shipped agent sets `hooks`, `mcpServers` or `permissionMode` (ignored by Claude Code for plugin agents). 1.2.1: calibration table row renamed to `attache (pre-#167)` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.1.0 | 2026-09-29 | - | Add code examples, agent-improvement-guide.md reference with delegation model and improvement patterns. +v1.1.1 (2026-07-23): receipts-not-narration guidance in the improvement loop — report only tool-produced scores, require raw eval output from delegated subagents +v1.1.2 (2026-09-29): improvement loop ends with a version-bump check instead of sync.py ([#193](https://github.com/totallyGreg/claude-mp/issues/193)) | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.0.0 | 2026-04-28 | - | Initial release — agent evaluation with 3 quality dimensions | 100 | 80 | 100 | 85 | 100 | 93 |

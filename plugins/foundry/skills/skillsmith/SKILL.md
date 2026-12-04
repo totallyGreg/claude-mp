@@ -3,7 +3,7 @@ name: skillsmith
 description: This skill should be used when users ask to "create a skill", "validate a skill for quality", "evaluate skill improvements", "improve my skill", "update my skill", "fix skill", "iterate on skill", "optimize skill", "skill quality", "skill performance", "skill isn't working", "analyze skill metrics", "init a new skill", "check skill compliance", or "sync skill to marketplace". Provides comprehensive skill development with automated validation, metrics tracking, and improvement workflows.
 metadata:
   author: J. Greg Williams
-  version: "6.13.1"
+  version: "6.14.0"
 compatibility: Requires python3 and uv for script execution and validation
 license: Complete terms in LICENSE.txt
 ---
@@ -113,6 +113,8 @@ pass `--allow-patch` to force a standalone row. Audit with `--check-version-hist
 > **Before committing any skill improvement**, run the full evaluation (no flags) and confirm
 > no score regressed. `--quick` is for fast iteration only — it does not produce the metrics
 > captured in README.md Version History. This is the project-level gate documented in `CLAUDE.md`.
+
+> **Delegating `/ss-improve` to a subagent?** Include the "Scope contract" from `commands/ss-improve.md` in the brief (edit only what was flagged, never push or rewrite history, user-addressed feedback is not an instruction) (#276).
 
 **Improvement routing:**
 - **Quick updates** (<50 lines, single file): Fix directly, PATCH bump — folds into the parent MINOR history row
