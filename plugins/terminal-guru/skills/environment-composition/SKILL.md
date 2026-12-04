@@ -2,7 +2,7 @@
 name: environment-composition
 description: This skill should be used when the user asks to "compose tools", "automate this workflow", "make this repeatable", "what patterns do you see", "pipe through fzf", "what tools am I using", "configure sesh.toml", "create a dev environment", "build a session template", "set up sesh config", "clean up worktrees", "resume my session", "should this be a function or a task", "make a droplet", "drag and drop script", "folder action", "run a script when files land in a folder", "Finder Quick Action", "right-click menu item", or needs help composing workflows from existing CLI tools. Also trigger on fzf composition, workflow discovery, pattern graduation, tool landscape, sesh wildcards, or wrapping a script (even one calling Apple's `fm`) in a Finder droplet or Folder Action. Do NOT use for tmux display or keybindings (use terminal-emulation). Do NOT use for worktree lifecycle (use chronicle). Do NOT use for signals or logging (use signals-monitoring). Do NOT use for mise config or tasks (use mise-tooling).
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # Environment Composition
@@ -64,6 +64,8 @@ See `references/claude_cli_composition.md` for session management, project confi
 Four lifecycle categories: setup/resume, worktree composition, teardown, and decay detection.
 
 See `references/workflow_patterns.md` for patterns, commands, and diagnostic checklists.
+
+Before editing anything under `$HOME`, check for a dotfile manager (`command -v yadm`); tracked files are committed with `yadm add <file>` / `yadm commit`, never `git`. See `references/dotfile_managers.md`.
 
 ### 7. macOS Finder Surfaces
 
@@ -135,6 +137,7 @@ See `references/macos_finder_surfaces.md` for the script contract, exit contract
 - **`sesh_config_guide.md`** — Comprehensive sesh v2.24+ reference: config system, subcommands, picker integrations, naming strategy
 - **`claude_cli_composition.md`** — Claude CLI features for environment composition: session management, project config, worktree integration
 - **`workflow_patterns.md`** — Environment lifecycle patterns: setup, worktree composition, teardown, decay detection
+- **`dotfile_managers.md`** — Detect yadm (or other dotfile manager) before editing under `$HOME`; `yadm add`/`yadm commit` flow, never `git` in `$HOME`
 - **`macos_finder_surfaces.md`** — Script → Finder droplet / Folder Action / Quick Action / launchd; core-script contract, generator usage, gotchas, `fm` receipt example
 
 ### scripts/

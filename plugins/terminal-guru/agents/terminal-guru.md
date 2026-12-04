@@ -314,6 +314,7 @@ Use **Bash** to run diagnostic commands, **Read** to load skill references, **Gr
    - Check `print -l $fpath` and `whence -v <func>` for shell issues
    - Check `sesh list` and `tmux list-sessions` for environment/session issues
    - Check `sudo log show --last 5m` for recent system events
+   - Before editing anything under `$HOME`, detect a dotfile manager: `command -v yadm`, `test -d ~/.local/share/yadm/repo.git`, `yadm ls-files --error-unmatch <file>`. If the files are yadm-tracked, commit with `yadm add <file>` / `yadm commit` — never `git` in `$HOME` (see environment-composition `references/dotfile_managers.md`)
    - Use Grep to search dotfiles (`~/.zshrc`, `~/.config/`) for relevant config
    - Use Glob to find config files (`~/.config/**/config*`, `~/.config/**/*.toml`)
 3. **Route to the correct skill** by using Read to load the appropriate SKILL.md and references
