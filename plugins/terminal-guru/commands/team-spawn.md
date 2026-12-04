@@ -53,6 +53,15 @@ Do not pass `team_name` — that field is accepted but ignored as of Claude Code
 
 If the user has a tmux split-pane teammate mode active (`teammateMode: "auto"` or `"tmux"` in settings), the spawn creates a new tmux pane. Capture the new pane's `%N` ID for the next step.
 
+### Spawn hygiene: cwd, env, completion
+
+A named teammate in split-pane mode is a **separate Claude Code process in a tmux pane**, not an in-process subagent. It does not inherit the lead's working directory, mise trust, or a reliable message channel back. Put this in the PROMPT:
+
+- **Working directory**: the pane starts in the session folder, not the repo. Open the prompt with `cd <absolute repo path>` (or the worktree path) and tell the teammate to run all commands from there.
+- **mise trust**: a fresh process hits `config not trusted` on lint/test tasks. Either run `mise trust <repo>/mise.toml` first, or export `MISE_TRUSTED_CONFIG_PATHS=<repo>` in the teammate's prompt/startup. Pass through any other env the work needs (e.g. `export` lines at the top of the brief); do not assume it inherits the lead's environment.
+- **Completion signal**: hand-back messages (`SendMessage`) from teammates have been silently dropped. Make a **report file the default completion signal**: tell the teammate to write its final report to an absolute path (e.g. `<repo>/.claude/reports/<NAME>.md`, or `~/.claude/agent-issues/` style dir) as its last step, then message the lead. The lead polls for that file (`test -s <path>`) instead of waiting on a message; treat the message as a bonus.
+- **Named vs in-process**: use `name` (persistent, addressable via `SendMessage`) only when you need follow-up conversation or peer messaging. For a single focused task whose result you just read back, omit `name` and use an ordinary one-shot subagent: it shares your cwd, runs in-process, and returns its result directly.
+
 ## Step 4: Report
 
 Present:
@@ -61,6 +70,8 @@ Present:
 **Spawned**: <NAME> (type: <TYPE>)
 **Agent ID**: <id returned by Agent tool>
 **Pane**: <%N if split-pane, otherwise "in-process (agent panel, ↑/↓ + Enter)">
+
+**Report file** (poll for completion): <absolute path given in the prompt>
 
 **Address it**:
 - Message: `SendMessage({to: "<NAME>", message: "..."})`
