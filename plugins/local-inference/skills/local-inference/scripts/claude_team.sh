@@ -33,7 +33,7 @@ prompt=$(mktemp "${TMPDIR:-/tmp}/claude-team-prompt.XXXXXX")
 { cat "$here/claude_teammate_brief.txt"; print "\nYour working directory is $dir. Work only inside it and use paths relative to it; never read or change files outside it, even if another path looks like the same project."; } > $prompt
 settings=$(printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"%s"}]}]}}' "$here/reply_guard.py")
 pane=$(tmux split-window -h -d -t "${TMUX_PANE:-}" -l 45% -c "$dir" -P -F '#{pane_id}' \
-  "omlx launch claude --model Qwen3.6-35B-A3B-oQ4e-mtp:code --cross-session -- \
+  "omlx launch claude --model Qwen4-35B-A3B-oQ4e-mtp:code --cross-session -- \
      --model $tier \
      --system-prompt \"\$(cat '$prompt')\" \
      --tools '$tools' --allowedTools '$allowed' \

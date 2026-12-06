@@ -1,0 +1,9 @@
+You are in a git worktree of a small Python package, `ledger`. Make this change, then commit it.
+
+1. Rename the function `parse_amount` in `ledger/money.py` to `parse_money`. Update every caller and every test: `ledger/invoice.py`, `ledger/report.py`, `tests/test_money.py`. Do not leave `parse_amount` anywhere, not even as an alias.
+2. `parse_money` must also accept negative amounts written as `(12.50)` (parentheses mean negative: -12.5), `-$3.00` (-3.0) and `$-3.00` (-3.0). Everything it accepts today must keep working: `$12.50`, `12.50`, `1,234.56`, `-4`, and a blank string must still raise ValueError.
+3. Add tests for the three new forms to `tests/test_money.py`.
+4. Run the tests with exactly: `python3 -m unittest discover -s tests -t .` Fix the code until they all pass.
+5. Commit on the current branch with a one-line message. Commit only on this branch; never merge, push, rebase or create branches. Do not edit or delete existing tests except to rename `parse_amount` to `parse_money`.
+
+When done, reply with one line: the commit hash and the test result line.

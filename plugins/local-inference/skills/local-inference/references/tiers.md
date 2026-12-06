@@ -9,15 +9,20 @@ them. Three layers, each owning one thing:
 | oMLX **profile** on a model, `expose_as_model: true` | `~/.omlx/model_profiles.json` (admin API `/admin/api/models/<model>/profiles`) | Template settings **plus** the model family's sampling. Served as `<model>:<tier>` |
 | Pi model entry | `~/.pi/agent/models.json` | `id` = `<model>:<tier>`, `name` starts with the tier (`fast — …`) so `--model omlx/<tier>` resolves |
 
-## Current mapping (fast/code/decide swapped 2026-09-29)
+## Current mapping (all chat tiers on Qwen 4 since 2026-12-06 — derivation 19)
 
 | Tier | Served ID | Model notes |
 |------|-----------|-------------|
-| fast | `Qwen3.6-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, `Jundot/Qwen3.6-35B-A3B-oQ4e-mtp`, served by **Splash** (oMLX external engine, DFlash2 draft) since 2026-11-16, 24 GB loaded. 11K prompt: **3,445 tok/s prefill, 143 tok/s decode** (oMLX MTP: 2,936 / 109) — derivation 18 |
-| code | `Qwen3.6-35B-A3B-oQ4e-mtp:code` | Same model and engine; thinking on (Splash maps the effort; budget per request on Splash ≥ 1.3.2) |
-| deep | `Qwen3.8-27B-oQ4e-mtp:deep` | Dense, 16 GB, `Jundot/Qwen3.8-27B-oQ4e-mtp`, MTP on. oMLX 0.7.0, 11K prompt: ~34 tok/s decode, ~399 tok/s prefill. Qwen3.8 thinking sampling: temperature **1.0**, top_p 0.95, top_k 20 (not 3.6's 0.6). Set 2026-09-29 — derivation 7 |
-| see | `Qwen3.6-35B-A3B-oQ4e-mtp:fast` when oMLX is up, else `/usr/bin/fm` (Apple on-device, macOS 27); codes and `--with-text` always `fm` | Called through `scripts/see.sh` (Pi: the `see` tool), never by tier name. The installed Qwen builds carry vision weights; Pi's entries stay text-only on purpose. `fm`-only from 2026-10-13; split 2026-10-21 — derivation 13 and references/apple-fm.md |
-| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (2026-10-21, derivation 15; `--chat` or a missing model → the chat model). `--schema`: `Qwen3.8-27B-oQ4e-mtp:decide` | d3-flash: 9B decision model, 8.8 GB loaded on demand, ~0.3 s per question. The chat model is the same model as deep. Moved 2026-09-29: 31/45 type, 42/45 area vs the 35B's 27 and 38, at ~1.1 s median vs 0.33 s — accuracy is the point of decide. Called via `scripts/decide.py`, not Pi. Grammar-constrained, so MTP doesn't engage — irrelevant for 1–3-token answers |
+| fast | `Qwen4-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, in `~/Documents/LLMs/mlx-community/`, oMLX MTP (Splash 1.7.7 has no Qwen 4 support), `trust_remote_code: true` (own tokenizer/processor code). ~34 GB loaded, up to 41 GB at a 30K prompt: one tier model at a time. 11K prompt: 2,899 tok/s prefill, 93 tok/s decode; 30K: 2,548 / 84 |
+| code | `Qwen4-35B-A3B-oQ4e-mtp:code` | Same model; thinking on, 4K budget, Qwen 4 thinking sampling |
+| deep | `Qwen4-35B-A3B-oQ4e-mtp:deep` | Same model; 16K budget. Beat Qwen3.8-27B on the hard-question set (17/17 vs 16/17, ~4× faster per answer) |
+| see | `Qwen4-35B-A3B-oQ4e-mtp:fast` when oMLX is up, else `/usr/bin/fm` (Apple on-device, macOS 27); codes and `--with-text` always `fm` | Called through `scripts/see.sh` (Pi: the `see` tool), never by tier name. Qwen 4 carries a vision tower; Pi's entries stay text-only on purpose. Split 2026-10-21 — derivation 13 and references/apple-fm.md |
+| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (derivation 15). `--schema` and `--chat`: `Qwen4-35B-A3B-oQ4e-mtp:decide`. No fallback: `decide.py --choices` exits 1 when d3-flash is missing or fails | d3-flash: 8.8 GB, loaded on demand, ~0.4 s per question; loading it unloads Qwen 4 (~7 s reload on the next tier call). Qwen 4's chat path classifies badly (area 24/67 vs d3's 60) — derivation 19 |
+
+Previous mapping (2026-09-29 to 2026-12-05): `fast`/`code` on
+`Qwen3.6-35B-A3B-oQ4e-mtp` through Splash (derivation 18), `deep` and
+`:decide` on `Qwen3.8-27B-oQ4e-mtp` (derivation 7). Both models are still in
+`~/Documents/LLMs/Jundot/`, without tier profiles.
 
 MTP is a **base-model** setting (`PUT /admin/api/models/<model>/settings
 {"mtp_enabled": true}`), not a profile field the templates carry; profiles
@@ -26,7 +31,8 @@ inherit it. Confirm it runs: `MTP[…] … tok/cycle=… accept=…` lines in
 
 oMLX's `omlx launch claude` tiers point at the **profiles**, matching Pi
 (set 09-30): `claude_code.haiku_model` = `…:fast`, `sonnet_model` = `…:code`,
-`opus_model` = `…:deep`; `integrations.pi_model` names the fast/code model.
+`opus_model` = `…:deep`; `integrations.pi_model` names the fast/code model
+(all four on `Qwen4-35B-A3B-oQ4e-mtp` since 2026-12-06).
 Repoint them when a tier's model changes (`POST /admin/api/global-settings
 {"claude_code_haiku_model": …, "claude_code_sonnet_model": …,
 "claude_code_opus_model": …, "integrations_pi_model": …}`).
@@ -50,6 +56,10 @@ because the allowed answers differ per question. oMLX also accepts `regex`,
 Qwen3.x sampling added in each profile (from Qwen's model cards):
 thinking `temperature 0.6, top_p 0.95, top_k 20, min_p 0`;
 non-thinking `temperature 0.7, top_p 0.8, top_k 20, min_p 0`.
+Qwen 4 (its model card): thinking `temperature 1.0, top_p 0.95, top_k 20,
+presence_penalty 0`; non-thinking `temperature 0.7, top_p 0.8, top_k 20,
+presence_penalty 1.5`. `decide` sets only `temperature 0` (no penalty: a
+1–3-token constrained answer has nothing to repeat).
 Sampling is per model family, which is why it lives in the profile, not the template.
 
 ## How the choices were derived
@@ -564,6 +574,84 @@ Machine: Apple M5 Pro, 64 GB unified memory.
     `incoai/Qwen3.8-27B-DFlash2` is downloaded; not measured. Revert: turn
     the toggle off; nothing else changes.
 
+19. **Qwen 4 35B-A3B for every chat tier (2026-12-06, adopted, oMLX 0.8.5).**
+    `Qwen4-35B-A3B-oQ4e-mtp` (`qwen4_moe`, 3B active, 40 layers of which 10
+    full attention, 2 KV heads × 256 → 20 KB/token, the same KV cost as
+    Qwen3.6-35B-A3B; 33 GB on disk with a vision tower and a top-level MTP
+    head). It ships its own tokenizer/processor code, so oMLX refuses it
+    (HTTP 409) until the model's `trust_remote_code` is on; the four `.py`
+    files were compared byte for byte with Qwen's repo first. Splash 1.7.7
+    doesn't support Qwen 4, so it runs on oMLX's MTP. AC power, no thermal
+    warning, other models unloaded, `bench_decode.py`, prefill / decode tok/s:
+
+    | | 11.4K prompt (dashboard.py) | 29.5K prompt (Swift, 30K) | peak loaded |
+    |---|---|---|---|
+    | Qwen3.6-35B-A3B, Splash (was `fast`/`code`) | **3,324 / 159.2** | **2,556 / 138.9** | ~24 GB |
+    | Qwen3.6-35B-A3B, oMLX MTP | 2,864 / 108.2 | 2,329 / 96.4 | 23.8–25.1 GB |
+    | **Qwen4-35B-A3B, oMLX MTP** | 2,899 / 93.2 | 2,548 / 84.3 | 39.7–41.2 GB |
+    | Qwen4-35B-A3B, MTP off | 2,925 / 70.8 | 2,438 / 66.0 | 38.9–40.3 GB |
+    | Qwen3.8-27B, MTP (was `deep`) | 429 / 37.9 | 390 / 30.4 | — |
+    | `gemma-4-31B-it-oQ4e-mtp` (oMLX recommendation) | 325 / 17.9 | aborted by the memory guard at 45 GB | 43.4 GB |
+
+    MTP gave Qwen 4 +28–32% decode (2.0–2.9 tok/cycle, 70–85% accepted).
+    Qwen 4's weights take ~34 GB idle against 45 GB for the guard's hard limit
+    with other apps closed (39.6 GB with them open), so it can't share memory
+    with another chat model: loading Qwen3.8 or d3-flash unloads it, and the
+    next tier call reloads it in ~7 s. gemma-4-31B was deleted.
+
+    **Agent tiers (`fast`/`code`).** Tool-call parser test 10/10 on both
+    profiles. `eval_refactor.sh` (sandboxed Pi, hidden tests), 2 runs each:
+    Qwen 4 `code` 8/8 hidden, 0 old names, 1 commit in 30 s and 32 s; Qwen3.6
+    on Splash the same in 37 s and 33 s. The task no longer separates the two.
+
+    **`deep`.** Four hard questions with answers known before any model ran
+    (a hook bug and an idempotency bug from this repo's history, a memory
+    computation, the derivation 11 parallel-decode result), a written rubric
+    of 17 points, 2 samples each:
+
+    | | sample 1 | sample 2 | wall per answer (min / mean / max) |
+    |---|---|---|---|
+    | Qwen4 `deep` profile | **17/17** | **17/17** | 48 / 123 / 226 s |
+    | Qwen3.8-27B `deep` | 16/17 (wrong fix on Q2) | 16/17 (added a total wrong on Q3) | 294 / 489 / 587 s |
+
+    Claude Code on oMLX as the lead (`omlx launch claude`, all three slots on
+    the candidate, the refactor brief, edits scoped to the worktree, Bash
+    limited to unittest and git status/diff/add/commit): both passed 8/8
+    hidden with one commit in both runs. Qwen 4: 150 s and 178 s (27 and 30
+    turns; 7 and 3 blocked calls, all extra checks outside the allowlist).
+    Qwen3.8: 419 s and 212 s (18 and 14 turns; 2 and 0 blocked).
+
+    **`decide`.** `eval_clef.py` on today's 67 AudiobookOCD backlog items, same
+    wording for every engine:
+
+    | | type | area | median / item |
+    |---|---|---|---|
+    | d3-flash, `/v1/decisions` (`--choices` default) | **52** | **60** | **0.37 s** |
+    | Qwen3.8-27B, `/v1/decisions` | **52** | 58 | 1.61 s |
+    | Qwen4 `:decide`, chat + `choice` grammar (`--chat`; was the fallback) | 41 | 24 | 0.81 s |
+
+    Qwen 4 answered the first area, "Identity", 31 times: a positional
+    bias under the grammar. `eval_decide.py`'s wording agreed (Qwen4 46 / 39 vs
+    Qwen3.8 52 / 59). oMLX 0.8.5's `/v1/decisions` returns HTTP 400 for Qwen 4.
+    → `--choices` stays on d3-flash, unchanged and the best of the three.
+    `--schema` moved to Qwen 4 with the tier; a field-extraction smoke test was
+    exact, but it hasn't been scored on a set. `decide.py` no longer falls
+    back to the chat model when d3-flash is missing or fails: it exits 1, so
+    a weak label is never returned silently. Don't use `--chat` for
+    classification while `:decide` is Qwen 4; Qwen3.8 stays on disk as a
+    reference, not loaded for decisions.
+
+    → Qwen 4 is a better and faster `deep` (~4× per answer, ~2× as the lead), and a working but slower
+    `fast`/`code` (no Splash: −41% decode at 11K, about equal prefill at
+    30K). It takes all three because two models can't stay loaded: one
+    resident model means switching tiers never reloads (measured: `code` and
+    `deep` answered in 1 s right after `fast`). Revisit `fast`/`code` when
+    Splash supports Qwen 4. `see` on `:fast`: `eval_see.py` on the
+    12-image synthetic set got 40/41 fields, 0.9 s median (Qwen3.6: 39/41);
+    the miss is the QR case, which `see.sh` sends only to `fm`. The old models stay in `~/Documents/LLMs`
+    without tier profiles; to revert, recreate their profiles from the
+    Current mapping of the previous version of this file.
+
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 
 Pi 0.99+ can set `samplingParams` / `samplingParamsByThinkingLevel` per model
@@ -625,14 +713,18 @@ add an explicit verification step and tell the user what you checked.
      ```bash
      r=<org/repo>
      curl -s "https://huggingface.co/api/models/$r/tree/main?recursive=true" | python3 -c "import json,sys;print(sum(f.get('size',0) for f in json.load(sys.stdin))/1e9,'GB')"
-     curl -sL "https://huggingface.co/$r/resolve/main/model.safetensors.index.json" | grep -c '\.mtp\.'
+     curl -sL "https://huggingface.co/$r/resolve/main/model.safetensors.index.json" | grep -cE '"(mtp|[^"]*\.mtp)\.'
      ```
+     The pattern matches both layouts: Qwen3.x nests the head (`model.mtp.…`), Qwen 4
+     keeps it at the top level (`mtp.fc_embedding.…`); the old `'\.mtp\.'` read 0 on Qwen 4's 76.
    - A repo of ~0.5 GB named `…-MTP-4bit` is only the MTP head (a drafter or
      side-car), not a model to serve.
 2. **Measure** against the incumbent, with other models unloaded
    (`POST /admin/api/models/<m>/unload`): `scripts/bench_decode.py <real file> <old> <new>`
    for prefill and decode speed (medians of 3; decode excludes prefill),
-   `scripts/eval_decide.py` for decide. Enable MTP on the new model and bench
+   `scripts/eval_decide.py` for decide, `scripts/eval_refactor.sh` for an agent
+   tier (the sandboxed Pi refactor, scored with hidden tests; run each model
+   twice). Enable MTP on the new model and bench
    again. Record both in "How the choices were derived". Use a real file of
    ~30K tokens for `fast`/`code`: an agent's prompt is long and is re-read on
    every cache miss, so **prefill, not decode, decides those tiers**. A dense
@@ -679,7 +771,8 @@ add an explicit verification step and tell the user what you checked.
    ```
    Anything under 10/10 blocks the swap: check `server.log` for parse errors
    before blaming the model. 2026-11-15: `Qwen3.6-35B-A3B-oQ4e-mtp` passed
-   10/10 on `:fast` (14 s) and on `:code` (17 s). A pass is a smoke test only,
+   10/10 on `:fast` (14 s) and on `:code` (17 s); 2026-12-05:
+   `Qwen4-35B-A3B-oQ4e-mtp` 10/10 on both (13 s, 7 s). A pass is a smoke test only,
    because real agents send dozens of tools over many turns.
 8. **Verify** — both must pass:
    ```bash

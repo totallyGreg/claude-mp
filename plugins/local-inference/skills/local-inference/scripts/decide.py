@@ -10,8 +10,10 @@
     cat item.txt | decide.py --choices bug,improvement --system "Classify the backlog item."
 
 With --choices the answer is exactly one of the choices: oMLX's decision model
-(d3-flash, `/v1/decisions`) picks it, or — when that model isn't installed,
-fails, or --chat is given — the `:decide` chat model under a choice grammar.
+(d3-flash, `/v1/decisions`) picks it. If d3-flash isn't served or fails, it
+exits 1: no silent fallback, because the `:decide` chat model classifies badly
+(area 24/67 vs 60; references/tiers.md derivation 19). --chat asks that chat
+model under a choice grammar on purpose.
 With --schema it is JSON matching the schema, always from the chat model.
 Exit 1 on error.
 
@@ -102,12 +104,16 @@ def main() -> int:
 
     try:
         key = api_key()
-        if a.choices and not a.chat and any(m["id"] == DECISION_MODEL for m in call("/models", key)["data"]):
+        if a.choices and not a.chat:
+            if not any(m["id"] == DECISION_MODEL for m in call("/models", key)["data"]):
+                raise RuntimeError(f"{DECISION_MODEL} is not served; install it, or pass --chat "
+                                   "to use the chat model (weak at classification)")
             try:
                 print(decision(key, a.system, question, constraint["choice"]))
-                return 0
             except Exception as e:  # noqa: BLE001
-                print(f"decide: {DECISION_MODEL} failed ({e}); using the chat model", file=sys.stderr)
+                raise RuntimeError(f"{DECISION_MODEL} failed ({e}); retry, or pass --chat "
+                                   "to use the chat model (weak at classification)") from e
+            return 0
         print(chat(key, a.system, question, constraint))
     except Exception as e:  # noqa: BLE001 — one line for the caller, not a traceback
         print(f"decide: {e}", file=sys.stderr)

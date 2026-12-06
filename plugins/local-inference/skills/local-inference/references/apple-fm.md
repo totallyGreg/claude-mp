@@ -45,8 +45,8 @@ $S --fm … | --omlx …                                # force a backend
 ```
 
 **Two backends (since 2026-10-21).** Text with a schema and plain vision go
-to oMLX's `:fast` profile when the server is up — its Qwen3.6 build reads
-images — and fall back to `fm` when it is down (silently) or fails (with a
+to oMLX's `:fast` profile when the server is up — its model reads images
+(Qwen3.6 until 2026-12-05, Qwen 4 since: 40/41 fields, tiers.md derivation 19) — and fall back to `fm` when it is down (silently) or fails (with a
 note on stderr). Codes and `--with-text` always use `fm`: the vision model
 made up a QR payload, and `read_text` must come from a real OCR tool to be
 independent evidence. On the synthetic set, `:fast` matched `fm`'s accuracy
