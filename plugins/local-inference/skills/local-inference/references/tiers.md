@@ -632,7 +632,9 @@ add an explicit verification step and tell the user what you checked.
 2. **Measure** against the incumbent, with other models unloaded
    (`POST /admin/api/models/<m>/unload`): `scripts/bench_decode.py <real file> <old> <new>`
    for prefill and decode speed (medians of 3; decode excludes prefill),
-   `scripts/eval_decide.py` for decide. Enable MTP on the new model and bench
+   `scripts/eval_decide.py` for decide, `scripts/eval_refactor.sh` for an agent
+   tier (the sandboxed Pi refactor, scored with hidden tests; run each model
+   twice). Enable MTP on the new model and bench
    again. Record both in "How the choices were derived". Use a real file of
    ~30K tokens for `fast`/`code`: an agent's prompt is long and is re-read on
    every cache miss, so **prefill, not decode, decides those tiers**. A dense
