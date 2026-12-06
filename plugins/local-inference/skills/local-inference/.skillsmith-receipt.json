@@ -1,6 +1,6 @@
 {
   "skill_name": "local-inference",
-  "content_hash": "b1ac9deff758b516271c53789284697c3d40c6f338764cbc476e2f082f6f10f3",
+  "content_hash": "ea1c4594e1f815101dbec9ad3eb0f1df6cc44b14ff7b48cec0aa28bfcfc75a38",
   "score": 94,
   "metrics": {
     "conciseness": 83,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.13.1",
-  "date": "2026-11-16"
+  "tool_version": "6.14.0",
+  "date": "2026-12-05"
 }

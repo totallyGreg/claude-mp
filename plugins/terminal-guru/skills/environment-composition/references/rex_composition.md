@@ -69,7 +69,7 @@ rex block close "$id"
 The tmux side and the rules each piece came from:
 
 - terminal-guru `/team-spawn` (`commands/team-spawn.md`): spawn hygiene (cwd, mise trust, env), the report file as completion signal, named teammate vs one-shot subagent.
-- local-inference plugin, `local-inference/SKILL.md`: which tasks a local model can take, the Pi teammate (`pi_team.sh`, tmux-only for now), and **Verify — always**.
+- local-inference plugin, `local-inference/SKILL.md`: which tasks a local model can take, the Pi teammate (`pi_team.sh spawn`, which uses a labelled Rex block when `$REX_BLOCK` is set), and **Verify — always**.
 - handoff plugin, `references/tmux-targeting.md`: finding the target pane and the two-call text + Enter delivery.
 
 ## Graduating a Rex layout
