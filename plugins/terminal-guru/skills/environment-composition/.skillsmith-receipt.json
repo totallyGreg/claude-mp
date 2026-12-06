@@ -1,6 +1,6 @@
 {
   "skill_name": "environment-composition",
-  "content_hash": "9e0e2af23a962ee437ce44a09fe51652982d3630ee694cf72c98a4d6daf3f7cf",
+  "content_hash": "824672bd6d3624c2880d26f41b45b683d4fdeb4e223e43a4da14b2e0d376b5b0",
   "score": 90,
   "metrics": {
     "conciseness": 100,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.13.1",
-  "date": "2026-12-04"
+  "tool_version": "6.14.0",
+  "date": "2026-12-05"
 }

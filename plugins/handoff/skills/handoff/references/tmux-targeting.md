@@ -10,6 +10,8 @@ The `tmux:` transport delivers a one-line pointer message to a specific tmux pan
 
 This skill ships its own pane discovery — **no dependency on terminal-guru or any external tmux helper**. Only `tmux` itself is required.
 
+If the receiver runs in a Rex pane rather than tmux, the `tmux:` transport can't reach it. With terminal-guru installed, see environment-composition `references/rex_composition.md` § Orchestrating agents in Rex panes for addressing a labelled Rex block.
+
 ## Target syntax
 
 | Target | Behavior |

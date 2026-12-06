@@ -2,8 +2,8 @@
 name: local-inference
 description: This skill should be used when the user says "use pi", "use the local model", "local inference", "run it on the local model", "offload this to pi", "run it locally", "local teammate", "claude on omlx", "update the local model tiers", "a new local model came out", "decide locally", "classify these", "spawn a pi teammate", "pi in a tmux pane", "use fm", "extract this receipt", "OCR this image", or when a quick constrained judgment (pick a label, yes/no, extract fields into JSON, also from an image) is needed, or when a mechanical, well-specified task (bulk reading or summarizing files or logs, first-pass triage, extracting facts from many files, exact-spec edits) can run on a local model — via Pi or via Claude Code launched on the local server — instead of spending Claude tokens. Do NOT use for root-cause debugging, design decisions, security-sensitive changes, or anything whose failure is silent — local models are wrong more often and their output must be verified.
 metadata:
-  version: "2.5.0"
-compatibility: macOS on Apple silicon; oMLX server on 127.0.0.1:8000; macOS 27+ for `fm`; pi; tmux 3.5+ for pane teammates; uv for the Python scripts
+  version: "2.6.0"
+compatibility: macOS on Apple silicon; oMLX server on 127.0.0.1:8000; macOS 27+ for `fm`; pi; tmux 3.5+ or Rex for pane teammates; uv for the Python scripts
 license: MIT
 ---
 
@@ -99,7 +99,7 @@ cat item.txt | $S --choices a,b,c --system "..."      # question from stdin
 - The grammar guarantees the answer's shape, not its truth: a borderline call is uncertain — sharpen the criterion or escalate.
 - Many decisions → loop in the shell; each call is independent and fast.
 
-## Teammate — Pi in its own tmux pane
+## Teammate — Pi in its own tmux or Rex pane
 
 For a multi-turn conversation the user can watch (and type into), run Pi
 interactively in a pane beside this one instead of one-shot `pi -p`:
@@ -119,6 +119,8 @@ $T close $P                         # kill the pane and delete its session files
   edit/write to it. **Bash isn't bounded** — `permission-gate` stops only
   `rm -rf`, `sudo` and `chmod 777` — so for edits that need bash use § Gated edit.
   Close the pane when done.
+- In Rex (`$REX_BLOCK` set) `spawn` splits a labelled block and prints its ID;
+  `ask`/`close` also take the label. `PI_TEAM_MUX=tmux|rex` overrides.
 
 ## Which to use — Pi or Claude Code on oMLX
 

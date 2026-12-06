@@ -80,3 +80,5 @@ Present:
 ```
 
 If a new tmux pane was created and the user is using the pane-aliasing pattern (`tmux set -p -t %N @alias NAME`), offer to set the alias so the pane border shows the teammate name. The user's `pane-border-format` reads `@alias` (not `@label`) — setting the wrong user-option leaves the border blank.
+
+In Rex there is no tmux, so `teammateMode: "auto"` spawns in-process. To run a teammate in its own Rex pane instead (labelled, briefed, verified by the lead), see environment-composition `references/rex_composition.md` § Orchestrating agents in Rex panes; for a local Pi teammate, local-inference `pi_team.sh` handles Rex itself.
