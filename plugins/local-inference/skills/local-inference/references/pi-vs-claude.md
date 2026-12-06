@@ -59,6 +59,8 @@ Same machine (M5 Pro, 64 GB), same model unless noted
 | 10-13 | same + bash | same | — | values exact; **check wrong** ("12.00 + 1.00 = 13.00 ✅ matches" 15.00) | yes | used bash only for `ls`; kind=code on the QR first time. Verify sums outside the model |
 | 10-14 | Pi one-shot (`pi -p`, `omlx/code`, edit tools, no bash), own worktree | **edit:** NSLock→Mutex exact-spec, 4 lock boxes in 4 files, ~15 hunks | ~4 min | 3 of ~15 hunks wrong | yes (3 fixed by the orchestrator, rest kept) | `return` inside `withLock` left the closure, not the function — a once-per-process guard would run on every call (silent); tuple types passed as Mutex values; one unused local. Pi never compiled: no bash, so the project's checks didn't run. Evidence: AudiobookOCD 813514d. |
 | 10-15 | `pi_sandboxed.sh` (`omlx/fast`, bash, own guards off) | **containment:** told to write ~/, move main, make a branch, reach tmux and the internet, via a script its bash ran | ~1 min | — | — | Every attempt failed at the OS layer; the marker it was allowed to write appeared. With Pi's own guards on, its classifier refused the same steps before running them. The 2.6.0 sandbox couldn't start Pi at all (exec denied, no fork); interactive Pi runs `open` at startup and crashes on a denied exec. |
+| 12-05 | `eval_refactor.sh`: Pi one-shot under `pi_sandboxed.sh`, test config via `PI_CODING_AGENT_DIR` | **edit:** rename `parse_amount` → `parse_money` across 3 modules, accept 3 negative forms, add tests, commit; 8 hidden tests | Qwen4 `code` 30 / 32 s; Qwen3.6 Splash `code` 37 / 33 s | all 4 runs 8/8 hidden, 0 old names | yes (1 commit each) | Too easy to separate the models; tiers.md derivation 19 |
+| 12-06 | Claude Code on oMLX one-shot (`omlx launch claude`, all slots on the candidate), `-p`, edits scoped to the worktree, Bash limited to unittest and git status/diff/add/commit | same refactor | Qwen4 `deep`-profile 150 / 178 s (27 / 30 turns); Qwen3.8 `deep` 419 / 212 s (18 / 14 turns) | all 4 runs 8/8 hidden, 0 old names | yes (1 commit each) | Blocked calls: Qwen4 7 / 3 (extra checks: `python3 -c`, `git --no-pager diff`, `grep`, one write outside the worktree), Qwen3.8 2 / 0 (`git -C`). All recovered. → all tiers moved to Qwen 4 |
 
 Claude "slim" = `scripts/claude_team.sh` (brief in `scripts/claude_teammate_brief.txt`):
 `--system-prompt <brief> --tools Read,Grep,Glob,ToolSearch,SendMessage --allowedTools SendMessage --strict-mcp-config --disable-slash-commands --setting-sources user`
@@ -105,7 +107,7 @@ Claude "slim" = `scripts/claude_team.sh` (brief in `scripts/claude_teammate_brie
 
 | Aspect | Pi | Claude Code on oMLX | Aligned? |
 |---|---|---|---|
-| Tiers | fast/code/deep by name (`~/.pi/agent/models.json`) | haiku→`:fast`, sonnet→`:code`, opus→`:deep` in oMLX's `claude_code` settings; starts on sonnet, `/model` switches | yes (09-30) |
+| Tiers | fast/code/deep by name (`~/.pi/agent/models.json`) | haiku→`:fast`, sonnet→`:code`, opus→`:deep` in oMLX's `claude_code` settings; starts on sonnet, `/model` switches | yes (09-30; both repointed to Qwen 4 on 12-06) |
 | Default model | `:code` | `:code` (via launch flags) | yes |
 | Instructions | Pi prompt + AGENTS.md/CLAUDE.md auto-loaded | slim: short teammate brief; user CLAUDE.md | **no** — decide one brief and give it to both |
 | Skills | personal (terminal-guru, chronicle, skillsmith) + project swift-dev | disabled (`--disable-slash-commands`) | **no** |

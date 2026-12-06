@@ -12,10 +12,10 @@ license: MIT
 Delegate work to models running on this Mac, picked by task tier, not by model
 or tool. The tiers stay; the stack underneath changes as better tools arrive.
 
-**Current stack** (2026-11): the [oMLX](https://github.com/jundot/omlx) server
-serves the models and the tier profiles (`fast`/`code` through its Splash engine,
-started by oMLX itself; references/tiers.md derivation 18) from one iCloud-synced
-folder, `~/Documents/LLMs` — pinned, complete models only
+**Current stack** (2026-12): the [oMLX](https://github.com/jundot/omlx) server
+serves the models and the tier profiles (`fast`/`code`/`deep` all on one model,
+Qwen 4 35B-A3B, so switching tiers never reloads; references/tiers.md
+derivation 19) from one iCloud-synced folder, `~/Documents/LLMs` — pinned, complete models only
 ([references/model-storage.md](references/model-storage.md)); two agents use them —
 
 - **Pi** (`pi`) — a coding agent with an `omlx` provider
@@ -95,7 +95,7 @@ cat item.txt | $S --choices a,b,c --system "..."      # question from stdin
 - Always give the criterion in `--system`, including what each choice means, and say how to treat the ambiguous case — the measured 93% on 11-way area classification was with a one-line definition per area, and an exact bug/improvement definition gained 2–3 items in 45.
 - Wording moves the score as much as the model: longer area descriptions dropped the same model from 42 to 37 of 45. Keep a definition per choice short and literal, and compare models only on identical wording.
 - It was right 69–93% of the time on real judgment calls, depending on the question (see references/tiers.md). Use it to sort, route and pre-filter; verify any decision that changes something.
-- `--choices` uses the decision model d3-flash (`/v1/decisions`) when installed — ~3× faster, no less accurate; `--chat` forces the chat model, which `--schema` always uses. Evidence: references/tiers.md, derivation 15.
+- `--choices` uses the decision model d3-flash (`/v1/decisions`) when installed — ~3× faster, no less accurate; `--chat` forces the chat model, which `--schema` always uses. If d3-flash isn't served or fails, it exits 1 instead of falling back. Don't use `--chat` to classify: the current chat model scored 24/67 on areas vs d3-flash's 60. Evidence: references/tiers.md, derivations 15 and 19.
 - The grammar guarantees the answer's shape, not its truth: a borderline call is uncertain — sharpen the criterion or escalate.
 - Many decisions → loop in the shell; each call is independent and fast.
 
