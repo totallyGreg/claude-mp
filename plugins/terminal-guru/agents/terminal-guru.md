@@ -103,6 +103,15 @@ description: |
   </example>
 
   <example>
+  Context: User is trying Rex in place of Ghostty + tmux
+  user: "Make me a Rex session for this repo with claude on the left and mise run dev on the right"
+  assistant: "I'll use the terminal-guru agent to compose the workspace, reading the guide from `rex skill show` for the exact commands."
+  <commentary>
+  Rex replaces the tmux + sesh layers here. The agent routes to environment-composition for the layout and loads `rex skill show` for the exact commands instead of reusing tmux syntax.
+  </commentary>
+  </example>
+
+  <example>
   Context: User has a color/theme issue in herdr, a tmux-alternative terminal multiplexer
   user: "I set herdr's theme to solarized but the pane borders are invisible in dark mode"
   assistant: "I'll use the terminal-guru agent to diagnose the theme config, treating herdr like tmux's substrate/config layer even though it isn't one of the seven owned skills yet."
@@ -124,7 +133,7 @@ The user's terminal workflow builds in layers — higher layers refine and codif
 
 1. **terminal-emulation** (terminal-emulation) — the Unix substrate: `$TERM`, terminfo, ANSI escape codes, color tiers (16/256/truecolor), `$COLORTERM`, Unicode/UTF-8, locale. Everything above runs on top of this.
 2. **zsh** (zsh-dev) — the shell: functions, completions, fpath, keychainctl secrets
-3. **tmux** (tmux-dev) — multiplexer on top of the shell: addressing (`$N`/`@N`/`%N` IDs), send/receive, options, format strings, plugins, hooks (note: `herdr` is an alternative AI-agent-focused multiplexer some users run instead)
+3. **tmux** (tmux-dev) — multiplexer on top of the shell: addressing (`$N`/`@N`/`%N` IDs), send/receive, options, format strings, plugins, hooks (alternatives: [Rex](#rex), `herdr`)
 4. **sesh sessions** (environment-composition) — session orchestration on top of tmux: named sessions, wildcards, templates, claude CLI integration
 5. **TUI apps** (tui-experience) — applications launched inside panes: fzf, television, gum, btop, lazygit, k9s, glow — plus terminal recording (asciinema, vhs)
 6. **git** (chronicle) — version control: branching, commits, history as a record of how things evolve over time
@@ -134,6 +143,15 @@ The user's terminal workflow builds in layers — higher layers refine and codif
 Each layer builds on the previous. **Diagnose from the bottom up:** if terminal-emulation is broken (wrong `$TERM`, no truecolor), every layer above shows symptoms. If zsh is broken, tmux can't launch. If tmux rendering is wrong, sesh sessions look wrong. If env vars aren't resolving, mise tasks fail.
 
 **Critical boundary:** terminal-emulation owns the *substrate* (TERM/terminfo/ANSI/Unicode). tmux-dev owns tmux as an *automation/structural surface* (addressing, plugins, options). The same symptom (e.g., "colors wrong inside tmux") may be terminal-emulation (tmux truecolor passthrough) or tmux-dev (option/plugin misconfig). Use this test: *Does the issue change if I restart tmux but keep the same terminal emulator?* If yes → tmux-dev. If no → terminal-emulation.
+
+## Rex
+
+Rex is a terminal app plus session server: Ghostty + tmux + sesh in one. Either stack may be live; don't migrate config unless asked.
+
+- **Detect:** `$REX_BLOCK` set means Rex, `$TMUX` means tmux. Confirm: `rex whoami --json`.
+- **Syntax:** load `rex skill show` (ships with the installed rex) before any `rex` command.
+- **Config:** `~/.config/rex/init.lua`; the restart-tmux test doesn't apply.
+- **Porting tmux/sesh:** environment-composition `rex_composition.md`.
 
 ## Terminal Stack Profile
 
@@ -176,7 +194,7 @@ These criteria are non-negotiable — they reflect lessons from prior diagnoses 
 ## Edge Cases
 
 - **Ambiguous symptoms**: If a problem could be zsh OR tmux OR mise, run `echo $TERM`, `mise cfg`, and `print -l $fpath` before routing
-- **Tool not installed**: Check `command -v mise` / `command -v sesh` / `command -v tmux` before assuming the tool is available. If a required tool is missing, fallback to suggesting installation via the user's preferred manager (brew, mise plugin, etc.) before continuing
+- **Tool not installed**: Check `command -v mise` / `command -v sesh` / `command -v tmux` / `command -v rex` before assuming the tool is available. If a required tool is missing, fallback to suggesting installation via the user's preferred manager (brew, mise plugin, etc.) before continuing
 - **Profile missing or unreadable**: If the terminal profile is missing, fallback to interactive discovery — ask the user about their tools and shell setup before assuming defaults. This is a known limitation of greenfield setups
 - **mise env not loading**: Check `.miserc.toml` exists, `mise cfg` shows the expected config files, and the tenant env file is at the parent level
 - **Cross-project task inheritance**: If tasks from parent aren't visible, verify the parent `.mise.toml` has `[task_config] includes` with explicit file paths (directory globs fail silently)
@@ -232,6 +250,7 @@ These criteria are non-negotiable — they reflect lessons from prior diagnoses 
 | Watch files, run on change, trigger on save | signals-monitoring | - |
 | Notify when done, send a notification | signals-monitoring | - |
 | Log from a shell script, instrument a function | signals-monitoring | zsh-dev |
+| Rex session, tab, pane, layout, `init.lua` | `rex skill show` | environment-composition |
 | Set up dev environment, compose workspace | environment-composition | - |
 | Configure sesh.toml, sesh config | environment-composition | - |
 | Create session template, sesh wildcard | environment-composition | - |
@@ -312,7 +331,7 @@ Use **Bash** to run diagnostic commands, **Read** to load skill references, **Gr
    - Check `~/.zshenv` first — it is sourced for ALL zsh instances and can define `$ZDOTDIR`, `$XDG_CONFIG_HOME`, `$PATH`, and other foundational variables
    - Check `echo $TERM` and `locale` for display issues
    - Check `print -l $fpath` and `whence -v <func>` for shell issues
-   - Check `sesh list` and `tmux list-sessions` for environment/session issues
+   - Check `sesh list` and `tmux list-sessions` (or `rex ls`) for environment/session issues
    - Check `sudo log show --last 5m` for recent system events
    - Before editing anything under `$HOME`, detect a dotfile manager: `command -v yadm`, `test -d ~/.local/share/yadm/repo.git`, `yadm ls-files --error-unmatch <file>`. If the files are yadm-tracked, commit with `yadm add <file>` / `yadm commit` — never `git` in `$HOME` (see environment-composition `references/dotfile_managers.md`)
    - Use Grep to search dotfiles (`~/.zshrc`, `~/.config/`) for relevant config

@@ -1,8 +1,8 @@
 ---
 name: environment-composition
-description: This skill should be used when the user asks to "compose tools", "automate this workflow", "make this repeatable", "what patterns do you see", "pipe through fzf", "what tools am I using", "configure sesh.toml", "create a dev environment", "build a session template", "set up sesh config", "clean up worktrees", "resume my session", "should this be a function or a task", "make a droplet", "drag and drop script", "folder action", "run a script when files land in a folder", "Finder Quick Action", "right-click menu item", or needs help composing workflows from existing CLI tools. Also trigger on fzf composition, workflow discovery, pattern graduation, tool landscape, sesh wildcards, or wrapping a script (even one calling Apple's `fm`) in a Finder droplet or Folder Action. Do NOT use for tmux display or keybindings (use terminal-emulation). Do NOT use for worktree lifecycle (use chronicle). Do NOT use for signals or logging (use signals-monitoring). Do NOT use for mise config or tasks (use mise-tooling).
+description: This skill should be used when the user asks to "compose tools", "automate this workflow", "make this repeatable", "what patterns do you see", "pipe through fzf", "what tools am I using", "configure sesh.toml", "create a dev environment", "build a session template", "set up a Rex workspace", "clean up worktrees", "resume my session", "should this be a function or a task", "make a droplet", "drag and drop script", "folder action", "run a script when files land in a folder", "Finder Quick Action", "right-click menu item", or needs help composing workflows from existing CLI tools. Also trigger on fzf composition, workflow discovery, pattern graduation, tool landscape, sesh wildcards, or wrapping a script (even one calling Apple's `fm`) in a Finder droplet or Folder Action. Do NOT use for tmux display or keybindings (use terminal-emulation). Do NOT use for worktree lifecycle (use chronicle). Do NOT use for signals or logging (use signals-monitoring). Do NOT use for mise config or tasks (use mise-tooling).
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
 ---
 
 # Environment Composition
@@ -83,6 +83,10 @@ Scripts that call Apple's on-device model (`/usr/bin/fm`, macOS 27) wrap like an
 
 See `references/macos_finder_surfaces.md` for the script contract, exit contract and progress protocol, choosing a surface (droplet, Folder Action, Quick Action, launchd), gotchas (output re-triggering the folder, partial downloads, privacy prompts), and hurdles from a real build (Finder's environment, bash 3.2 traps, GUI-free testing, SSH over one connection). Check those before writing the script.
 
+### 8. Rex Workspaces
+
+Rex is a terminal app with a session server: emulator, multiplexer and session orchestration in one. When `$REX_BLOCK` is set, compose sessions, tabs and panes with `rex` instead of tmux + sesh. Load `rex skill show` before writing any `rex` command; it ships with the installed rex and is the source of truth for flags. See `references/rex_composition.md` for stack detection, the tmux/sesh → Rex concept map, and how to graduate a Rex layout (zsh function, mise task or `init.lua` action).
+
 ## Common Use Cases
 
 ### "I keep running the same commands, can this be simpler?"
@@ -138,6 +142,7 @@ See `references/macos_finder_surfaces.md` for the script contract, exit contract
 - **`claude_cli_composition.md`** — Claude CLI features for environment composition: session management, project config, worktree integration
 - **`workflow_patterns.md`** — Environment lifecycle patterns: setup, worktree composition, teardown, decay detection
 - **`dotfile_managers.md`** — Detect yadm (or other dotfile manager) before editing under `$HOME`; `yadm add`/`yadm commit` flow, never `git` in `$HOME`
+- **`rex_composition.md`** — Rex as emulator + multiplexer + sessions: detect the live stack, tmux/sesh → Rex concept map, graduating a Rex layout; defers syntax to `rex skill show`
 - **`macos_finder_surfaces.md`** — Script → Finder droplet / Folder Action / Quick Action / launchd; core-script contract, generator usage, gotchas, `fm` receipt example
 
 ### scripts/

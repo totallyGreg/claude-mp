@@ -11,6 +11,7 @@ Terminal and shell expert that diagnoses problems, composes tools into workflows
 
 | Version | Date | Trigger | Prompt | Coherence | Overall |
 |---------|------|---------|--------|-----------|---------|
+| 5.24.0 | 2026-12-05 | 100 | 100 | 100 | **100** |
 | 5.23.0 | 2026-12-04 | 100 | 100 | 100 | **100** |
 | 5.14.0 | 2026-08-06 | 100 | 100 | 100 | **100** |
 | 5.12.0 | 2026-07-15 | 100 | 100 | 100 | **100** |
@@ -128,6 +129,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Changes |
 |---------|---------|
+| 5.24.0 | **Rex awareness, environment-composition v2.5.0**: the agent recognises Rex (terminal app + session server, replacing Ghostty + tmux + sesh) next to tmux. It detects the live stack (`$REX_BLOCK` vs `$TMUX`), takes Rex syntax from `rex skill show` (the guide shipped with the installed rex) instead of keeping its own copy, and routes Rex sessions, panes, layouts and `init.lua` to it. New `environment-composition/references/rex_composition.md` maps tmux/sesh concepts to Rex and covers graduating a Rex layout. Scores unchanged: environment-composition 90, agent 100. |
 | 5.23.0 | **environment-composition v2.4.0, `/team-spawn`** ([#274](https://github.com/totallyGreg/claude-mp/issues/274)): agent triage now detects a dotfile manager (`command -v yadm`, `~/.local/share/yadm/repo.git`, `yadm ls-files --error-unmatch`) before editing under `$HOME` and commits via `yadm add <file>` / `yadm commit`, never plain `git`. New `environment-composition/references/dotfile_managers.md`. `/team-spawn` gains spawn-hygiene guidance: set cwd to the repo, pass mise trust (`MISE_TRUSTED_CONFIG_PATHS`), named-vs-in-process choice, and a report file polled as the default completion signal (hand-back messages have been dropped). Scores: environment-composition 90, agent 100. |
 | 5.21.0 | **tui-experience v1.1.0, environment-composition v2.3.0** ([#232](https://github.com/totallyGreg/claude-mp/issues/232)): recommend **fzf over television** for pickers. tv 0.15.9 (no release since 2026-06) can't cycle sources backwards or use the terminal's default colours, and one invalid theme override silently drops them all; fzf did all the tv picker did plus Shift-Tab and light/dark-following colours, ~140 vs ~210 ms to first entry. New `references/fzf_features.md`: features by version through fzf 0.74.5 (transform, events, `--popup` floating panes, `--color=16`), the verified Tab/Shift-Tab multi-source picker, breaking changes, and how to keep it current from upstream `CHANGELOG.md`. `tui_tools.md` corrects the tv repo, default keys and decision table; agent routes picker requests to tui-experience. Scores unchanged: tui-experience 92, environment-composition 90. |
 | 5.20.0 | **environment-composition v2.2.0**: `finder_surface.sh droplet` now embeds the script (re-run to update; `--link` to reference it instead, `--self-reporting` for scripts that show their own results), shows a progress window with Stop, and reports by exit status (0 done, 3 already reported, other = failure dialog). Double-clicking the droplet opens a settings window that toggles a Finder right-click Quick Action. Scripts drive a real progress bar via `$DROPLET_PROGRESS_FILE`. `macos_finder_surfaces.md` adds the exit contract, progress protocol, and hurdles from a real build (Finder's environment, bash 3.2 traps, GUI-free testing with a stub `osascript`, SSH over one connection). Score 90/100 (unchanged). |
@@ -161,7 +163,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 90/100** (Good) — 2026-10-21
+**Score: 90/100** (Good) — 2026-12-05
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -171,6 +173,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.5.0 | 2026-12-05 | - | Rex workspaces: new `references/rex_composition.md` (detect Rex vs tmux, tmux/sesh → Rex concept map, graduating a Rex layout to a zsh function, mise task or `init.lua` action); syntax deferred to `rex skill show`; SKILL.md section 8 and "set up a Rex workspace" trigger. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.4.0 | 2026-12-04 | [#274](https://github.com/totallyGreg/claude-mp/issues/274) | Dotfile-manager detection: new `references/dotfile_managers.md` (detect yadm, `yadm add`/`commit` flow, not plain `git`, in `$HOME`); SKILL.md pointer. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.3.0 | 2026-10-21 | [#232](https://github.com/totallyGreg/claude-mp/issues/232) | fzf, not tv, for pickers; points to `tui-experience/references/fzf_features.md` for new fzf actions; multi-source picker pattern in `fzf_composition.md`. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.2.0 | 2026-10-20 | - | Droplets embed the script and show a progress window with Stop; exit contract (0/3/other) and `$DROPLET_PROGRESS_FILE` progress protocol; double-click settings window toggles a right-click Quick Action; `--link` / `--self-reporting`; build hurdles in `macos_finder_surfaces.md`. | 100 | 80 | 80 | 100 | 100 | 90 |
