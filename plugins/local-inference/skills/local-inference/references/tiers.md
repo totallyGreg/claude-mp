@@ -24,6 +24,30 @@ Previous mapping (2026-09-29 to 2026-12-05): `fast`/`code` on
 `:decide` on `Qwen3.8-27B-oQ4e-mtp` (derivation 7). Both models are still in
 `~/Documents/LLMs/Jundot/`, without tier profiles.
 
+## Applying the mapping on a Mac
+
+The mapping above lives in one spec, `~/.config/local-inference/tiers.toml`,
+tracked with yadm so every Mac gets it: per model, its Pi label and the
+model settings to manage; per tier, its model, profile settings and whether
+Pi lists it; `[launch]` for `omlx launch claude`'s slots and `[pi]` for Pi's
+default tier. A `[host.<short hostname>]` table is merged over the rest on
+that Mac (e.g. `[host.ds5.models."<model>".settings]` for a 32 GB Mac).
+
+```bash
+scripts/apply_tiers.py --check   # what differs; exit 1 if anything does
+scripts/apply_tiers.py           # make oMLX and ~/.pi/agent match
+```
+
+It works through the admin API with the server running: creates or replaces
+each tier's profile (exactly the spec's settings), deletes a profile with a
+tier's name on any other model, sets only the listed model-settings keys and
+the launch defaults, and rewrites only the `omlx` provider's `models` in Pi's
+`models.json` and `defaultModel` in its `settings.json`. oMLX's own files
+aren't tracked: `settings.json` holds the API key and per-Mac values, and
+oMLX saves by replacing files, which would break yadm's per-host symlinks.
+To change a tier, edit the spec, run `--check`, then apply; the manual steps
+in "When a new model comes out" are what it automates.
+
 MTP is a **base-model** setting (`PUT /admin/api/models/<model>/settings
 {"mtp_enabled": true}`), not a profile field the templates carry; profiles
 inherit it. Confirm it runs: `MTP[…] … tok/cycle=… accept=…` lines in

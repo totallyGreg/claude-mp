@@ -1,0 +1,238 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Make this Mac's oMLX and Pi match a tier spec; one spec serves every Mac.
+
+    apply_tiers.py [--check] [--spec FILE] [--host NAME]
+
+The spec (default ~/.config/local-inference/tiers.toml, tracked with yadm) says
+which model backs each tier and with which settings. A `[host.<name>]` table is
+merged over the rest on the Mac whose short hostname, lowercased, is <name>.
+
+    [models."Qwen4-35B-A3B-oQ4e-mtp"]
+    label = "Qwen4-35B-A3B oQ4e+MTP"                # Pi's name: "<tier> — <label>"
+    settings = { mtp_enabled = true }               # only these keys are managed
+
+    [tiers.fast]
+    model = "Qwen4-35B-A3B-oQ4e-mtp"
+    pi = true                                       # list it in Pi's models.json
+    settings = { enable_thinking = false, max_context_window = 65536, max_tokens = 4096 }
+
+    [launch]                                        # `omlx launch claude` slots, by tier
+    opus = "deep"
+    sonnet = "code"
+    haiku = "fast"
+    pi_model = "Qwen4-35B-A3B-oQ4e-mtp"
+
+    [pi]
+    default = "code"                                # Pi's defaultModel, by tier
+
+    [host.ds5.models."Qwen4-35B-A3B-oQ4e-mtp".settings]
+    qwen4_ple_ssd_offload = true
+
+What it changes, through oMLX's admin API (the server keeps running):
+- a profile named after each tier, on the tier's model, with exactly the spec's
+  settings, exposed as `<model>:<tier>`; a profile with a tier's name on any
+  other model is deleted, so `:decide` and `:fast` stay unique;
+- the listed keys of each model's settings (other keys are left alone);
+- `claude_code.{opus,sonnet,haiku}_model` and `integrations.pi_model`.
+And in ~/.pi/agent: the `omlx` provider's `models` list in models.json (the
+provider's baseUrl, apiKey and other providers are kept) and settings.json's
+defaultModel.
+
+--check changes nothing: it prints what differs and exits 1 if anything does.
+Prints one line per item: ok, create, update or delete. Exit 2 on a bad spec
+or an unreachable server.
+"""
+
+import argparse
+import http.cookiejar
+import json
+import os
+import socket
+import sys
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+URL = "http://127.0.0.1:8000"
+SPEC = Path.home() / ".config/local-inference/tiers.toml"
+PI_DIR = Path(os.environ.get("PI_CODING_AGENT_DIR", Path.home() / ".pi/agent"))
+OMLX_DIR = Path(os.environ.get("OMLX_BASE_PATH", Path.home() / ".omlx"))
+LAUNCH_KEYS = {"opus": "opus_model", "sonnet": "sonnet_model", "haiku": "haiku_model"}
+
+
+def merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def load_spec(path: Path, host: str) -> dict:
+    spec = tomllib.loads(path.read_text())
+    hosts = spec.pop("host", {})
+    spec = merge(spec, hosts.get(host, {}))
+    for tier, t in spec.get("tiers", {}).items():
+        if t.get("model") not in spec.get("models", {}):
+            raise ValueError(f"tier {tier}: model {t.get('model')!r} has no [models] entry")
+    for slot in [*LAUNCH_KEYS, "default"]:
+        tier = spec.get("launch", {}).get(slot) or (spec.get("pi", {}).get(slot) if slot == "default" else None)
+        if tier and tier not in spec["tiers"]:
+            raise ValueError(f"{slot} names tier {tier!r}, which the spec doesn't define")
+    return spec
+
+
+class Admin:
+    def __init__(self):
+        key = json.loads((OMLX_DIR / "settings.json").read_text())["auth"]["api_key"]
+        self.http = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.call("POST", "/admin/api/login", {"api_key": key})
+
+    def call(self, method: str, path: str, body=None):
+        req = urllib.request.Request(URL + path, method=method,
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        with self.http.open(req, timeout=30) as r:
+            return json.loads(r.read() or b"null")
+
+    def profiles(self, m: str) -> dict:
+        """The model's profiles by name; none for served entries without profiles (e.g. MarkItDown)."""
+        try:
+            return {p["name"]: p for p in self.call("GET", model_path(m) + "/profiles").get("profiles", [])}
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {}
+            raise
+
+
+def model_path(m: str) -> str:
+    return "/admin/api/models/" + urllib.parse.quote(m, safe="")
+
+
+class Run:
+    def __init__(self, check: bool):
+        self.check, self.drift = check, False
+
+    def item(self, action: str, what: str, do=None):
+        print(f"{action:7s}{what}")
+        if action != "ok":
+            self.drift = True
+            if not self.check and do:
+                do()
+
+
+def omlx(spec: dict, run: Run) -> None:
+    api = Admin()
+    served = {m["id"] for m in api.call("GET", "/admin/api/models").get("models", [])}
+    tiers = spec["tiers"]
+    for m in {t["model"] for t in tiers.values()} - served:
+        raise ValueError(f"oMLX doesn't serve {m}; is it in a model directory?")
+
+    for m, ms in spec["models"].items():
+        want = ms.get("settings", {})
+        if not want:
+            continue
+        have = api.call("GET", "/admin/api/models").get("models", [])
+        have = next((x.get("settings", {}) for x in have if x["id"] == m), {})
+        diff = {k: v for k, v in want.items() if have.get(k) != v}
+        run.item("update" if diff else "ok", f"model {m} settings {diff or ''}".rstrip(),
+                 lambda m=m, diff=diff: api.call("PUT", model_path(m) + "/settings", diff))
+
+    for m in sorted(served):
+        for n in api.profiles(m):
+            if n in tiers and tiers[n]["model"] != m:
+                run.item("delete", f"profile {m}:{n} (tier is on {tiers[n]['model']})",
+                         lambda m=m, n=n: api.call("DELETE", f"{model_path(m)}/profiles/{n}"))
+
+    for tier, t in tiers.items():
+        m, want = t["model"], t.get("settings", {})
+        have = api.profiles(m).get(tier)
+        body = {"name": tier, "display_name": tier, "api_name": tier, "source_template": tier,
+                "expose_as_model": True, "settings": want}
+        if have is None:
+            run.item("create", f"profile {m}:{tier}",
+                     lambda m=m, body=body: api.call("POST", model_path(m) + "/profiles", body))
+        elif have.get("settings") != want or not have.get("expose_as_model") or have.get("api_name") != tier:
+            changed = sorted(k for k in {*want, *have.get("settings", {})}
+                             if want.get(k) != have.get("settings", {}).get(k))
+            run.item("update", f"profile {m}:{tier} {changed}",
+                     lambda m=m, tier=tier, body=body: api.call("PUT", f"{model_path(m)}/profiles/{tier}", body))
+        else:
+            run.item("ok", f"profile {m}:{tier}")
+
+    launch = spec.get("launch", {})
+    gs = api.call("GET", "/admin/api/global-settings")
+    want = {f"claude_code_{LAUNCH_KEYS[s]}": f"{tiers[t]['model']}:{t}" for s, t in launch.items() if s in LAUNCH_KEYS}
+    have = {f"claude_code_{k}": gs.get("claude_code", {}).get(k) for k in LAUNCH_KEYS.values()}
+    if "pi_model" in launch:
+        want["integrations_pi_model"] = launch["pi_model"]
+        have["integrations_pi_model"] = gs.get("integrations", {}).get("pi_model")
+    diff = {k: v for k, v in want.items() if have.get(k) != v}
+    run.item("update" if diff else "ok", f"omlx launch defaults {diff or ''}".rstrip(),
+             lambda: api.call("POST", "/admin/api/global-settings", diff))
+
+
+def write_json(path: Path, data: dict) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    tmp.replace(path)
+
+
+def pi(spec: dict, run: Run) -> None:
+    tiers, labels = spec["tiers"], {m: s.get("label", m) for m, s in spec["models"].items()}
+    path = PI_DIR / "models.json"
+    doc = json.loads(path.read_text())
+    want = [{
+        "id": f"{t['model']}:{tier}",
+        "name": f"{tier} — {labels[t['model']]}",
+        "reasoning": bool(t["settings"].get("enable_thinking", False)),
+        "input": ["text"],
+        "contextWindow": t["settings"]["max_context_window"],
+        "maxTokens": t["settings"]["max_tokens"],
+        "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+    } for tier, t in tiers.items() if t.get("pi")]
+    have = doc["providers"]["omlx"].get("models")
+    if have == want:
+        run.item("ok", f"pi models.json ({len(want)} omlx models)")
+    else:
+        doc["providers"]["omlx"]["models"] = want
+        run.item("update", f"pi models.json: {[m['id'] for m in want]}", lambda: write_json(path, doc))
+
+    tier = spec.get("pi", {}).get("default")
+    if tier:
+        path = PI_DIR / "settings.json"
+        s = json.loads(path.read_text())
+        want_id = f"{tiers[tier]['model']}:{tier}"
+        if s.get("defaultModel") == want_id and s.get("defaultProvider") == "omlx":
+            run.item("ok", f"pi defaultModel {want_id}")
+        else:
+            s.update(defaultModel=want_id, defaultProvider="omlx")
+            run.item("update", f"pi defaultModel {s.get('defaultModel')} -> {want_id}", lambda: write_json(path, s))
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything differs")
+    p.add_argument("--spec", type=Path, default=SPEC)
+    p.add_argument("--host", default=socket.gethostname().split(".")[0].lower(),
+                   help="which [host.<name>] table to merge (default: this Mac's short hostname)")
+    a = p.parse_args()
+    try:
+        spec = load_spec(a.spec, a.host)
+        print(f"spec {a.spec} host {a.host}{' (check only)' if a.check else ''}")
+        run = Run(a.check)
+        omlx(spec, run)
+        pi(spec, run)
+    except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as e:
+        print(f"apply_tiers: {e}", file=sys.stderr)
+        return 2
+    return 1 if run.drift and a.check else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
