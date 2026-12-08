@@ -42,7 +42,10 @@ It works through the admin API with the server running: creates or replaces
 each tier's profile (exactly the spec's settings), deletes a profile with a
 tier's name on any other model, sets only the listed model-settings keys and
 the launch defaults, and rewrites only the `omlx` provider's `models` in Pi's
-`models.json` and `defaultModel` in its `settings.json`. oMLX's own files
+`models.json` and `defaultModel` in its `settings.json`; on a new Mac it
+creates the `omlx` provider (its key is a command reading that Mac's
+`~/.omlx/settings.json`), so `models.json` isn't tracked: other providers in
+it, such as one Splash's Pi launcher adds, may hold literal keys. oMLX's own files
 aren't tracked: `settings.json` holds the API key and per-Mac values, and
 oMLX saves by replacing files, which would break yadm's per-host symlinks.
 To change a tier, edit the spec, run `--check`, then apply; the manual steps

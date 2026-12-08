@@ -39,8 +39,9 @@ What it changes, through oMLX's admin API (the server keeps running):
 - the listed keys of each model's settings (other keys are left alone);
 - `claude_code.{opus,sonnet,haiku}_model` and `integrations.pi_model`.
 And in ~/.pi/agent: the `omlx` provider's `models` list in models.json (the
-provider's baseUrl, apiKey and other providers are kept) and settings.json's
-defaultModel.
+provider's baseUrl, apiKey and other providers are kept; a missing provider or
+file is created, its key a command that reads this Mac's oMLX settings) and
+settings.json's defaultModel.
 
 --check changes nothing: it prints what differs and exits 1 if anything does.
 Prints one line per item: ok, create, update or delete. Exit 2 on a bad spec
@@ -64,6 +65,14 @@ SPEC = Path.home() / ".config/local-inference/tiers.toml"
 PI_DIR = Path(os.environ.get("PI_CODING_AGENT_DIR", Path.home() / ".pi/agent"))
 OMLX_DIR = Path(os.environ.get("OMLX_BASE_PATH", Path.home() / ".omlx"))
 LAUNCH_KEYS = {"opus": "opus_model", "sonnet": "sonnet_model", "haiku": "haiku_model"}
+# Pi's omlx provider, created when missing. The key is a command that reads this Mac's
+# oMLX settings, so models.json holds no secret and needs no per-Mac edit.
+OMLX_PROVIDER = {
+    "baseUrl": URL + "/v1",
+    "api": "openai-completions",
+    "apiKey": "!python3 -c \"import json,os;print(json.load(open(os.path.expanduser('~/.omlx/settings.json')))['auth']['api_key'])\"",
+    "authHeader": True,
+}
 
 
 def merge(base: dict, over: dict) -> dict:
@@ -178,6 +187,7 @@ def omlx(spec: dict, run: Run) -> None:
 
 
 def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     tmp.replace(path)
@@ -186,7 +196,11 @@ def write_json(path: Path, data: dict) -> None:
 def pi(spec: dict, run: Run) -> None:
     tiers, labels = spec["tiers"], {m: s.get("label", m) for m, s in spec["models"].items()}
     path = PI_DIR / "models.json"
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text()) if path.exists() else {}
+    providers = doc.setdefault("providers", {})
+    if "omlx" not in providers:
+        providers["omlx"] = dict(OMLX_PROVIDER)
+        run.item("create", f"pi omlx provider in {path}")
     want = [{
         "id": f"{t['model']}:{tier}",
         "name": f"{tier} — {labels[t['model']]}",
@@ -196,23 +210,24 @@ def pi(spec: dict, run: Run) -> None:
         "maxTokens": t["settings"]["max_tokens"],
         "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
     } for tier, t in tiers.items() if t.get("pi")]
-    have = doc["providers"]["omlx"].get("models")
+    have = providers["omlx"].get("models")
     if have == want:
         run.item("ok", f"pi models.json ({len(want)} omlx models)")
     else:
-        doc["providers"]["omlx"]["models"] = want
+        providers["omlx"]["models"] = want
         run.item("update", f"pi models.json: {[m['id'] for m in want]}", lambda: write_json(path, doc))
 
     tier = spec.get("pi", {}).get("default")
     if tier:
         path = PI_DIR / "settings.json"
-        s = json.loads(path.read_text())
+        s = json.loads(path.read_text()) if path.exists() else {}
         want_id = f"{tiers[tier]['model']}:{tier}"
         if s.get("defaultModel") == want_id and s.get("defaultProvider") == "omlx":
             run.item("ok", f"pi defaultModel {want_id}")
         else:
+            old = s.get("defaultModel")
             s.update(defaultModel=want_id, defaultProvider="omlx")
-            run.item("update", f"pi defaultModel {s.get('defaultModel')} -> {want_id}", lambda: write_json(path, s))
+            run.item("update", f"pi defaultModel {old} -> {want_id}", lambda: write_json(path, s))
 
 
 def main() -> int:
