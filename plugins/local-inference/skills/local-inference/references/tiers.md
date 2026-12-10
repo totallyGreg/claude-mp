@@ -9,20 +9,52 @@ them. Three layers, each owning one thing:
 | oMLX **profile** on a model, `expose_as_model: true` | `~/.omlx/model_profiles.json` (admin API `/admin/api/models/<model>/profiles`) | Template settings **plus** the model family's sampling. Served as `<model>:<tier>` |
 | Pi model entry | `~/.pi/agent/models.json` | `id` = `<model>:<tier>`, `name` starts with the tier (`fast — …`) so `--model omlx/<tier>` resolves |
 
-## Current mapping (all chat tiers on Qwen 4 since 2026-12-06 — derivation 19)
+## Current mapping (all chat tiers on Qwen 4 since 2026-12-06 — derivation 19; through Splash on Mach5 since 2026-12-09 — derivation 20)
 
 | Tier | Served ID | Model notes |
 |------|-----------|-------------|
-| fast | `Qwen4-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, in `~/Documents/LLMs/mlx-community/`, oMLX MTP (Splash 1.7.7 has no Qwen 4 support), `trust_remote_code: true` (own tokenizer/processor code). ~34 GB loaded, up to 41 GB at a 30K prompt: one tier model at a time. 11K prompt: 2,899 tok/s prefill, 93 tok/s decode; 30K: 2,548 / 84 |
+| fast | `Qwen4-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, in `~/Documents/LLMs/mlx-community/`, `trust_remote_code: true` (own tokenizer/processor code). Mach5: through Splash 1.8.0 + `incoai/Qwen4-35B-A3B-DFlash2`, 23 GB resident; 11K prompt 2,789 tok/s prefill, 151 tok/s decode; 30K: 2,393 / 131 (derivation 20). Elsewhere: oMLX MTP, ~35 GB, up to 41 GB at 30K; 11K 2,667 / 101 (oMLX 0.8.6rc1). One tier model at a time |
 | code | `Qwen4-35B-A3B-oQ4e-mtp:code` | Same model; thinking on, 4K budget, Qwen 4 thinking sampling |
 | deep | `Qwen4-35B-A3B-oQ4e-mtp:deep` | Same model; 16K budget. Beat Qwen3.8-27B on the hard-question set (17/17 vs 16/17, ~4× faster per answer) |
 | see | `Qwen4-35B-A3B-oQ4e-mtp:fast` when oMLX is up, else `/usr/bin/fm` (Apple on-device, macOS 27); codes and `--with-text` always `fm` | Called through `scripts/see.sh` (Pi: the `see` tool), never by tier name. Qwen 4 carries a vision tower; Pi's entries stay text-only on purpose. Split 2026-10-21 — derivation 13 and references/apple-fm.md |
-| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (derivation 15). `--schema` and `--chat`: `Qwen4-35B-A3B-oQ4e-mtp:decide`. No fallback: `decide.py --choices` exits 1 when d3-flash is missing or fails | d3-flash: 8.8 GB, loaded on demand, ~0.4 s per question; loading it unloads Qwen 4 (~7 s reload on the next tier call). Qwen 4's chat path classifies badly (area 24/67 vs d3's 60) — derivation 19 |
+| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (derivation 15). `--schema` and `--chat`: `Qwen4-35B-A3B-oQ4e-mtp:decide`, except where Qwen 4 runs on Splash (Mach5): no structured output there, so they exit 1 saying so (derivation 20). No fallback: `decide.py --choices` exits 1 when d3-flash is missing or fails | d3-flash: 8.8 GB, loaded on demand, ~0.4 s per question; loading it unloads Qwen 4 (~7 s reload on the next tier call). Qwen 4's chat path classifies badly (area 24/67 vs d3's 60) — derivation 19 |
 
 Previous mapping (2026-09-29 to 2026-12-05): `fast`/`code` on
 `Qwen3.6-35B-A3B-oQ4e-mtp` through Splash (derivation 18), `deep` and
 `:decide` on `Qwen3.8-27B-oQ4e-mtp` (derivation 7). Both models are still in
 `~/Documents/LLMs/Jundot/`, without tier profiles.
+
+## Applying the mapping on a Mac
+
+The mapping above lives in one spec, `~/.config/local-inference/tiers.toml`,
+tracked with yadm so every Mac gets it: per model, its Pi label and the
+model settings to manage; per tier, its model, profile settings and whether
+Pi lists it; `[launch]` for `omlx launch claude`'s slots and `[pi]` for Pi's
+default tier. A `[host.<short hostname>]` table is merged over the rest on
+that Mac (e.g. `[host.ds5.models."<model>".settings]` for a 32 GB Mac).
+
+```bash
+scripts/apply_tiers.py --check   # what differs; exit 1 if anything does
+scripts/apply_tiers.py           # make oMLX and ~/.pi/agent match
+```
+
+It works through the admin API with the server running: creates or replaces
+each tier's profile (exactly the spec's settings), deletes a profile with a
+tier's name on any other model, sets only the listed model-settings keys and
+the launch defaults, and rewrites only the `omlx` provider's `models` in Pi's
+`models.json` and `defaultModel` in its `settings.json`; on a new Mac it
+creates the `omlx` provider (its key is a command reading that Mac's
+`~/.omlx/settings.json`), so `models.json` isn't tracked: other providers in
+it, such as one Splash's Pi launcher adds, may hold literal keys. oMLX's own files
+aren't tracked: `settings.json` holds the API key and per-Mac values, and
+oMLX saves by replacing files, which would break yadm's per-host symlinks.
+On a new Mac, the first change of `model_dirs` to a folder under
+`~/Documents` blocks until someone allows oMLX's "access files in your
+Documents folder" prompt on that Mac's screen (or turns on System Settings →
+Privacy & Security → Files & Folders → oMLX → Documents Folder): the server
+stops answering meanwhile, with its threads in `open()` and 0% CPU (ds5,
+2026-12-07). To change a tier, edit the spec, run `--check`, then apply; the manual steps
+in "When a new model comes out" are what it automates.
 
 MTP is a **base-model** setting (`PUT /admin/api/models/<model>/settings
 {"mtp_enabled": true}`), not a profile field the templates carry; profiles
@@ -651,6 +683,42 @@ Machine: Apple M5 Pro, 64 GB unified memory.
     the miss is the QR case, which `see.sh` sends only to `fm`. The old models stay in `~/Documents/LLMs`
     without tier profiles; to revert, recreate their profiles from the
     Current mapping of the previous version of this file.
+
+20. **Splash 1.8.0 as Qwen 4's engine on Mach5 (2026-12-09, adopted, oMLX
+    0.8.6rc1).** oMLX 0.8.6rc1 sends Qwen 4 to Splash (≥ 1.7.6) with a
+    DFlash2 draft. Our oQ4e build qualifies (affine 4-bit, group 64) once
+    two things are in place: the `tokenizer-compat/` folder from
+    `Qwen/Qwen4-35B-A3B` copied into the model folder (the oQ4e repo ships
+    only `tiktoken.model`; without it the admin API says "Splash needs
+    tokenizer.json in the model folder"), and `incoai/Qwen4-35B-A3B-DFlash2`
+    (754 MB, fine-tuned from RadixArk's) in `~/Documents/LLMs/incoai/`, then
+    a model rescan (`POST /admin/api/reload`). The engine is a per-model
+    setting that profiles may not carry, so all Qwen 4 tiers move together;
+    the spec sets it per host (`[host.mach5.models...] external_engine`).
+
+    Mach5, AC power, `bench_decode.py` medians of 3, same weights:
+
+    | | prefill 11K / 30K tok/s | decode 11K / 30K tok/s | resident |
+    |---|---|---|---|
+    | Splash 1.8.0 + DFlash2 | 2,789 / 2,393 | **151 / 131** | **23 GB** (`footprint` of the Splash process) |
+    | oMLX 0.8.6rc1, MTP | 2,667 / 2,518 | 101 / 91 | 35 GB, 39.5 / 41.3 GB peak |
+    | oMLX 0.8.5, MTP (derivation 19) | 2,899 / 2,548 | 93 / 84 | ~34 GB |
+
+    Thinking budgets reach Splash (oMLX passes `thinking_token_budget`): one
+    hard proof question stopped at 4,095 reasoning tokens on `code` on both
+    engines (58 s vs 86 s) and used 9,584 of 16K on `deep` (78 s vs 112 s on
+    MTP, 8,062 tokens). `eval_refactor.sh` on `code`: 8/8 hidden, 0 old
+    names, 1 commit in 11 s and 17 s (MTP on 0.8.5: 30 s and 32 s).
+    Structured output does not: `:decide` with a grammar gets HTTP 400
+    "Structured output is unavailable: xgrammar failed to load in this
+    build", so `decide.py --schema`/`--chat` exit 1 with that reason on
+    Mach5 (the `eval_clef.py qwen` run there failed; on MTP it scored 41/24,
+    as on 0.8.5). `--choices` is unaffected (d3-flash, `/v1/decisions`).
+    oMLX keeps Splash runs off the omlx.ai community leaderboard.
+
+    → Qwen 4 on Splash for every tier on Mach5: ~1.5× decode, 12 GB less
+    resident (Splash streams the PLE table), same answers and budgets.
+    Revert: drop the `[host.mach5...]` table and run `apply_tiers.py`.
 
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 

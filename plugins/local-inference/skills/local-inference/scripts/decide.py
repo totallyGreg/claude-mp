@@ -15,6 +15,8 @@ exits 1: no silent fallback, because the `:decide` chat model classifies badly
 (area 24/67 vs 60; references/tiers.md derivation 19). --chat asks that chat
 model under a choice grammar on purpose.
 With --schema it is JSON matching the schema, always from the chat model.
+--schema and --chat need oMLX's structured output, which a model served
+through Splash doesn't have: they exit 1 saying so (tiers.md derivation 20).
 Exit 1 on error.
 
 **Guardrails:**
@@ -29,6 +31,7 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 BASE = "http://127.0.0.1:8000/v1"
@@ -46,8 +49,11 @@ def call(path: str, key: str, body: dict | None = None) -> dict:
         BASE + path, json.dumps(body).encode() if body else None,
         {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:  # the server's reason, not just "400 Bad Request"
+        raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:300]}") from e
 
 
 def decide_model(key: str) -> str:
@@ -68,7 +74,14 @@ def chat(key: str, system: str, question: str, constraint: dict) -> str:
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": question}],
         "structured_outputs": constraint,
     }
-    return call("/chat/completions", key, body)["choices"][0]["message"]["content"].strip()
+    try:
+        return call("/chat/completions", key, body)["choices"][0]["message"]["content"].strip()
+    except RuntimeError as e:
+        if "Structured output is unavailable" in str(e):
+            raise RuntimeError(f"{body['model']} runs on Splash, which has no structured output, so "
+                               "--schema and --chat can't be answered on this Mac; use --choices "
+                               "(references/tiers.md derivation 20)") from e
+        raise
 
 
 def decision(key: str, system: str, question: str, choices: list[str]) -> str:
