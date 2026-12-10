@@ -720,6 +720,21 @@ Machine: Apple M5 Pro, 64 GB unified memory.
     resident (Splash streams the PLE table), same answers and budgets.
     Revert: drop the `[host.mach5...]` table and run `apply_tiers.py`.
 
+    **ds5 (M2 Max, 32 GB, oMLX 0.8.6rc1, 24 GB ceiling): no working Qwen 4
+    yet.** On MLX with MTP and `qwen4_ple_ssd_offload` the model sits at
+    ~23 GB, so the memory guard (21.6 GB for prefill) rejected both the ~11K
+    and ~30K prompts outright, and a 70-token `code` question took 646 s
+    (86 s on Mach5) with swap at 3.6 GB. The official Splash 1.8.0 won't
+    start there: "Splash needs Apple GPU family 9 or newer (M3 or later)";
+    oMLX caches the failure and answers 409 until restarted. oMLX looks for
+    the community M1/M2 port first on M1/M2 Macs: `splash-m1` from
+    [paperniuk/splash](https://github.com/paperniuk/splash/releases)
+    (1.8.0-m1, `install-m1.sh` into `~/.local/bin`; its notes give Qwen 4
+    MLX 4-bit ~126 tok/s on an M1 Max, and 4-bit KV via oMLX's
+    `integrations.splash_kv_format`). Not installed or measured yet. Next
+    on ds5: that port with 4-bit KV, else a higher ceiling or a smaller
+    model (Qwen3.6-35B-A3B, 21 GB).
+
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 
 Pi 0.99+ can set `samplingParams` / `samplingParamsByThinkingLevel` per model
