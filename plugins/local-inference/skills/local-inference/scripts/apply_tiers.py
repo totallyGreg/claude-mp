@@ -29,6 +29,9 @@ merged over the rest on the Mac whose short hostname, lowercased, is <name>.
     [pi]
     default = "code"                                # Pi's defaultModel, by tier
 
+    [server.cache]                                  # oMLX server settings, nested as in
+    hot_cache_only = true                           # ~/.omlx/settings.json; "~/" is expanded
+
     [host.ds5.models."Qwen4-35B-A3B-oQ4e-mtp".settings]
     qwen4_ple_ssd_offload = true
 
@@ -37,7 +40,10 @@ What it changes, through oMLX's admin API (the server keeps running):
   settings, exposed as `<model>:<tier>`; a profile with a tier's name on any
   other model is deleted, so `:decide` and `:fast` stay unique;
 - the listed keys of each model's settings (other keys are left alone);
-- `claude_code.{opus,sonnet,haiku}_model` and `integrations.pi_model`.
+- `claude_code.{opus,sonnet,haiku}_model` and `integrations.pi_model`;
+- each `[server]` setting: compared with ~/.omlx/settings.json, sent to
+  `/admin/api/global-settings` under its last key (oMLX's field name), and
+  checked again, so a key oMLX ignores is reported, not silently skipped.
 And in ~/.pi/agent: the `omlx` provider's `models` list in models.json (the
 provider's baseUrl, apiKey and other providers are kept; a missing provider or
 file is created, its key a command that reads this Mac's oMLX settings) and
@@ -102,11 +108,11 @@ class Admin:
         self.http = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.call("POST", "/admin/api/login", {"api_key": key})
 
-    def call(self, method: str, path: str, body=None):
+    def call(self, method: str, path: str, body=None, timeout: float = 30):
         req = urllib.request.Request(URL + path, method=method,
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        with self.http.open(req, timeout=30) as r:
+        with self.http.open(req, timeout=timeout) as r:
             return json.loads(r.read() or b"null")
 
     def profiles(self, m: str) -> dict:
@@ -135,8 +141,47 @@ class Run:
                 do()
 
 
+def leaves(d: dict, prefix: str = ""):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from leaves(v, f"{prefix}{k}.")
+        else:
+            yield prefix + k, v
+
+
+def expand(v):
+    if isinstance(v, list):
+        return [expand(x) for x in v]
+    return os.path.expanduser(v) if isinstance(v, str) and v.startswith("~/") else v
+
+
+def stored(path: str):
+    cur = json.loads((OMLX_DIR / "settings.json").read_text())
+    for part in path.split("."):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    return cur
+
+
+def server(spec: dict, run: Run, api: "Admin") -> None:
+    want = {p: expand(v) for p, v in leaves(spec.get("server", {}))}
+    diff = {p: v for p, v in want.items() if stored(p) != v}
+    if not diff:
+        run.item("ok", f"omlx server settings ({len(want)})")
+        return
+
+    def apply():
+        # A model_dirs change rescans every model folder; the first scan of ~/Documents
+        # waits on macOS's privacy prompt for oMLX (tiers.md § Applying the mapping).
+        api.call("POST", "/admin/api/global-settings", {p.rsplit(".", 1)[-1]: v for p, v in diff.items()},
+                 timeout=600)
+        if left := [p for p, v in diff.items() if stored(p) != v]:
+            raise ValueError(f"oMLX didn't take {left}; check the key names against ~/.omlx/settings.json")
+    run.item("update", f"omlx server settings {diff}", apply)
+
+
 def omlx(spec: dict, run: Run) -> None:
     api = Admin()
+    server(spec, run, api)
     served = {m["id"] for m in api.call("GET", "/admin/api/models").get("models", [])}
     tiers = spec["tiers"]
     for m in {t["model"] for t in tiers.values()} - served:
