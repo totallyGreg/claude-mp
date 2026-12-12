@@ -82,6 +82,24 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
 5. **Cheapest channel that works:** link → existing Apple Shortcut → `ofo` → Attache plugin action.
    Never inline `osascript`/JXA: the guard hook blocks it, and it steals the user's focus.
 
+## Sources of truth
+
+Each organizing method is defined in exactly one place. Read it (through the archivist) before you use
+or propose that thing; when it must change, change the source first, then everything that follows it.
+
+| What | Defined in |
+|---|---|
+| Tags, every tool (OmniFocus, vault, trackers) | [Tagsonomy](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FTagsonomy) and its OmniFocus/Obsidian children |
+| Colours (tags, perspectives, notes) | [Colors](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FColors%2FColors) |
+| Note types and their lifecycle | Types of Notes → each collection's `.base` default view → its fileClass → templates |
+| Vault layout and write zones | `_vault-profile.md` |
+| Live OmniFocus tag usage | the Attache System Map (`ofo system-map`); it must agree with the Tagsonomy |
+| Automation form (inline, mise task, Python) | terminal-guru `mise_task_patterns.md` |
+| Model tiers | local-inference `references/tiers.md` |
+| A project's decisions | the decision note linked from its OmniFocus project note |
+
+If two places disagree, the source wins; report the drift instead of copying it.
+
 ## The round
 
 Work through a project one verified round at a time:
