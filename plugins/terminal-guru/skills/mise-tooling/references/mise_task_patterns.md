@@ -12,6 +12,26 @@ sources:
 
 # Mise Task Patterns
 
+## Choosing the Form: inline, mise task, Python, plugin script
+
+Canonical decision table for which form a piece of automation takes. Closed choices; **when unsure, write a mise file task.**
+
+| Situation | Form | Why |
+|-----------|------|-----|
+| One-off, read-only look (`ls`, `grep`, `git status`) | **inline shell** | Not worth wrapping; normal permissions cover it |
+| Repeated, multi-step, or state-changing | **mise file task** (default) | Listed by `mise tasks`; one prefix rule allows a namespace |
+| Real logic: parsing, JSON, needs tests | **Python script** (PEP 723 header, `uv run`), invoked *from* a mise task | Testable, typed, portable; the task is the front door, the script is the engine |
+| Shipped inside a plugin, must work on any machine | **Python** (stdlib or PEP 723) or **POSIX `sh`**, via `${CLAUDE_PLUGIN_ROOT}` | Other users may lack zsh or mise |
+| Glue inside a mise task | **zsh** (arrays, `${(f)...}` splitting, `${0:A:h}`) | The user's shell; arrays avoid word-splitting bugs |
+
+**Boundary:** an interactive or shell-state need (cd, env in the current shell, completion, keybinding) stays a **zsh function**. See the Pattern Graduation Pipeline in `environment-composition/references/composition_philosophy.md`; this table extends that ladder, it does not replace it.
+
+**mise file task shape**: `mise-tasks/<ns>/<name>`, `#!/usr/bin/env zsh`, `#MISE description=`, and typed `#USAGE` flags with `choices` and a `default` wherever the values are a closed set.
+
+**zsh glue gotcha**: never hold several flags in one scalar. An unquoted `$A` containing `--accept x --accept y` is passed as one word in zsh. Build an array (`args=( --accept x ); args+=( --accept y )`) and expand `$args`.
+
+**Permission surface**: state-changing work goes through named, listed entry points, so permission rules and hooks stay simple. A trailing `*` in a rule matches reliably (`Bash(mise run skill:*)` allows the whole `skill:` namespace); a mid-pattern `*` matches only one token. Propose allow rules per namespace, e.g. `Bash(mise run skill:*)`, and let the user apply them; do not edit settings.json unasked.
+
 ## Defining Tasks
 
 ### Inline (in mise.toml)
