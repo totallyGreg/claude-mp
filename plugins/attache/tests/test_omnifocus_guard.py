@@ -57,3 +57,31 @@ def test_script_file_outside_plugin(tmp_path):
     (tmp_path / "notify.applescript").write_text('display notification "hi"')
     assert decide("osascript -l JavaScript of.js", cwd=tmp_path) == "deny"
     assert decide("osascript notify.applescript", cwd=tmp_path) is None
+
+
+@pytest.mark.parametrize("command", [
+    "ofo complete abc; osascript -e 'tell application \"OmniFocus\" to quit'",
+    "ofo drop abc && osascript -e 'tell application \"System Events\" to keystroke \"a\"'",
+])
+def test_most_restrictive_segment_wins(command):
+    # an ask in an early segment must not hide a deny in a later one
+    assert decide(command) == "deny"
+
+
+def test_gap_message_points_at_current_agent_section():
+    p = subprocess.run(["python3", str(GUARD)], capture_output=True, text=True,
+                       input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "osascript -e 'tell app \"OmniFocus\" to quit'"}}))
+    reason = json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "When ofo can't do it" in reason and "Gap-Detection" not in reason
+
+
+def test_heredoc_denied_even_from_plugin_dir():
+    # `<<` must not be read as a script filename that resolves inside the plugin
+    cmd = "osascript -l JavaScript <<'EOF'\nconst of = Application('OmniFocus');\nEOF"
+    assert decide(cmd, cwd=PLUGIN) == "deny"
+
+
+def test_stdin_redirect_file_is_checked(tmp_path):
+    js = tmp_path / "x.js"
+    js.write_text("Application('OmniFocus').quit()")
+    assert decide(f"osascript -l JavaScript < {js}") == "deny"

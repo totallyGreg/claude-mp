@@ -5,8 +5,9 @@
 # ///
 """
 PreToolUse guard for Bash: keeps OmniFocus changes on the `ofo` path, and puts a person in the
-loop for the ones that are hard to undo. Prose rules in agents/attache.md (Gap-Detection, the
-confirm-before-destructive table) did not hold on their own; this enforces them.
+loop for the ones that are hard to undo. Prose rules in agents/attache.md ("When ofo can't do it",
+Write safety) did not hold on their own; this enforces them. Across a compound command the most
+restrictive decision wins (deny > ask).
 
 - Inline OmniFocus automation                        -> deny
     osascript -e …, osascript reading a heredoc or stdin, or a script file outside this plugin,
@@ -39,7 +40,7 @@ OSA_VALUE_OPTS = {"-l", "-s"}
 FINAL_STATUS = {"dropped", "done", "completed"}
 
 GAP = ("Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; if ofo can't do it, "
-       "that is a gap: report what ofo is missing instead of scripting around it (Gap-Detection in agents/attache.md).")
+       "that is a gap: report what ofo is missing instead of scripting around it (\"When ofo can't do it\" in agents/attache.md).")
 
 
 def segments(command: str) -> list[list[str]]:
@@ -94,6 +95,10 @@ def check_osascript(args: list[str], command: str, cwd: Path) -> tuple[str, str]
             return ("deny", GAP) if TARGET.search(command) else None
         i += 2 if args[i] in OSA_VALUE_OPTS else 1
     script = args[i] if i < len(args) else None
+    if script == "<" and i + 1 < len(args):  # `osascript < file`: the file is the code
+        script = args[i + 1]
+    elif script is not None and script.startswith("<"):  # heredoc / here-string: code is inline
+        script = "-"
     if script is None or script == "-":  # stdin or heredoc: the code is in the command text
         return ("deny", GAP) if TARGET.search(command) else None
     if inside_plugin(script, cwd):
@@ -119,7 +124,12 @@ def check_ofo(args: list[str]) -> tuple[str, str] | None:
     return None
 
 
+RANK = {"ask": 1, "deny": 2}
+
+
 def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
+    """The most restrictive decision across all segments (deny > ask), or None to defer."""
+    worst = None
     if re.search(r"omnifocus:/*[^ ]*omnijs-run", command, re.I):
         return "deny", "OmniFocus omnijs-run URLs run arbitrary Omni Automation. " + GAP
     for raw in segments(command):
@@ -141,9 +151,9 @@ def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
             decision = check_ofo(toks[2:])
         else:
             decision = None
-        if decision:
-            return decision
-    return None
+        if decision and (worst is None or RANK[decision[0]] > RANK[worst[0]]):
+            worst = decision
+    return worst
 
 
 def main() -> int:
