@@ -242,7 +242,7 @@ open "omnifocus:///perspective/bCgwWfoz1x_"     # display by link, not by script
 - `actionWithinFocus` takes several IDs: a project plus linked side tasks' projects.
 - Re-point at a round boundary, not mid-round. Opening a perspective takes focus.
 - Presentation (grouping and sort) is not scriptable. `Perspective.Custom` exposes `archivedFilterRules`, `archivedTopLevelFilterAggregation`, `iconColor`, `fileWrapper()` and `writeFileRepresentationIntoDirectory()`, nothing more (bundled API reference, OmniFocus 4.10.2). The user sets the presentation once in the UI.
-- Drag-reordering inside a flat perspective does not change a sequential project's real order (seen 2026-12-12). Reorder in the Projects view, or in a perspective that shows the project hierarchy (to verify), and re-read the order with ofo afterwards. Order means priority only in sequential projects.
+- Drag-reordering changes a sequential project's real order only when the perspective's Structure is **Organized**, with Organize **Entire Projects** and Sort projects by **Projects Order** (verified 2026-12-12 on `Attache: Current`). In a flexible/flat layout a drag does not persist. Re-read the order with ofo after any reprioritizing. Order means priority only in sequential projects.
 
 ### Source of truth for the Omni Automation API
 
