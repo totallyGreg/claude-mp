@@ -1,5 +1,5 @@
 {
-  "description": "Skill evaluation on SKILL.md edits; script policy enforcement on scripts/*.py edits; agent evaluation on agent .md edits; plugin README Components staleness advisory on component edits",
+  "description": "Skill evaluation on SKILL.md edits; script policy enforcement on scripts/*.py edits; agent evaluation on agent .md edits; plugin README Components staleness advisory on component edits; trigger-sweep prompt when a SKILL.md or command description changes",
   "hooks": {
     "PostToolUse": [
       {
@@ -23,6 +23,11 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/scripts/on-component-edit.sh",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}\"/hooks/scripts/on_description_edit.py",
             "timeout": 10
           }
         ]

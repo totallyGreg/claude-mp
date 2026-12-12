@@ -320,6 +320,16 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "default"
 
 
+def next_free(path: Path) -> Path:
+    """path, or path with -2, -3, ... before the suffix: a run never overwrites another."""
+    n = 2
+    candidate = path
+    while candidate.exists():
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        n += 1
+    return candidate
+
+
 def model_label(launcher: str, model: str | None) -> str:
     parts = shlex.split(launcher)
     launched = None
@@ -399,6 +409,7 @@ def _main(args: argparse.Namespace) -> int:
         "model": model_label(args.launcher, args.model),
         "launcher": args.launcher,
         "runs_per_query": args.runs,
+        "concurrency": args.concurrency,
         "threshold": args.threshold,
         "date": date.today().isoformat(),
         "train": split_stats([r for r in rows if r["split"] == "train"]),
@@ -406,7 +417,7 @@ def _main(args: argparse.Namespace) -> int:
         **run_metrics([r for r in rows if r["result"] != "error"]),
         "queries": rows,
     }
-    out = evals / "results" / f"trigger-{result['date']}-{slugify(result['model'])}.json"
+    out = next_free(evals / "results" / f"trigger-{result['date']}-{slugify(result['model'])}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
 

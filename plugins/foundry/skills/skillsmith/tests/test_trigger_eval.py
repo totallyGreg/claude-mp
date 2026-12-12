@@ -279,3 +279,12 @@ def test_runs_execute_in_temp_cwd_with_safety_flags(tmp_path, fake):
     assert "--plugin-dir" in argv and "haiku" in argv
     r = result_of(skill)
     assert r["launcher"] == str(exe) and r["runs_per_query"] == 2
+
+
+def test_next_free_never_overwrites(tmp_path):
+    p = tmp_path / "trigger-x.json"
+    assert te.next_free(p) == p
+    p.write_text("{}")
+    assert te.next_free(p).name == "trigger-x-2.json"
+    (tmp_path / "trigger-x-2.json").write_text("{}")
+    assert te.next_free(p).name == "trigger-x-3.json"

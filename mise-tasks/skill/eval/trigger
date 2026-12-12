@@ -9,6 +9,7 @@
 #USAGE }
 #USAGE flag "--runs <n>" help="Runs per query (trigger_eval default if unset)"
 #USAGE flag "--max-queries <n>" help="Cap the number of queries"
+#USAGE flag "--concurrency <n>" default="4" help="Parallel runs (oMLX allows 8 concurrent requests; 1 = serial)"
 #USAGE flag "--model <model>" help="Claude --model slot or id (default: tier slot for local, claude default for hosted)"
 #USAGE flag "--plugin-dir <dir>" help="Plugin to load (default: the skill's plugin root)"
 #USAGE flag "--dry-run" help="Print the plan; run no model"
@@ -18,6 +19,7 @@ resolve_skill $usage_skill
 args=( $SKILL_DIR --plugin-dir ${usage_plugin_dir:-$(plugin_root $SKILL_DIR)} )
 [[ -n $usage_runs ]] && args+=( --runs $usage_runs )
 [[ -n $usage_max_queries ]] && args+=( --max-queries $usage_max_queries )
+args+=( --concurrency ${usage_concurrency:-4} )
 [[ $usage_dry_run == true ]] && args+=( --dry-run )
 
 # Names that count as a trigger besides the skill itself: the plugin's slash
@@ -38,7 +40,7 @@ if [[ $usage_target == local ]]; then
 else
   [[ -n $usage_model ]] && args+=( --model $usage_model )
 fi
-print -r -- "target=$usage_target tier=$usage_tier accept=(${(j:, :)accept})"
+print -r -- "target=$usage_target tier=$usage_tier concurrency=${usage_concurrency:-4} accept=(${(j:, :)accept})"
 [[ $usage_target == local ]] && print -r -- "launcher: omlx launch claude --model $model"
 uv run $SCRIPTS/trigger_eval.py $args || exit $?
 [[ $usage_dry_run == true ]] || print -r -- "results dir: $SKILL_DIR/evals/results/ (newest trigger-*.json)"

@@ -241,6 +241,17 @@ From the repo root, `mise tasks` lists four `skill:` tasks (files in `mise-tasks
 | `skill:eval:trigger` | `trigger_eval.py` | `mise run skill:eval:trigger plugins/foundry/skills/skillsmith --target local --tier code --max-queries 2 --dry-run` |
 | `skill:eval:effectiveness` | `eval_adapter.py run` | `mise run skill:eval:effectiveness plugins/foundry/skills/skillsmith --max-cost-usd 1 --dry-run` |
 
+**When to run the trigger sweep (house).** Only when a description changes: the skill's own, or a competing one such as a wrapper command. Nothing else moves routing. The foundry `on_description_edit.py` PostToolUse hook prints the command when an edit changes a SKILL.md or commands/*.md description against git HEAD. It prompts; it never runs the sweep.
+
+| When | Mode |
+|---|---|
+| Iterating on a description (`ss-improve`) | `--runs 1` (concurrency 4 default) |
+| Before committing a description change | `--runs 3` |
+| Before merge or release | `--runs 3` locally, plus one `--target hosted` run on the production model |
+| Never | on every commit or on a schedule |
+
+`--concurrency` (default 4; oMLX allows 8 concurrent requests) runs queries in parallel. `--concurrency 1` is serial. Measured 2026-12-12 (skillsmith, 20 queries × 3 runs, Qwen4 `:code`): serial 22:33, concurrency 4 10:42 (2.1× faster). Recall differed (0.73 vs 0.63) with no errors; one run each can't separate sampling noise from load effects, so the merge gate uses a serial run until repeated runs settle it. Each run writes its own result file (`-2`, `-3`, … suffixes), and the file records `concurrency`.
+
 The trigger task passes the plugin's slash commands that wrap the skill as `--accept` names (commands whose body mentions `skills/<skill>/`); an `evals/accept.txt` (one name per line) overrides that.
 
 ## Local-model runs (house, verified 2026-12-12)

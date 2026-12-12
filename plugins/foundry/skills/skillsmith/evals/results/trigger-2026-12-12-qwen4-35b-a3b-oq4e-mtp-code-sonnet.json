@@ -293,5 +293,6 @@
         "foundry:as-evaluate": 1
       }
     }
-  ]
+  ],
+  "concurrency": 1
 }
