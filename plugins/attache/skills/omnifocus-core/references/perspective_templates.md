@@ -241,6 +241,16 @@ open "omnifocus:///perspective/bCgwWfoz1x_"     # display by link, not by script
 - `remaining` (not "changed recently") is deliberate: unfinished work stays visible after days of inactivity, so Attache can pick it up. For "what moved", open the built-in Changed perspective.
 - `actionWithinFocus` takes several IDs: a project plus linked side tasks' projects.
 - Re-point at a round boundary, not mid-round. Opening a perspective takes focus.
+- Presentation (grouping and sort) is not scriptable. `Perspective.Custom` exposes `archivedFilterRules`, `archivedTopLevelFilterAggregation`, `iconColor`, `fileWrapper()` and `writeFileRepresentationIntoDirectory()`, nothing more (bundled API reference, OmniFocus 4.10.2). The user sets the presentation once in the UI.
+- Drag-reordering inside a flat perspective does not change a sequential project's real order (seen 2026-12-12). Reorder in the Projects view, or in a perspective that shows the project hierarchy (to verify), and re-read the order with ofo afterwards. Order means priority only in sequential projects.
+
+### Source of truth for the Omni Automation API
+
+The installed app ships its own API reference, matched to its version, so check it before guessing:
+- In-app: Automation menu → API Reference.
+- On disk, read-only and greppable: `<OmniFocus.app>/Contents/Frameworks/OmniFocusModel.framework/Versions/A/Resources/OmniFocusModel-Interfaces.strings` (a plist of `Class.member` → doc, 463 entries in 4.10.2) and `OJSReleaseNotes.md` (what changed per version).
+- Example: `plutil -convert json -o - <path>/OmniFocusModel-Interfaces.strings | jq -r 'to_entries[] | select(.key|test("moveTasks")) | "\(.key): \(.value)"'`
+- Verified with it: `moveTasks()` exists (positions `before` / `after` / `beginning` / `ending`), so a task-reorder ofo verb can be built in TypeScript; inline JXA isn't needed.
 
 ## Custom Perspective Design
 
