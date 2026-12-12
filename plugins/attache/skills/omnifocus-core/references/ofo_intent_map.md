@@ -1,0 +1,68 @@
+---
+last_verified: 2026-12-12
+sources:
+  - type: plugin
+    name: attache (ofo help, omnifocus-core 11.3.1)
+    scope: house
+---
+
+# ofo intent map
+
+What to run for a request, once Attache has routed it to OmniFocus. Every row is an `ofo` verb or an
+`/ofo-*` command; JXA scripts are not a route (see "Legacy JXA" at the end). Run `ofo help` for flags.
+`OFO="${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo"`
+
+## Queries (safe, no confirmation)
+
+| Request | Run |
+|---|---|
+| Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
+| Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
+| Inbox | `ofo list inbox` or `/ofo-inbox` |
+| Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
+| Stalled / neglected / due for review | `ofo stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
+| Completed recently | `ofo completed --since <date> [--by-tag]`, `ofo completed-today --markdown` |
+| Search, or "is this already captured?" | `ofo search "<terms>" [--project NAME]`, `ofo similar "<name>"` |
+| Tasks with a tag | `ofo tagged "<tag>"` or `/ofo-tagged` |
+| Task or project details, pasted `omnifocus://` link | `ofo info <id\|url>` or `/ofo-info` |
+| Folder structure | `ofo folders --with-projects` |
+| Unclear task names (low clarity) | `ofo clarity`, then `/ofo-expound` |
+| Habits / project sweep | `/ofo-analyze-habits`, `/ofo-analyze-projects` |
+| A custom perspective's contents | `ofo perspective "<name>" [--id ID]` |
+| Weekly review | `/ofo-weekly-review` |
+
+## Writes (classify with Write Safety first)
+
+| Request | Run |
+|---|---|
+| Capture a task | search first, then `ofo create --name … --project … --tags … --note …` (see the capture procedure in the agent) |
+| Several tasks at once | one `ofo create` with a JSON array on stdin |
+| Children under a task, sequential group | `ofo create --parent <id>` (×N), then `ofo update <id> --sequential` |
+| Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
+| Change a project (status, folder, type, review) | `ofo project update <id> …`, `ofo project review <id>` |
+| Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo tag <id> --add/--remove` |
+| Publish a plan as a project | `/ofo-plan [file]` |
+| Work through an AI Agent project | `/ofo-work [project]` |
+| Point Attache's perspective at a project | `ofo perspective-configure --id bCgwWfoz1x_ --aggregation all --rules '[{"actionAvailability":"remaining"},{"actionWithinFocus":["<id>"]}]'` |
+| Complete / drop (guard asks) | `ofo complete <id>`, `ofo drop <id>` |
+
+## Gaps (file friction, don't script around them)
+
+- Reorder tasks within a project: no verb yet (`moveTasks()` exists in the API).
+- `ofo info <project>` returns null folder/type/status.
+- ofo lives at a versioned plugin path and is not on PATH.
+
+## System Map (lazy context)
+
+The Attache plugin keeps a map of the user's tags and folders in a task note. Read it only for coaching,
+health or capture work that needs the user's real tag names: `ofo search "Attache System Map"`, then
+`ofo info <id>` and parse `.note` as JSON. Use `tags.categories.{contexts,people,status,duration,schedulingContext,energy}`
+and `structure.topLevelFolders`. Derive the duration model from `tasks.dataQuality.percentWithDuration`
+(>50% native estimates, <20% with duration tags = tags, else mixed). If it is missing or unparseable,
+say so and suggest "Attache: System Setup" in OmniFocus; `ofo system-map` inspects or refreshes it.
+
+## Legacy JXA
+
+`gtd-queries.js` and `manage_omnifocus.js` predate ofo; every query they offered now has an ofo verb above.
+`manage_omnifocus.js bulk-create --json-file` remains the documented escape hatch for a whole project
+with nested action groups in one round trip. Anything else that seems to need JXA is an ofo gap.

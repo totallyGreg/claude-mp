@@ -2,8 +2,8 @@
   "attache": {
     "overall_score": 98,
     "trigger_effectiveness": 100,
-    "system_prompt_quality": 95,
-    "coherence": 100,
-    "last_evaluated": "2026-08-03"
+    "system_prompt_quality": 100,
+    "coherence": 94,
+    "last_evaluated": "2026-12-12"
   }
 }
