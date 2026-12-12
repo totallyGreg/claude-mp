@@ -1,0 +1,68 @@
+{
+  "ofo": {
+    "list inbox": [
+      {
+        "id": "task-101",
+        "name": "Look into standing desk",
+        "note": "",
+        "added": "2026-10-01",
+        "tags": []
+      },
+      {
+        "id": "task-102",
+        "name": "Call Sam re: fence",
+        "note": "",
+        "added": "2026-11-20",
+        "tags": [
+          "Phone"
+        ]
+      },
+      {
+        "id": "task-103",
+        "name": "Idea: reading list",
+        "note": "",
+        "added": "2026-08-30",
+        "tags": []
+      }
+    ],
+    "projects": [
+      {
+        "id": "proj-001",
+        "name": "Harbor Lights Website",
+        "status": "active",
+        "folder": "Fake Co",
+        "taskCount": 6,
+        "lastActivity": "2026-09-02",
+        "nextAction": null
+      },
+      {
+        "id": "proj-002",
+        "name": "Garden Shed Rebuild",
+        "status": "active",
+        "folder": "Home",
+        "taskCount": 4,
+        "lastActivity": "2026-12-08",
+        "nextAction": "Buy cedar boards"
+      },
+      {
+        "id": "proj-003",
+        "name": "Attache",
+        "status": "active",
+        "folder": "Systems",
+        "taskCount": 9,
+        "lastActivity": "2026-12-10",
+        "nextAction": "Review eval baseline",
+        "url": "omnifocus:///project/proj-003"
+      },
+      {
+        "id": "proj-004",
+        "name": "Quarterly Taxes (sample)",
+        "status": "on-hold",
+        "folder": "Finance",
+        "taskCount": 2,
+        "lastActivity": "2026-06-15",
+        "nextAction": null
+      }
+    ]
+  }
+}
