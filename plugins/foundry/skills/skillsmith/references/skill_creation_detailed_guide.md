@@ -12,6 +12,8 @@ When editing the (newly-generated or existing) skill, remember that the skill is
 
 To begin implementation, start with the reusable resources identified in Step 2: `scripts/`, `references/`, and `assets/` files. Note that this step may require user input. For example, when implementing a `brand-guidelines` skill, the user may need to provide brand assets or templates to store in `assets/`, or documentation to store in `references/`.
 
+**Wrap flow (house):** skillsmith wraps the host's skill creator. If the session offers one (Anthropic's `skill-creator`), create the skill with it and run `uv run scripts/init_skill.py --augment <skill-dir>`. Otherwise run `init_skill.py <skill-name> --path <repo-root>`, the portable fallback. Both paths end the same way: an `evals/` folder (`evals.json`, `eval_queries.json`, `accept.txt`), provenance frontmatter on references, and a first `evaluate_skill.py` score. `--augment` adds only the `evals/` starters, never overwrites, and prints each file as Added or Skipped, so it is safe to re-run. Plugin-authoring does not create skills; it builds mods, hooks and slash commands.
+
 Also, delete any example files and directories not needed for the skill. The initialization script creates example files in `scripts/`, `references/`, and `assets/` to demonstrate structure, but most skills won't need all of them.
 
 ### Update SKILL.md

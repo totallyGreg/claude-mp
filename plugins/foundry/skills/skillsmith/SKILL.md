@@ -1,9 +1,9 @@
 ---
 name: skillsmith
-description: This skill should be used when users ask to "create a skill", "validate a skill for quality", "evaluate skill improvements", "improve my skill", "update my skill", "fix skill", "iterate on skill", "optimize skill", "skill quality", "skill performance", "skill isn't working", "analyze skill metrics", "init a new skill", "check skill compliance", or "sync skill to marketplace". Provides comprehensive skill development with automated validation, metrics tracking, and improvement workflows.
+description: Creates, evaluates, validates and improves agent skills (SKILL.md folders). Wraps the host's skill creator when one exists, otherwise scaffolds with a portable script, then always adds evals and a first quality score. This skill should be used when users ask to "create a skill", "init a new skill", "validate a skill for quality", "evaluate my skill", "improve my skill", "measure how well my skill triggers", "write evals for a skill", or "check skill compliance". Do NOT use for plugins, mods, themes, panels, status lines, slash commands or hooks (use plugin-authoring), for agents or agent evaluation (use agentsmith), or for marketplace versioning and plugin scaffolding (use marketplace-manager).
 metadata:
   author: J. Greg Williams
-  version: "6.15.0"
+  version: "6.16.0"
 compatibility: Requires python3 and uv for script execution and validation
 license: Complete terms in LICENSE.txt
 ---
@@ -12,7 +12,7 @@ license: Complete terms in LICENSE.txt
 
 Forge effective skills with automated validation, metrics tracking, and improvement workflows.
 
-Skillsmith owns Steps 5–6 of the plugin-dev skill development loop (Validate and Iterate). For Steps 1–4, defer to `plugin-dev:skill-development`.
+Skillsmith wraps the host's skill creator; it does not replace it. It owns Steps 5–6 of the skill development loop (Validate and Iterate) and always adds evals after scaffolding. For Steps 1–2 and 4, defer to `plugin-dev:skill-development`.
 
 ## Skill Development Routing
 
@@ -36,13 +36,23 @@ See `plugin-dev:skill-development` Step 1 for guidance on identifying usage exam
 
 See `plugin-dev:skill-development` Step 2 for content planning, choosing reference files vs. inline content, and progressive disclosure strategy.
 
-### Step 3: Create Structure
+### Step 3: Create Structure (wrap the host creator)
 
-```bash
-uv run scripts/init_skill.py <skill-name> --path <output-directory>
-```
+Decision: **is a host skill creator in this session's available skills** (Anthropic's `skill-creator`)?
 
-Generates SKILL.md template, README.md stub, and resource directories (`scripts/`, `references/`, `examples/`). See `plugin-dev:skill-development` Step 3 for full structure guidance.
+| Answer | Action | Default |
+|--------|--------|---------|
+| yes | Create the skill with the host creator, then augment: `uv run scripts/init_skill.py --augment <skill-dir>` | |
+| no | `uv run scripts/init_skill.py <skill-name> --path <repo-root>` (portable fallback for any agent tool) | yes |
+
+Do not use plugin-authoring to create skills; it builds mods, hooks and slash commands.
+
+Whichever path created the skill, always add:
+- `evals/` with starters `evals.json`, `eval_queries.json` (`should_trigger` true/false; aim for ~20) and `accept.txt` (wrapper command names, empty if none). `init_skill.py` creates them; `--augment` adds only these, never overwrites, and reports what it added or skipped.
+- Provenance frontmatter (`last_verified`, `sources`) on references derived from external sources (`references/reference_management_guide.md`).
+- A first structural score: `uv run scripts/evaluate_skill.py <skill-path>`.
+
+See `references/skill_creation_detailed_guide.md` for the wrap flow in detail.
 
 ### Step 4: Edit SKILL.md
 
