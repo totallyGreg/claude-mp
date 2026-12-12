@@ -4,10 +4,12 @@ sources:
   - type: web
     url: "https://claude.com/resources/guides/the-complete-guide-to-building-skills-for-claude"
     scope: claude
+    kind: article
     description: "Anthropic, The Complete Guide to Building Skills for Claude (landing page): source of the five behavioral patterns"
   - type: web
     url: "https://resources.anthropic.com/hubfs/The-Complete-Guide-to-Building-Skill-for-Claude.pdf"
     scope: claude
+    kind: snapshot
     description: "Same guide, PDF: names and describes the five patterns"
   - type: web
     url: "https://agentskills.io/skill-creation/best-practices"
@@ -32,7 +34,7 @@ sources:
 - Claude-specific complement
 - Typed decision points (house)
 
-Five behavioral patterns from Anthropic's "The Complete Guide to Building Skills for Claude" (scope `claude`; the guide names them and gives examples). Use these to choose the right architectural shape for a skill before writing SKILL.md.
+Five behavioral patterns from Anthropic's "The Complete Guide to Building Skills for Claude" (scope `claude`; the guide names them and gives examples). That guide is an `article`/`snapshot` source (January 2026), so these patterns are a replacement candidate: at each refresh, check whether living docs (agentskills.io, platform best practices) now cover the same ground. Use these to choose the right architectural shape for a skill before writing SKILL.md.
 
 These describe **runtime behavior** — how the skill orchestrates tools and steps. They are distinct from the four structural patterns in `init_skill.py`'s scaffold template (Workflow-Based, Task-Based, Reference/Guidelines, Capabilities-Based), which describe how SKILL.md is organized.
 

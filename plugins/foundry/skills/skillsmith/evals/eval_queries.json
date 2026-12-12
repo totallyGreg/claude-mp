@@ -1,0 +1,22 @@
+[
+  {"query": "can you check whether my skill at ~/Projects/my-plugins/plugins/notes/skills/note-taker is any good? i want a quality score and a list of what to fix", "should_trigger": true},
+  {"query": "init a new skill called pdf-merger for my plugin, i havent made the folder yet", "should_trigger": true},
+  {"query": "my skill isnt working, claude never picks it up when i ask about changelogs. help me iterate on it", "should_trigger": true},
+  {"query": "run the validation on plugins/foundry/skills/skillsmith/SKILL.md and tell me if it passes the agentskills spec", "should_trigger": true},
+  {"query": "Our SKILL.md is 900 lines and the model keeps ignoring the end of it. How do I restructure it with references/ files so it loads progressively?", "should_trigger": true},
+  {"query": "ss-improve on the gtd-coach skill pls", "should_trigger": true},
+  {"query": "I wrote a skill for generating release notes last week. Before I ship it, can you measure how well it triggers and whether the description is too vague?", "should_trigger": true},
+  {"query": "package my skill dir ./skills/csv-wrangler into a zip i can upload", "should_trigger": true},
+  {"query": "need to optimise the skll descrption so it fires on more prompts, its under 1024 chars already", "should_trigger": true},
+  {"query": "check that the references in my skill are still fresh, some of the docs links were from 2024", "should_trigger": true},
+  {"query": "my agent isn't triggering when I ask about deployments, can you evaluate the agent description in agents/deployer.md and score it?", "should_trigger": false},
+  {"query": "bump the version of the foundry plugin to 2.4.0 and make sure plugin.json and the marketplace entry agree before I commit", "should_trigger": false},
+  {"query": "which plugins in this marketplace changed since main and need a version bump?", "should_trigger": false},
+  {"query": "scaffold a new plugin called release-helper with a plugin.json and a hooks folder", "should_trigger": false},
+  {"query": "write me a python script that walks a directory of markdown files and extracts every YAML frontmatter block into a csv", "should_trigger": false},
+  {"query": "why does my pytest fixture in tests/conftest.py get called twice? the skill tests in tests/ are flaky", "should_trigger": false},
+  {"query": "use the gtd skill to process my omnifocus inbox", "should_trigger": false},
+  {"query": "explain what an agent skill is in claude code vs a slash command, just conceptually", "should_trigger": false},
+  {"query": "add a PreToolUse hook to my plugin that blocks rm -rf, here's the hooks.json", "should_trigger": false},
+  {"query": "refactor evaluate_skill.py in my fork so the metrics functions are pure and add type hints, dont change behaviour", "should_trigger": false}
+]

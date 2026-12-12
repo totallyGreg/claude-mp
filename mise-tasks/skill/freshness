@@ -1,0 +1,9 @@
+#!/usr/bin/env zsh
+#MISE description="Check a skill's references for staleness, probing source URLs (check_freshness.py)"
+#USAGE arg "<skill>" help="Skill directory containing SKILL.md"
+#USAGE flag "--full-audit" help="Show all source activity regardless of the last_verified cutoff"
+source ${0:A:h:h:h}/.mise/lib/skill.zsh
+resolve_skill $usage_skill
+args=( --probe --verbose )
+[[ $usage_full_audit == true ]] && args+=( --full-audit )
+exec uv run $SCRIPTS/check_freshness.py $SKILL_DIR $args
