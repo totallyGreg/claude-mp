@@ -59,6 +59,34 @@ SKILL.md
     └─→ ... (two-level chain)
 ```
 
+## Provenance Frontmatter and Source Scope
+
+A reference that mirrors external guidance carries provenance frontmatter, which `scripts/check_freshness.py` reads:
+
+```yaml
+---
+last_verified: 2026-12-12
+sources:
+  - type: web                       # web | github | gitlab | slack | plugin
+    url: "https://agentskills.io/specification"
+    scope: portable                 # portable | claude | claude-code | house
+    description: "AgentSkills specification"
+---
+```
+
+`type`, `url`, `repo`, `paths` and `description` drive the freshness checks. `scope` is a classification field. The checker reads each source with `.get()` and ignores keys it doesn't know, so `scope` has no effect on freshness results.
+
+### The `scope` tier
+
+| Value | Meaning | Typical host |
+|-------|---------|--------------|
+| `portable` | Applies to any agent tool that supports the AgentSkills format | agentskills.io |
+| `claude` | Claude-specific, not part of the portable spec | platform.claude.com, claude.com |
+| `claude-code` | Claude Code extensions only | code.claude.com |
+| `house` | This repository's own conventions | the repo owner |
+
+**Rule:** a skill's portable core must not depend on `claude` or `claude-code` guidance. Claude-only features are marked as extensions, in their own section or file, so another agent tool can drop them without breaking the skill. Tag every source entry with a `scope`. A `house` rule that no external source states must say so in the reference text.
+
 ## Adding New References
 
 ### Workflow

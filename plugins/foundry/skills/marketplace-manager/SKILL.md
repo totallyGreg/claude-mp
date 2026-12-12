@@ -20,7 +20,7 @@ metadata:
   progressive: 100
   overall: 100
   last_evaluated: 2026-03-26
-  version: "5.2.0"
+  version: "5.2.1"
   author: J. Greg Williams
 compatibility: Requires git repository with .claude-plugin/marketplace.json
 

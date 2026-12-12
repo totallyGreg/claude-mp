@@ -49,7 +49,7 @@ User: "Publish my-plugin to marketplace"
 
 ## marketplace.json Structure
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 ### Minimal Valid Example
 

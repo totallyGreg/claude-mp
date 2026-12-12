@@ -1,52 +1,32 @@
 ---
-last_verified: 2026-04-28
+last_verified: 2026-12-12
 sources:
   - type: web
-    url: "https://www.anthropic.com/engineering/claude-code-best-practices"
-    description: "Anthropic's Complete Guide to Building Skills for Claude"
+    url: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices"
+    scope: claude
+    description: "Skill authoring best practices, Evaluation and iteration: build evaluations first, at least three, test with Haiku, Sonnet and Opus, iterate with Claude A/B, observe how Claude navigates the skill"
 ---
 
-# Skill Testing Methodology
+# Skill Testing: Structural and Functional Checks
 
-Three testing areas defined by Anthropic's "Complete Guide to Building Skills for Claude," adapted for use with skillsmith's automated tooling.
+This guide covers the checks that run without model calls (structure and tooling) plus a manual functional checklist. Whether a skill triggers on the right prompts, and whether it produces better output than no skill, are effectiveness questions. They are defined in `references/evaluating_effectiveness.md`.
 
----
+## Contents
 
-## Area 1: Triggering Tests
-
-**Goal:** Confirm the skill activates on relevant queries and does not activate on irrelevant ones.
-
-**Target:** 90% trigger rate on the query set below.
-
-### How to test
-
-1. Construct a query set of 10 representative user messages that should invoke the skill. Draw these directly from your Use-Case Definition Form (see `references/form_templates.md`) and the trigger phrases in your `description` frontmatter.
-
-2. Send each query to Claude without manually invoking the skill. Observe whether Claude routes to the skill automatically.
-
-3. Construct 5 "should NOT trigger" queries — related topics that belong to a different skill or no skill.
-
-4. Record results:
-
-   | Query | Expected | Actual | Pass? |
-   |-------|----------|--------|-------|
-   | "review this PR" | Trigger | Trigger | ✅ |
-   | "what is a pull request?" | No trigger | No trigger | ✅ |
-
-**Pass criteria:** ≥9/10 relevant queries trigger the skill; 0/5 off-topic queries trigger it.
-
-### Diagnosing failures
-
-| Symptom | Likely cause | Fix |
-|---------|-------------|-----|
-| Undertriggering (skill misses obvious invocations) | Too few trigger phrases, phrases too narrow | Add more specific quoted phrases to `description`; expand phrase variants |
-| Overtriggering (skill fires on unrelated queries) | Phrases too generic, no negative triggers | Add `"Do NOT use for X (use Y instead)"` clause; narrow phrases with domain nouns |
-
-Run `uv run scripts/evaluate_skill.py <path> --explain` to get automated coaching on description quality, including undertrigger and overtrigger signals.
+- Effectiveness: where it moved
+- Functional checks (automated subset, manual testing)
+- Evaluation practice from Anthropic's best practices
+- Pre-release order
 
 ---
 
-## Area 2: Functional Tests
+## Effectiveness: where it moved
+
+Trigger accuracy, output quality against a no-skill baseline, and token or time cost are measured by the methods in `references/evaluating_effectiveness.md`. Do not use the older "10 should-trigger plus 5 should-not-trigger, 90% target" procedure: it was attributed to a source that does not state it.
+
+---
+
+## Functional checks
 
 **Goal:** Confirm the skill produces valid outputs and makes zero failed tool calls on representative inputs.
 
@@ -86,58 +66,23 @@ The automated checks confirm structure only. For behavioral correctness, test th
 
 ---
 
-## Area 3: Performance Tests
+## Evaluation practice from Anthropic's best practices
 
-**Goal:** Measure the skill's context budget impact and confirm it stays within acceptable bounds.
+Source: platform.claude.com best practices, "Evaluation and iteration" (scope `claude`).
 
-**Target:** Context overhead is predictable and documented.
-
-### How to measure
-
-1. **Baseline:** Run the target task without the skill. Record approximate message count and token usage.
-
-2. **With skill:** Run the same task with the skill active. Record message count and token usage.
-
-3. **Compute delta:**
-   - Token overhead = (with skill tokens) − (baseline tokens)
-   - Message overhead = (with skill messages) − (baseline messages)
-
-4. **Document in plugin README.md** (optional but recommended for high-volume skills):
-   ```
-   Performance baseline: ~N additional tokens per invocation, ~M additional messages
-   ```
-
-### Automated signals
-
-The evaluator gives static performance signals:
-
-```bash
-uv run scripts/evaluate_skill.py <skill-path>
-```
-
-| Metric | What it signals |
-|--------|----------------|
-| Conciseness score | Estimated token load from SKILL.md at activation |
-| Progressive Disclosure score | Whether detailed content is deferred to references (loaded on-demand) |
-
-A conciseness score below 60 usually indicates the skill loads too much content upfront. Move detailed content to `references/` and use progressive disclosure.
-
-### Acceptance threshold
-
-There is no universal token budget — it depends on the use case. A skill invoked dozens of times per session needs tighter bounds than one invoked once. Document your target in the plugin's README.md if performance is a concern.
+- Build evaluations first, before writing extensive documentation, so the skill solves observed gaps.
+- Create at least three evaluations.
+- Test with every model you plan to use: Haiku (enough guidance?), Sonnet (clear and efficient?), Opus (avoids over-explaining?).
+- Iterate with two instances: Claude A helps refine the skill, Claude B uses it on real tasks.
+- Observe how Claude navigates the skill: unexpected read order, missed links, a file read repeatedly (move it into SKILL.md), a file never read (cut it or signal it better).
 
 ---
 
-## Running All Three Areas
+## Pre-release order
 
-Suggested order:
-
-1. **Triggering** — fast to run; failing here means functional tests will be inconsistent
-2. **Functional (automated)** — `--validate-functionality` takes seconds
-3. **Functional (manual)** — required before first release
-4. **Performance** — run when adding large reference files or after major rewrites
-
-For pre-release validation:
+1. **Functional (automated)**: `--validate-functionality` takes seconds.
+2. **Functional (manual)**: required before the first release.
+3. **Effectiveness**: on request or before a release, per `references/evaluating_effectiveness.md`.
 
 ```bash
 # Automated quality + structure gate
@@ -145,6 +90,4 @@ uv run scripts/evaluate_skill.py <skill-path> --quick --strict
 
 # Automated functionality gate
 uv run scripts/evaluate_skill.py <skill-path> --validate-functionality
-
-# Then manually run triggering and functional tests above
 ```

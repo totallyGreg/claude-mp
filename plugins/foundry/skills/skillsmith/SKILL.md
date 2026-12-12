@@ -3,7 +3,7 @@ name: skillsmith
 description: This skill should be used when users ask to "create a skill", "validate a skill for quality", "evaluate skill improvements", "improve my skill", "update my skill", "fix skill", "iterate on skill", "optimize skill", "skill quality", "skill performance", "skill isn't working", "analyze skill metrics", "init a new skill", "check skill compliance", or "sync skill to marketplace". Provides comprehensive skill development with automated validation, metrics tracking, and improvement workflows.
 metadata:
   author: J. Greg Williams
-  version: "6.14.0"
+  version: "6.15.0"
 compatibility: Requires python3 and uv for script execution and validation
 license: Complete terms in LICENSE.txt
 ---
@@ -76,6 +76,8 @@ uv run scripts/evaluate_skill.py <skill-path> --explain
 | Description Quality | Trigger phrase format and specificity | Use action verb phrases ("create X", "fix Y") |
 | Reference Currency | % of provenance-tracked references within staleness threshold | Update stale references, add `last_verified` frontmatter |
 
+These six scores are structural. Effectiveness metrics (output pass rate vs. no skill, trigger accuracy) need model runs and are defined in `references/evaluating_effectiveness.md`; run them on request, with a cost cap, not on every edit.
+
 See `references/validation_tools_guide.md` for the complete flag reference.
 
 ### Step 6: Iterate (Skillsmith's Core Loop)
@@ -143,5 +145,6 @@ After improvements, invoke **marketplace-manager** to sync `marketplace.json`.
 | `references/plugin_readme_template.md` | Plugin README.md template with skill metrics sections |
 | `references/integration_guide.md` | Integration patterns with marketplace-manager |
 | `references/form_templates.md` | Form templates for structured data collection |
-| `references/skill_patterns.md` | Five proven behavioral patterns for skill architecture |
-| `references/testing_guide.md` | Three-area testing methodology (triggering, functional, performance) |
+| `references/skill_patterns.md` | Five behavioral patterns, portable instruction patterns, typed decision points |
+| `references/testing_guide.md` | Structural and functional checks, pre-release order |
+| `references/evaluating_effectiveness.md` | Effectiveness metrics: output pass rate vs. no skill, trigger accuracy, Claude Code eval runner, local-model tiering |

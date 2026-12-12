@@ -3,12 +3,15 @@ last_verified: 2026-10-18
 sources:
   - type: web
     url: "https://code.claude.com/docs/en/skills"
+    scope: claude-code
     description: "Claude Code skills: frontmatter reference, listing cap, compaction"
   - type: web
     url: "https://code.claude.com/docs/en/sub-agents"
+    scope: claude-code
     description: "Subagent frontmatter; fields ignored for plugin agents"
   - type: web
     url: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices"
+    scope: claude
     description: "Skill authoring best practices"
 ---
 

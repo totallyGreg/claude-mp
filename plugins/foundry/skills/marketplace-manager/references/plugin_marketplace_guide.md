@@ -8,16 +8,16 @@ Technical reference for Claude Code plugin marketplaces. All schema details are 
 
 | Source | URL |
 |--------|-----|
-| Marketplace guide | https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces |
-| Plugins guide | https://docs.anthropic.com/en/docs/claude-code/plugins |
-| Plugins reference | https://code.claude.com/docs/en/plugins-reference |
+| Marketplace guide | https://code.claude.com/docs/en/plugins/create-marketplace |
+| Plugins guide | https://code.claude.com/docs/en/plugins/overview |
+| Plugins reference | https://code.claude.com/docs/en/plugins/manifest-reference |
 | Skills reference | https://code.claude.com/docs/en/skills |
 
 ---
 
 ## marketplace.json Schema
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 ### Required Root Fields
 
@@ -61,7 +61,7 @@ Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
 
 These fields can appear in plugin entries to specify custom component paths or inline configurations.
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -83,7 +83,7 @@ The following are **not** part of the official marketplace.json schema:
 
 ## plugin.json (Plugin Manifest)
 
-Source: https://code.claude.com/docs/en/plugins-reference
+Source: https://code.claude.com/docs/en/plugins/manifest-reference
 
 The plugin manifest (`plugin.json` inside `.claude-plugin/`) is **optional**. If omitted, Claude Code auto-discovers components in default locations and derives the plugin name from the directory name.
 
@@ -103,7 +103,7 @@ Use a manifest when you need to set version, description, author, license, or cu
 
 ## Component Auto-Discovery
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugins
+Source: https://code.claude.com/docs/en/plugins/overview
 
 Claude Code auto-discovers components by scanning well-known directories inside the plugin root:
 
@@ -119,13 +119,13 @@ Claude Code auto-discovers components by scanning well-known directories inside 
 
 **Important:** Do not put `commands/`, `agents/`, `skills/`, or `hooks/` inside `.claude-plugin/`. Only `plugin.json` goes inside `.claude-plugin/`. All other directories must be at the plugin root level.
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugins#plugin-structure-overview
+Source: https://code.claude.com/docs/en/plugins/overview
 
 ---
 
 ## `strict` Mode
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces, https://code.claude.com/docs/en/plugins-reference
+Source: https://code.claude.com/docs/en/plugins/create-marketplace, https://code.claude.com/docs/en/plugins/manifest-reference
 
 | Value | Behavior |
 |-------|----------|
@@ -138,7 +138,7 @@ Use `strict: false` when the marketplace entry should be the sole authority for 
 
 ## Path Variables
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 | Variable | Description |
 |----------|-------------|
@@ -151,7 +151,7 @@ Use these in hook commands, MCP server configs, and other paths that need to ref
 
 ## `metadata.pluginRoot`
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 Base directory prepended to relative plugin source paths. For example, `"pluginRoot": "./plugins"` lets you write `"source": "formatter"` instead of `"source": "./plugins/formatter"`.
 
@@ -372,7 +372,7 @@ Equivalent to writing `"source": "./plugins/formatter"` etc. without `pluginRoot
 
 Plugins do not have to live in the marketplace repo. The `source` field supports multiple external types.
 
-Source: https://docs.anthropic.com/en/docs/claude-code/plugin-marketplaces
+Source: https://code.claude.com/docs/en/plugins/create-marketplace
 
 | Source Type | Example | Use Case |
 |-------------|---------|----------|
