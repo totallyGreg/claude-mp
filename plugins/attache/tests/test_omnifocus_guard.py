@@ -1,0 +1,59 @@
+"""Tests for hooks/omnifocus_guard.py: inline OmniFocus automation and hard-to-undo ofo verbs."""
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+PLUGIN = Path(__file__).resolve().parent.parent
+GUARD = PLUGIN / "hooks" / "omnifocus_guard.py"
+
+
+def decide(command, cwd=None):
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    if cwd:
+        payload["cwd"] = str(cwd)
+    p = subprocess.run(["python3", str(GUARD)], input=json.dumps(payload), capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] if p.stdout.strip() else None
+
+
+@pytest.mark.parametrize("command,expected", [
+    # inline automation
+    ("osascript -e 'tell application \"OmniFocus\" to activate'", "deny"),
+    ("osascript -l JavaScript -e \"Application('OmniFocus').defaultDocument.flattenedProjects()\"", "deny"),
+    ("osascript -e 'tell application \"System Events\" to keystroke \"a\"'", "deny"),
+    ("osascript -l JavaScript <<'EOF'\nconst of = Application('OmniFocus');\nEOF", "deny"),
+    ("bash -c \"osascript -e 'tell app \\\"OmniFocus\\\" to quit'\"", "deny"),
+    ("timeout 10 osascript -e 'tell application \"OmniFocus\" to archive'", "deny"),
+    ("python3 -c \"import subprocess; subprocess.run(['osascript','-e','tell app \\\"OmniFocus\\\"'])\"", "deny"),
+    ("open 'omnifocus://localhost/omnijs-run?script=document.archive()'", "deny"),
+    # not OmniFocus: left alone
+    ("osascript -e 'display notification \"done\"'", None),
+    # documented escape hatches inside the plugin
+    (f"osascript -l JavaScript {PLUGIN}/skills/omnifocus-core/scripts/gtd-queries.js --action inbox", None),
+    ("osascript -l JavaScript \"${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/manage_omnifocus.js\" bulk-create", None),
+    # ofo
+    ("ofo complete abc123", "ask"),
+    ("ofo drop abc123 --all", "ask"),
+    ("ofo project update p1 --status dropped", "ask"),
+    ("ofo project update p1 --status=done", "ask"),
+    ("ofo folder rename f1 --name New", "ask"),
+    ("echo x && ofo drop abc", "ask"),
+    ("ofo list inbox --json", None),
+    ("ofo create --name 'Call Bob'", None),
+    ("ofo update abc --flagged", None),
+    ("ofo project update p1 --status active", None),
+    ("ofo project update p1 --review-every 2 weeks", None),
+    ("ls -la", None),
+])
+def test_decisions(command, expected):
+    assert decide(command) == expected
+
+
+def test_script_file_outside_plugin(tmp_path):
+    (tmp_path / "of.js").write_text("Application('OmniFocus').defaultDocument")
+    (tmp_path / "notify.applescript").write_text('display notification "hi"')
+    assert decide("osascript -l JavaScript of.js", cwd=tmp_path) == "deny"
+    assert decide("osascript notify.applescript", cwd=tmp_path) is None
