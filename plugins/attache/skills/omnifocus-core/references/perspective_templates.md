@@ -216,6 +216,7 @@ osascript -l JavaScript scripts/perspective-config.js \
 ### Project Filters
 | Rule Key | Values | Description |
 |----------|--------|-------------|
+| `actionWithinFocus` | `["projectOrFolderId", ...]` | Contained within these projects/folders (UI: "Contained within"). Verified 2026-12-12 on a live perspective |
 | `projectHasNoAvailableActions` | `true` | Active projects with no next actions |
 
 ### Aggregation
@@ -226,6 +227,20 @@ osascript -l JavaScript scripts/perspective-config.js \
 | `"none"` | No rules should match (NOT) |
 
 ---
+
+## Attache's working perspective (house)
+
+`Attache: Current` (id `bCgwWfoz1x_`) is a perspective Attache owns and re-points to the project it is working on. The user created it once by hand: OmniFocus can't create a perspective object from a script.
+
+```bash
+ofo perspective-configure --id bCgwWfoz1x_ --aggregation all \
+  --rules '[{"actionAvailability":"remaining"},{"actionWithinFocus":["<project-id>"]}]'
+open "omnifocus:///perspective/bCgwWfoz1x_"     # display by link, not by script
+```
+
+- `remaining` (not "changed recently") is deliberate: unfinished work stays visible after days of inactivity, so Attache can pick it up. For "what moved", open the built-in Changed perspective.
+- `actionWithinFocus` takes several IDs: a project plus linked side tasks' projects.
+- Re-point at a round boundary, not mid-round. Opening a perspective takes focus.
 
 ## Custom Perspective Design
 
