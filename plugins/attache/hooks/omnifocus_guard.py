@@ -21,6 +21,13 @@ Everything else (reads, create, update, tag) defers to the normal permission flo
 
 Applies to every caller, the main session included: the risk is the same whoever runs it.
 Prints a hookSpecificOutput decision, or nothing to defer.
+
+Checked against the hooks docs 2026-12-12 (code.claude.com/docs/en/hooks): hookSpecificOutput +
+permissionDecision is current (top-level decision/approve/block is deprecated); matching hooks run in
+parallel and deny > defer > ask > allow across them, so a rewriting hook (rtk) can't weaken this one;
+silence defers to the normal permission flow; a crash or timeout fails open, so a crash on an
+OmniFocus-related command is turned into a deny here; plugin hooks also fire inside subagents; a Bash
+matcher also covers Monitor commands (deny applies there; allow does not).
 """
 
 import json
@@ -165,7 +172,11 @@ def main() -> int:
     if not re.search(r"ofo|osascript|omnifocus|system events", command, re.I):
         return 0
     cwd = Path(payload["cwd"]).expanduser() if payload.get("cwd") else Path.cwd()
-    decision = check(command, cwd)
+    try:
+        decision = check(command, cwd)
+    except Exception as exc:  # noqa: BLE001 — a crashed hook fails open; fail closed only here
+        decision = ("deny", f"Attache guard error ({type(exc).__name__}) on an OmniFocus-related "
+                    "command; blocked to be safe. Use ofo, or report the guard bug.")
     if decision:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",

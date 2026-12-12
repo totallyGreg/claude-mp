@@ -85,3 +85,19 @@ def test_stdin_redirect_file_is_checked(tmp_path):
     js = tmp_path / "x.js"
     js.write_text("Application('OmniFocus').quit()")
     assert decide(f"osascript -l JavaScript < {js}") == "deny"
+
+
+def test_crash_on_target_command_fails_closed(monkeypatch):
+    import importlib.util, io, sys as _sys
+    spec = importlib.util.spec_from_file_location("guard", GUARD)
+    g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
+    monkeypatch.setattr(g, "check", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = io.StringIO()
+    monkeypatch.setattr(_sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "ofo complete abc"}})))
+    monkeypatch.setattr(_sys, "stdout", out)
+    assert g.main() == 0
+    assert json.loads(out.getvalue())["hookSpecificOutput"]["permissionDecision"] == "deny"
+    out2 = io.StringIO()
+    monkeypatch.setattr(_sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "ls -la"}})))
+    monkeypatch.setattr(_sys, "stdout", out2)
+    assert g.main() == 0 and out2.getvalue() == ""  # unrelated commands never reach check()
