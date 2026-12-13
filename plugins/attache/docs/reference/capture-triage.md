@@ -54,3 +54,10 @@ Lists over 200 names are cut to the 40 with the most word overlap with the summa
 `--schema` needs oMLX's grammar support; when it fails, the script asks the fast tier for JSON
 instead and replaces any target outside the candidate list with `none`. Local models are wrong
 more often: the user confirms every row.
+
+### Known issue: oMLX without xgrammar
+
+When oMLX lacks xgrammar, `decide.py --schema` returns HTTP 400. The script notes this once on
+stderr, skips `--schema` for the rest of the run, and takes targets from chat JSON at temperature 0,
+validated against the candidate list (an invalid target becomes `none`, confidence Low). Verdict and
+target type use `/v1/decisions` and are unaffected.
