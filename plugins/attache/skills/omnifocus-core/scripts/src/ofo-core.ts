@@ -262,6 +262,111 @@ function createTask(args: OfoArgs): OfoResult {
   };
 }
 
+// === MOVE ===
+
+function moveTask(args: OfoArgs): OfoResult {
+  const ids = (args.ids as string[] | undefined) || [];
+  if (ids.length === 0) return { success: false, error: 'No task ids given' };
+  const tasks: Task[] = [];
+  for (const id of ids) {
+    const t = Task.byIdentifier(id);
+    if (!t) return { success: false, error: 'Task not found: ' + id };
+    if (t.project) return { success: false, error: 'Cannot move a project root task: ' + id };
+    tasks.push(t);
+  }
+  const movedIds = tasks.map(function(t: Task) { return t.id.primaryKey; });
+  const hasPos = [args.before, args.after, args.top, args.bottom].filter(function(v) { return v !== undefined && v !== false; }).length;
+  if (hasPos > 1) return { success: false, error: 'Give only one of --before, --after, --top, --bottom' };
+  if ((args.before || args.after) && (args.parent || args.project)) {
+    return { success: false, error: '--before/--after cannot be combined with --parent/--project' };
+  }
+  if (args.parent && args.project) return { success: false, error: 'Give --parent or --project, not both' };
+  if (hasPos === 0 && !args.parent && !args.project) {
+    return { success: false, error: 'Give one of --before, --after, --top, --bottom (or --parent/--project)' };
+  }
+
+  // Resolve the destination container and insertion location.
+  let container: { type: string; id: string; name: string };
+  let childrenOf: Task[];
+  let location: any;
+  const atTop = args.top === true;
+
+  function containerOfParentTask(p: Task) {
+    return { type: 'task', id: p.id.primaryKey, name: p.name };
+  }
+  function containerOfProject(p: Project) {
+    return { type: 'project', id: p.id.primaryKey, name: p.name };
+  }
+
+  if (args.before || args.after) {
+    const anchorId = (args.before || args.after) as string;
+    const anchor = Task.byIdentifier(anchorId);
+    if (!anchor) return { success: false, error: 'Anchor task not found: ' + anchorId };
+    if (movedIds.indexOf(anchor.id.primaryKey) >= 0) return { success: false, error: 'A moved task cannot be its own anchor: ' + anchorId };
+    if (anchor.project) return { success: false, error: 'Anchor is a project root task: ' + anchorId };
+    location = args.before ? anchor.before : anchor.after;
+    const ap = anchor.parent;
+    if (ap && !ap.project) { container = containerOfParentTask(ap); childrenOf = ap.children; }
+    else if (anchor.containingProject) { container = containerOfProject(anchor.containingProject); childrenOf = anchor.containingProject.task.children; }
+    else { container = { type: 'inbox', id: '', name: 'Inbox' }; childrenOf = inbox as any; }
+  } else {
+    if (args.parent) {
+      const p = Task.byIdentifier(args.parent as string);
+      if (!p) return { success: false, error: 'Parent task not found: ' + args.parent };
+      if (movedIds.indexOf(p.id.primaryKey) >= 0) return { success: false, error: 'A task cannot be moved into itself: ' + args.parent };
+      for (let a = p.parent; a; a = a.parent) {
+        if (movedIds.indexOf(a.id.primaryKey) >= 0) return { success: false, error: 'Parent is a descendant of a moved task (cycle): ' + args.parent };
+      }
+      container = containerOfParentTask(p);
+      childrenOf = p.children;
+      location = atTop ? p.beginning : p.ending;
+    } else if (args.project) {
+      const r = resolveProject(args.project as string);
+      if (r.error) return { success: false, error: r.error };
+      container = containerOfProject(r.project!);
+      childrenOf = r.project!.task.children;
+      location = atTop ? r.project!.task.beginning : r.project!.task.ending;
+    } else {
+      // Current container: all tasks must share it.
+      const keyOf = function(t: Task): string {
+        if (t.parent && !t.parent.project) return 't:' + t.parent.id.primaryKey;
+        if (t.containingProject) return 'p:' + t.containingProject.id.primaryKey;
+        return 'inbox';
+      };
+      const key = keyOf(tasks[0]!);
+      for (const t of tasks) {
+        if (keyOf(t) !== key) return { success: false, error: 'Tasks are in different containers; pass --parent or --project' };
+      }
+      const t0 = tasks[0]!;
+      if (t0.parent && !t0.parent.project) {
+        container = containerOfParentTask(t0.parent); childrenOf = t0.parent.children;
+        location = atTop ? t0.parent.beginning : t0.parent.ending;
+      } else if (t0.containingProject) {
+        container = containerOfProject(t0.containingProject); childrenOf = t0.containingProject.task.children;
+        location = atTop ? t0.containingProject.task.beginning : t0.containingProject.task.ending;
+      } else {
+        container = { type: 'inbox', id: '', name: 'Inbox' }; childrenOf = inbox as any;
+        location = atTop ? inbox.beginning : inbox.ending;
+      }
+    }
+  }
+
+  // Moving several tasks together keeps their given order (OmniFocus inserts
+  // the array in order at the location).
+  moveTasks(tasks, location);
+
+  const live = function(t: Task): boolean {
+    return !t.completed && !t.effectivelyCompleted && !t.effectivelyDropped;
+  };
+  const brief = function(t: Task) { return { id: t.id.primaryKey, name: t.name }; };
+  return {
+    success: true,
+    moved: tasks.map(brief),
+    container: container,
+    order: Array.prototype.slice.call(childrenOf).filter(live).map(brief)
+  };
+}
+
 // === UPDATE ===
 
 function updateTask(args: OfoArgs): OfoResult {
@@ -1566,6 +1671,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-drop':        return dropTask(args);
     case 'ofo-create':      return createTask(args);
     case 'ofo-update':      return updateTask(args);
+    case 'ofo-move':        return moveTask(args);
     case 'ofo-search':      return searchTasks(args);
     case 'ofo-list':        return listTasks(args);
     case 'ofo-perspective': return getPerspective(args);

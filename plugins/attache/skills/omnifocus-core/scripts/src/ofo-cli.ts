@@ -321,6 +321,41 @@ function cmdUpdate(args: string[]): void {
   runAction('ofo-update', argObj);
 }
 
+function cmdMove(args: string[]): void {
+  const usage = 'Usage: ofo move <id|url> [<id|url> ...] (--before <id> | --after <id> | --top | --bottom) [--parent <id> | --project <id|name>]';
+  const ids: string[] = [];
+  const argObj: Record<string, unknown> = {};
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i]!;
+    switch (a) {
+      case '--before':  argObj.before = parseOmniFocusUrl(args[++i] || ''); break;
+      case '--after':   argObj.after = parseOmniFocusUrl(args[++i] || ''); break;
+      case '--top':     argObj.top = true; break;
+      case '--bottom':  argObj.bottom = true; break;
+      case '--parent':  argObj.parent = parseOmniFocusUrl(args[++i] || ''); break;
+      case '--project': argObj.project = args[++i] || ''; break;
+      default:
+        if (a.startsWith('--')) die('Unknown option: ' + a + '. ' + usage);
+        ids.push(parseOmniFocusUrl(a));
+    }
+    i++;
+  }
+  if (ids.length === 0) die(usage);
+  for (const k of ['before', 'after', 'parent', 'project']) {
+    if (k in argObj && !argObj[k]) die('--' + k + ' needs a value. ' + usage);
+  }
+  const positions = ['before', 'after', 'top', 'bottom'].filter(k => k in argObj).length;
+  if (positions > 1) die('Give only one of --before, --after, --top, --bottom. ' + usage);
+  if (('before' in argObj || 'after' in argObj) && ('parent' in argObj || 'project' in argObj)) {
+    die('--before/--after cannot be combined with --parent/--project. ' + usage);
+  }
+  if ('parent' in argObj && 'project' in argObj) die('Give --parent or --project, not both. ' + usage);
+  if (positions === 0 && !('parent' in argObj) && !('project' in argObj)) die(usage);
+  argObj.ids = ids;
+  runAction('ofo-move', argObj);
+}
+
 function cmdSearch(args: string[]): void {
   const usage = 'Usage: ofo search <query> [--project NAME]';
   const payload: Record<string, unknown> = {};
@@ -773,6 +808,15 @@ Commands:
   update <id|url> [options]         Update task properties
                                     --project takes a project id or exact name (create too);
                                     a name shared by several projects is an error
+  move <id|url> [<id|url> ...] (--before <id> | --after <id> | --top | --bottom)
+       [--parent <id> | --project <id|name>]
+                                    Reorder tasks, or reparent them into an action group.
+                                    Several ids move together in the order given.
+                                    --before/--after <id>  place next to that task
+                                    --top/--bottom         start/end of the container: --parent task,
+                                                           --project, else the task's current one
+                                    --parent <id> or --project <x> alone = --bottom of it
+                                    --before/--after cannot combine with --parent/--project
   search <query> [--project NAME]   Search active tasks by name or note
   similar <name> | --id <id> [--min 0.5] [--limit N]
                                     Active tasks with similar names (word overlap), for duplicates
@@ -1249,6 +1293,7 @@ switch (command) {
   case 'drop':        cmdDrop(commandArgs); break;
   case 'create':      cmdCreate(commandArgs); break;
   case 'update':      cmdUpdate(commandArgs); break;
+  case 'move':        cmdMove(commandArgs); break;
   case 'search':      cmdSearch(commandArgs); break;
   case 'list':        cmdList(commandArgs); break;
   case 'tag':                   cmdTag(commandArgs); break;

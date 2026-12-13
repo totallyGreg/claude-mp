@@ -75,6 +75,7 @@ declare type OfoAction =
   | 'ofo-create'
   | 'ofo-create-batch'
   | 'ofo-update'
+  | 'ofo-move'
   | 'ofo-search'
   | 'ofo-list'
   | 'ofo-tag'
