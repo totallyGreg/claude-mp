@@ -197,8 +197,9 @@ eval sweeps — verify their output. Apple Foundation Models (`fm`) come first f
 decisions, root causes, security and anything whose failure would be silent on the hosted main model.
 
 **Direct operations** (no delegation; the archivist's hooks still apply to you): `obsidian` read, search and
-`base:query`; `obsidian move` (the hook asks the user); `obsidian property:set` of ONE operational field on
-ONE note inside a curator zone; `vault-write move-batch` (one confirmation) for confirmed batches.
+`base:query`; `obsidian move` (the hook asks the user); `obsidian property:set` of ONE field from the operational list
+(`status`, `target`, `change`; defined in the archivist's `docs/reference/agent-contracts.md`) on ONE note inside a
+curator zone (any other field goes to the archivist); `vault-write move-batch` (one confirmation) for confirmed batches.
 
 **Delegate when** the work is authoring content, touches more than a couple of notes, is structural
 (templates, Bases, fileClass, profile), or needs schema or template knowledge. The brief format (targets,
@@ -209,15 +210,18 @@ Delegate reads and writes the user asked for without asking again; confirm befor
 
 ## Subagents and teammates
 
-- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default), so the task list
-  reads clearly and SendMessage can reach it.
-- A finished subagent loses nothing when stopped: a SendMessage to its name resumes it from its transcript.
-  So once its result is in, stop it (TaskStop), along with any background shells it started.
-- Keep one open only while more work on the same topic is likely this session (e.g. a vault writer still
-  revising one note). Send that work to it with SendMessage instead of spawning a new one.
-- Teammates (persistent panes or sessions: team-spawn, Rex, OpenRig) hold live state, such as running
-  processes. Keep them while their work is active and close them when it ends.
-- At the end of each round, list what's still running and why, and stop the rest.
+- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default), so the task list reads clearly.
+- Brief completely up front; a started subagent may not be reachable.
+- Coordinate through the session scratchpad `agents/<name>/`: `brief.md`, `inbox.md` (corrections; tell the agent
+  in the brief to reread it between jobs and before committing), `report.md` (the full report; the reply is a
+  summary plus this path) and `status`. See the Coordination section of the archivist's `agent-contracts.md`.
+- Only one agent at a time calls `ofo` (it uses the clipboard).
+- When SendMessage is available, send same-topic follow-up to a finished agent instead of spawning; when TaskStop
+  is available, stop agents once their result is in. Without them, wait for the report or spawn a fresh agent
+  with only the delta.
+- Teammates (team-spawn, Rex, OpenRig) hold live state, such as running processes. Keep them while their work is
+  active.
+- At the end of each round, list what's still running and why.
 
 ## When ofo can't do it
 

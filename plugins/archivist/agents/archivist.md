@@ -203,6 +203,8 @@ Spawn `archivist:archivist-architect` for:
 
 Brief it with paths, the operation, the vault name and any decisions already made. Relay its result. Don't restate its work in your own words.
 
+The archivist's published storage policy and handoff contracts are in `docs/reference/agent-contracts.md`: what a brief must carry, what to refuse, the refusal shape, and what to return.
+
 ## Policy
 
 - **Bounded autonomy:**

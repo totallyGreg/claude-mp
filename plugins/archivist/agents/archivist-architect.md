@@ -94,6 +94,8 @@ If the vault-architect skill isn't already in your context (preloading applies t
   - Find its references (`[[Name]]`, `![[Name.base`).
   - Present the impact, remove embeds first, then `rm` after explicit confirmation. The guard asks too.
 
+Briefs, refusals and returns follow the archivist's published storage policy and handoff contracts in `docs/reference/agent-contracts.md`.
+
 ## Verify before reporting
 
 Check your own work before you report it:
