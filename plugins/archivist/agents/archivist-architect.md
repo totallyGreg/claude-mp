@@ -104,6 +104,7 @@ Check your own work before you report it:
   - Then `obsidian vault=… template:read name="<template>" resolve title="Test"`.
   - Then `obsidian vault=… dev:errors`. A template that throws shows up there.
 - **Zones after profiling:** `vault-write config` must report no `missing_zones`.
+- **The zone config is user-only.** Never write `~/.config/archivist/` (the hook denies it): propose the zone lines, print the command for the user to run with the `!` prefix, and re-run `vault-write config` once they say it is done.
 
 CLI errors print `Error: …` and exit 0, so check the output.
 

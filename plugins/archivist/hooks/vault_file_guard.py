@@ -11,6 +11,7 @@ Plugin agents can't carry their own hooks, so the role split is enforced here by
 - archivist:archivist-architect, outside the write zones  -> deny
 - any other caller (main thread, other agents)           -> ask (vault notes go through the
                                                              archivist and `vault-write`)
+Any caller writing the zone config (~/.config/archivist/) -> deny: it is user-only (write_rules.py).
 Files outside the vault, or no archivist config: no decision.
 """
 
@@ -19,6 +20,7 @@ import sys
 from pathlib import Path
 
 from obsidian_guard import load_vault_write
+from write_rules import file_decision
 
 ARCHITECT = "archivist:archivist-architect"
 
@@ -26,7 +28,11 @@ ARCHITECT = "archivist:archivist-architect"
 def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
     tool_input = payload.get("tool_input") or {}
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if not target or vw is None:
+    if not target:
+        return None
+    if denied := file_decision(target):
+        return denied
+    if vw is None:
         return None
     root: Path = cfg["root"]
     p = Path(target).expanduser().resolve()

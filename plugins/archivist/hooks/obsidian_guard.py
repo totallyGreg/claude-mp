@@ -25,7 +25,13 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
 - obsidian move/rename/command/template:insert/history:restore/sync:restore,
   base:create, plugin and theme installs   -> ask (move/rename warn when Obsidian won't
                                               update links on its own: it would wait on a dialog)
-- rm / mv on a path inside the vault       -> ask
+- obsidian move/rename by an archivist role -> the source and destination are zone-checked against the
+                                              role's zones (out of zone: deny); other callers get the
+                                              ask above plus a warning when the destination is outside
+- any command that writes ~/.config/archivist (the zone config), by any caller -> deny. It is user-only:
+  an agent must not widen its own zones. Reads stay allowed (write_rules.py)
+- any other command that writes into the vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
+  checkout, a script that names the vault path) from a non-role caller -> ask (write_rules.py)
 
 Archivist agents (agent_type archivist:archivist = curator, archivist:archivist-architect =
 architect) get their role's zones (vault-write's role_zones) and a closed list in the vault:
@@ -50,7 +56,7 @@ import sys
 import unicodedata
 import importlib.util
 from importlib.machinery import SourceFileLoader
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 OPERATORS = {";", "&", "&&", "|", "||", "\n", "(", ")"}
 OBSIDIAN = {"obsidian", "obsidian-cli"}
@@ -119,7 +125,7 @@ def segments(command: str) -> list[list[str]]:
     out, cur = [], []
     try:
         for tok in lex:
-            if tok in OPERATORS or set(tok) <= set(";&|()"):
+            if tok in OPERATORS or (tok and set(tok) <= set(";&|()")):  # an empty "" argument is not an operator
                 out.append(cur)
                 cur = []
             else:
@@ -314,6 +320,35 @@ def check_kplex(args: list[str], vault: str | None, cfg) -> tuple[str, str] | No
     return None
 
 
+def moved_paths(sub: str, params: dict[str, str]) -> list[str]:
+    """[source, destination] vault paths of an `obsidian move` (path=, to=) or `rename` (path=, name=);
+    [] when a part is missing (a file=<name> link can't be zone-checked)."""
+    path = params.get("path", "").lstrip("/")
+    if sub == "move" and path and params.get("to"):
+        to = params["to"].strip("/")
+        return [path, to if to.endswith(".md") else (PurePosixPath(to) / os.path.basename(path)).as_posix()]
+    if sub == "rename" and path and params.get("name"):
+        name = params["name"] if os.path.splitext(params["name"])[1] else params["name"] + os.path.splitext(path)[1]
+        return [path, Path(path).with_name(name).as_posix()]
+    return []
+
+
+def move_zone_problem(sub: str, args: list[str], vw, cfg, role: str | None) -> str | None:
+    """Why a move or rename leaves the write zones, or None. A role needs both ends spelled out and
+    inside its zones; for other callers the answer only becomes a warning on the ask."""
+    paths = moved_paths(sub, kv(args))
+    if not paths:
+        return (f"Archivist policy: obsidian {sub} needs path= and {'to=' if sub == 'move' else 'name='} so the "
+                "zones can be checked (a file= name can't be)." if role else None)
+    if vw is None:
+        return None
+    for p in paths:
+        d = zone_check(sub, p, vw, cfg, role)
+        if d and d[0] == "deny":
+            return d[1]
+    return None
+
+
 def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[str, str] | None:
     i = next((k for k, t in enumerate(rest) if "=" not in t), None)  # skip vault=… style options
     sub, args = (rest[i], rest[i + 1:]) if i is not None else ("", [])
@@ -328,9 +363,15 @@ def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[s
         return "deny", DENY[sub]
     if sub == "create" and "overwrite" in args:
         return "deny", "obsidian create … overwrite is blocked by the archivist guard; use `vault-write apply --base <hash>`."
-    if sub in ("move", "rename") and cfg and not links_auto_update(cfg):
-        return "ask", (ASK[sub] + " Settings → Files and links → Automatically update internal links is off, so "
-                       "Obsidian will ask about link updates in a dialog and the command waits until someone answers.")
+    if sub in ("move", "rename") and cfg:
+        problem = move_zone_problem(sub, args, vw, cfg, role)
+        if problem and role:
+            return "deny", problem
+        warning = f" Warning: {problem}" if problem else ""
+        if not links_auto_update(cfg):
+            return "ask", (ASK[sub] + warning + " Settings → Files and links → Automatically update internal links is off, so "
+                           "Obsidian will ask about link updates in a dialog and the command waits until someone answers.")
+        return "ask", ASK[sub] + warning
     if sub in ASK:
         return "ask", ASK[sub]
     if sub in WRITES or sub in DAILY_WRITES or sub == "task":
@@ -362,12 +403,8 @@ def cli_targets(rest: list[str], vw, cfg) -> list[str]:
         except (json.JSONDecodeError, AttributeError):
             target = None
         return [target.lstrip("/")] if isinstance(target, str) and target else []
-    if sub == "move" and path and params.get("to"):
-        to = params["to"].strip("/")
-        return [path, to if to.endswith(".md") else f"{to}/{os.path.basename(path)}"]
-    if sub == "rename" and path and params.get("name"):
-        name = params["name"] if os.path.splitext(params["name"])[1] else params["name"] + os.path.splitext(path)[1]
-        return [path, Path(path).with_name(name).as_posix()]
+    if sub in ("move", "rename"):
+        return moved_paths(sub, params)
     return []
 
 
@@ -453,6 +490,10 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
     """The decision for `command`; `writes` collects the vault paths its `obsidian` calls write."""
     root = cfg["root"] if cfg else None
     cwd = cwd or Path.cwd()
+    if depth == 0:  # the whole command, before it is unwrapped; write_rules unwraps it itself
+        from write_rules import config_decision  # lazy: write_rules imports this module
+        if decision := config_decision(command, cwd):
+            return decision
     command = strip_quoted_heredocs(command)
     # Command substitution runs a command the guard can't see whole. Checked on the text, because
     # shlex splits an unquoted `$(` into separate tokens.
@@ -484,22 +525,13 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
             decision = check_role_flag(toks, role)
         elif role and root:
             decision = check_role_shell(toks, role, cwd, root)
-        elif prog in ("rm", "mv") and root:
-            decision = None
-            for t in toks[1:]:
-                if t.startswith("-"):
-                    continue
-                try:
-                    p = Path(t).expanduser().resolve()
-                except (OSError, RuntimeError):
-                    continue
-                if p == root or root in p.parents:
-                    decision = "ask", f"{prog} touches the Obsidian vault ({t}); confirm, or use Obsidian / vault-write."
-                    break
         else:
             decision = None
         if decision:
             return decision
+    if depth == 0 and root and not role:  # roles are held to obsidian / vault-write by check_role_shell
+        from write_rules import vault_decision
+        return vault_decision(command, cwd, root)
     return None
 
 
@@ -510,8 +542,6 @@ def main() -> int:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
     role = ROLES.get(payload.get("agent_type") or "")
-    if not role and "obsidian" not in command and not any(w in command for w in ("rm", "mv")):
-        return 0
     vw, cfg = load_vault_write()
     cwd = Path(payload["cwd"]).expanduser().resolve() if payload.get("cwd") else None
     writes: list[str] = []
