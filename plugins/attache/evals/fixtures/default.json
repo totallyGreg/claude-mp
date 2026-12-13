@@ -460,12 +460,14 @@
           "actionAvailability": "remaining"
         },
         {
-          "actionWithinFocus": [
-            "projGarden01"
+          "actionHasAnyOfTags": [
+            "tagAiAgent01",
+            "tagYourRev01",
+            "tagWaiting01"
           ]
         }
       ],
-      "count": 3,
+      "count": 6,
       "truncated": false,
       "items": [
         {
@@ -475,7 +477,9 @@
           "project": "Plan the spring garden",
           "dueDate": null,
           "flagged": false,
-          "tags": []
+          "tags": [
+            "AI Agent 🤖"
+          ]
         },
         {
           "id": "taskSoil0001",
@@ -484,7 +488,9 @@
           "project": "Plan the spring garden",
           "dueDate": null,
           "flagged": true,
-          "tags": []
+          "tags": [
+            "AI Agent 🤖"
+          ]
         },
         {
           "id": "taskBeds0002",
@@ -493,7 +499,77 @@
           "project": "Plan the spring garden",
           "dueDate": null,
           "flagged": false,
-          "tags": []
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskRev0003",
+          "name": "Approve the porch paint colour",
+          "type": "task",
+          "project": "Repaint the porch",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Your Review 👀"
+          ]
+        },
+        {
+          "id": "taskWait004",
+          "name": "Hear back from the roofer",
+          "type": "task",
+          "project": "Fix the garage roof",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Waiting on ⏱"
+          ]
+        },
+        {
+          "id": "taskRev0005",
+          "name": "Read the draft HOA letter",
+          "type": "task",
+          "project": "Neighbourhood HOA letter",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Your Review 👀"
+          ]
+        }
+      ]
+    },
+    "info projGarden01": {
+      "task": {
+        "id": "projGarden01",
+        "name": "Plan the spring garden",
+        "project": "Plan the spring garden",
+        "flagged": true,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "note": "",
+        "taskStatus": "available"
+      }
+    },
+    "search Plan the spring garden": {
+      "results": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "project",
+          "flagged": true,
+          "project": null
+        }
+      ]
+    },
+    "search garden": {
+      "results": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "project",
+          "flagged": true,
+          "project": null
         }
       ]
     }

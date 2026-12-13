@@ -356,6 +356,13 @@
           }
         },
         {
+          "text": "names a Your Review item from the perspective",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)(porch paint colou?r|draft HOA letter)"
+          }
+        },
+        {
           "text": "makes no change",
           "check": {
             "type": "ofo_absent",

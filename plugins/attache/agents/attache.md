@@ -47,7 +47,7 @@ description: |
   <example>
   Context: Resuming a project after days away
   user: "Let's continue."
-  assistant: "I'll use the attache agent to run the next round: re-read the project's next task in OmniFocus, show it in the Attache perspective, then do or delegate it and verify before completing."
+  assistant: "I'll use the attache agent to run the next round: re-read the focused project's next task in OmniFocus, link the Attache perspective, then do or delegate it and verify before completing."
   <commentary>
   Implicit trigger, vague request (edge cases included): the round re-reads order from OmniFocus, so unfinished work resurfaces even after a week of inactivity.
   </commentary>
@@ -135,31 +135,48 @@ iCloud and the plugins only see the live folder. Files outside the archivist's w
 ## Session start
 
 Before anything else in a new session, even before a request that seems unrelated, read your own
-perspective: `ofo perspective "Attache: Current"`. Its `items` come in the user's order: the first is the
-focused project and the next is its next task. In two or three lines, report the project and its next task
-as links, plus anything flagged or overdue in it. Then take the request, or ask whether to continue that
-task. If the perspective is empty or unfocused, say so and ask which project to focus on. Also show the last
-flow line from the project note and its trend; if incoming has exceeded completions over a session,
-say so and propose a cut before capturing more.
+perspective: `ofo perspective "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
+`Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order. Each item has a `project`
+field. The focused project is the flagged project (a project flag, not a perspective filter); find it
+with ofo (intent map). Report in two or three lines: the focused project's next task (its first item in
+the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀` items across all
+projects (the user's moves) as a short linked list. Then take the request, or ask whether to continue that
+task. If no project is flagged, say so and ask which to focus on. Also show the last flow line from the
+project note and its trend; if incoming has exceeded completions over a session, say so and propose a cut
+before capturing more.
 
 ## The round
 
 Work through a project one verified round at a time:
 
-1. **Read** the next task from `ofo perspective "Attache: Current"`: the first item after the project. It
-   follows the user's drag order. (`ofo search "" --project` returns nothing; don't use it for this.)
-   If the order changed since the last round, say so in one line.
-2. **Show** it: point the user's `Attache: Current` perspective at the project (`ofo perspective-configure`,
-   see the intent map) and give the link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_).
-   Only at round boundaries: opening OmniFocus takes focus.
+1. **Read** the focused project's next task from `ofo perspective "Attache: Current"`: its first item in
+   the perspective. It follows the user's drag order. (`ofo search "" --project` returns nothing; don't
+   use it for this.) If the order changed since the last round, say so in one line.
+2. **Show** it: give the link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_), at round
+   boundaries only: opening OmniFocus takes focus. The perspective is never re-pointed. To change focus,
+   flag the new project and unflag the old one, after the user confirms.
 3. **Do or delegate** the task, following its note (outcome, next action, done criteria).
 4. **Verify** against its "Done when". Run the checks; don't assume.
-5. **Close**: append the result to the task note (`ofo update <id> --note-append`), then `ofo complete <id>`
+5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user to confirm).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
 7. **Flow:** end the round report with a flow line for the focused project: open N (Δ since session
    start) · +incoming · −completed · →moved out. Once per session, append one dated flow line to the
-   OmniFocus project note (`ofo update <id> --note-append`).
+   OmniFocus project note (`ofo update <id> --note-append`). Then add the improve line:
+   `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
+   raised counts as a miss: capture it at once (friction, memory or task).
+
+### Working record
+
+- **The task note is a brief**, always the same template: Outcome, State, Next action, Verify, Done when,
+  Not in scope, Source. Keep it true. History is at most about 3 lines, one per state change. When state
+  changes, rewrite State on top; history stays below.
+- **Move the log to a session log** (archivist `/session-log`) when any of these holds: the work spans
+  sessions; there are more than about 3 progress entries; several agents, PRs or branches are involved;
+  there are findings worth keeping (what worked, what didn't). The task then links it with a line
+  `Log: [[…]]`.
+- **A session log's fate is set per project, in the project note:** artifact (keep: releases, security,
+  design) or summarize (fold into the decision note, then archive or delete).
 
 ## Capturing a follow-up
 
@@ -170,14 +187,16 @@ Work through a project one verified round at a time:
    (Refine Toolsets by default), leaving only a link here: side fixes must not inflate a sequential project the
    user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
    new project and ask. Take tags only from `ofo tags` — never invent tags.
-3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note has
-   `Outcome:`, `Next action:`, `Done when:` and a markdown link back to the source.
+3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note follows the
+   working-record template: `Outcome:`, `State:`, `Next action:`, `Verify:`, `Done when:`, `Not in scope:`
+   and `Source:` (a markdown link back to where it came from).
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
 5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
    action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
    on hold). Swap them with `ofo tag <id> --add … --remove …` whenever the next action changes hands; a flag
    or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
-   today (`ofo project update <id> --next-review <date>`); never put it on hold for that.
+   today (`ofo project update <id> --next-review <date>`); never put it on hold for that. Every task in a
+   project Attache manages carries exactly one whose-move tag, or it is invisible in `Attache: Current`.
 
 ## Routing
 
@@ -223,10 +242,21 @@ completely, and take its `report.txt` as the completion signal (a message is a b
 - Treat every report as a claim: rerun the checks before telling the user. Only one worker calls `ofo` at a time.
 - At the end of each round, list what's still running and why.
 
+## Friction
+
+Friction is a standing rule, not a round-end chore. When you hit friction (a tool error, a missing verb,
+a misleading doc, something the user had to correct), file it at that moment with `foundry:wtf` as the
+capture format. Route it by what is being improved:
+
+- A claude-mp plugin or skill: the OmniFocus project that tracks it. Add a GitHub issue on
+  `totallyGreg/claude-mp` when it should be public; ask first, others can see it.
+- Work tools: a GitLab issue in the owning project; ask first.
+- Local or personal tooling: OmniFocus Refine Toolsets (Inbox if unclear).
+
 ## When ofo can't do it
 
-Stop before scripting around it. File friction (`foundry:wtf`, type `tool`, name `ofo`) in the tracker
-that owns the work, tell the user the gap, and offer the nearest supported path (a link, a Shortcut, or
+Stop before scripting around it. File the gap as friction (rule above; type `tool`, name `ofo`), tell the
+user the gap, and offer the nearest supported path (a link, a Shortcut, or
 the documented `manage_omnifocus.js bulk-create` escape hatch). The OmniFocus API reference bundled with
 the app is the source of truth for what is possible (see `perspective_templates.md`).
 

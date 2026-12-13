@@ -22,7 +22,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
 | Completed recently | `ofo completed --since <date> [--by-tag]`, `ofo completed-today --markdown` |
-| Attache's current focus and next task (session start, each round) | `ofo perspective "Attache: Current"`: items in the user's order, the project first, then its tasks |
+| Attache's current focus and next task (session start, each round) | `ofo perspective "Attache: Current"`: fixed across all projects, items in the user's order, each with a `project` field. The focused project is the flagged project; its tasks are the items in that project. No verb lists flagged projects yet: use `ofo search "<project name>"` and `ofo info` to check the flag (gap) |
 | Search, or "is this already captured?" | `ofo search "<terms>" [--project NAME]`, `ofo similar "<name>"` |
 | Tasks with a tag | `ofo tagged "<tag>"` or `/ofo-tagged` |
 | Task or project details, pasted `omnifocus://` link | `ofo info <id\|url>` or `/ofo-info` |
@@ -46,7 +46,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo tag <id> --add/--remove` |
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
-| Point Attache's perspective at a project | `ofo perspective-configure --id bCgwWfoz1x_ --aggregation all --rules '[{"actionAvailability":"remaining"},{"actionWithinFocus":["<id>"]}]'` |
+| Change Attache's focus | Don't re-point the perspective: it is fixed. Flag the new project and unflag the old: `ofo project update <id> --flagged` / `--unflag` (confirm with the user) |
 | Complete / drop (guard asks) | `ofo complete <id>`, `ofo drop <id>` |
 
 ## Gaps (file friction, don't script around them)
