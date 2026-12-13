@@ -75,9 +75,11 @@ free, no server to start, and reproducible with `-g` (greedy).
   images, OCR and barcodes (the `see` tier already does this); and as the
   fallback for any of these when oMLX is down.
 - **Keep the oMLX tiers for** long inputs (over 8K), reasoning, code, world
-  knowledge and shell. Keep `decide --choices` (d3-flash) where classification
-  accuracy matters: it measured more accurate than `fm` (derivation 10: type
-  45 vs 38, area 54 vs 44 of 62).
+  knowledge and shell. Keep `decide --choices` (d3-flash) for accuracy-critical
+  classification for now: `fm` lost to the earlier chat-model `decide` in
+  derivation 10 (type 45 vs 38, area 54 vs 44 of 62), `fm` vs d3-flash is
+  unmeasured, and macOS is now 27.2.1 (possibly a new on-device model); re-test
+  tracked in [#287](https://github.com/totallyGreg/claude-mp/issues/287).
 - **Prerequisites and failure modes.** Each Mac needs a one-time
   `sudo fm license` (user-run). Without it `fm` prints a legal notice and
   **exits 0**, so check that the output is the expected JSON, not the exit
