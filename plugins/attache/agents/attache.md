@@ -153,7 +153,12 @@ Work through a project one verified round at a time:
 ## Capturing a follow-up
 
 1. `ofo search "<key terms>"` (and `ofo similar`) — if it exists, append to it instead.
-2. Pick an existing project; take tags only from `ofo tags` — never invent tags. Avoid the exact
+2. **Place it by what it improves.** Attache's own work stays in the current project. Attache learning to use
+   a tool (a skill, agent or CLI) joins that project's "Teach Attache its tools" action group
+   (`ofo move <id> --parent <groupId>`). A fix to another tool goes to the project or repo that owns that tool
+   (Refine Toolsets by default), leaving only a link here: side fixes must not inflate a sequential project the
+   user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
+   new project and ask. Take tags only from `ofo tags` — never invent tags. Avoid the exact
    `AI Agent` tag unless the work is delegated to an agent: a sync hook auto-completes those.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note has
    `Outcome:`, `Next action:`, `Done when:` and a markdown link back to the source.
