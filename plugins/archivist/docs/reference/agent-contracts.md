@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-12-12
+last_verified: 2026-12-13
 status: draft
 sources:
   - type: plugin
@@ -12,7 +12,8 @@ sources:
 
 # Archivist storage policy and handoff contracts
 
-DRAFT for user review. Decisions of 2026-12-12; not yet enforced beyond what the hooks already do.
+DRAFT for user review. Decisions of 2026-12-12 and 2026-12-13. Rows marked H or V are enforced by
+archivist 2.8.0 (guard hardening, move-batch); I rows rely on the agent.
 
 ## Purpose
 
@@ -30,15 +31,20 @@ Enforced by: **H** = hook (`obsidian_guard`, `vault_file_guard`), **V** = `vault
 | Operation | Attache | Curator | Architect | Builders | User |
 |---|---|---|---|---|---|
 | Read, search, `base:query` | yes (I) | yes | yes | no vault access unless briefed (I) | yes |
-| Write in curator zone | one operational field on one note via `property:set` (H zone-checks) | `vault-write apply` (V) | `vault-write apply --role architect` (V) | no | yes |
-| Write outside zones | no (H asks or denies) | no (H deny, V refuse) | no (H deny) | no | yes |
+| Write in curator zone | one field from the operational list below, on one note, via `property:set` (H zone-checks against all zones) | `vault-write apply` (V) | `vault-write apply --role architect` (V) | no | yes |
+| Write outside zones | no (H: `obsidian` writes denied; shell writes into the vault ask) | no (H deny, V refuse) | no (H deny) | no | yes |
 | Move or rename one note | `obsidian move` (H asks the user) | `obsidian move` after asking; H zone-checks both ends | same | no | yes |
 | Batch move | `vault-write move-batch`, one confirmation (V) | same | same | no | yes |
 | Delete | no | no (H: delete asks, permanent denied) | no | no | yes |
 | Structural (template, `.base`, fileClass, profile) | no | hands to architect (I) | yes, zones only (H) | no | yes |
 | Zone config | no (H deny) | no (H deny) | no (H deny) | no (H deny) | yes |
 
-`vault-write move-batch` does not exist yet (grep finds it nowhere in `bin/vault-write`); it is a decided addition that needs building, with its own zone check and one confirmation.
+`vault-write move-batch` validates every entry first (both ends zone-checked), takes one snapshot, rewrites
+wikilinks, and the hook asks once per batch; `--dry-run` is not asked. Undo is the printed `restore` command
+until `vault-write restore <snapshot>` exists.
+
+**Operational fields** (closed list; Attache may set one on one note without the curator): `status`,
+`target`, `change`. Adding a field means adding it here first. Anything else goes to the curator.
 
 ## Handoffs
 
@@ -96,8 +102,27 @@ archivist and passes it in the brief as data.
 
 Anything that needs a live Obsidian uses the Sandbox Vault (Help, Open Sandbox Vault), never the Notes
 vault. Only confirmed real work touches the Notes vault. Unit tests never invoke the real `obsidian`
-binary; they exercise the hook and `vault-write` with fixtures (`tests/`). A builder's brief names the
-sandbox vault name for `vault=`.
+binary; they exercise the hook and `vault-write` with fixtures (`tests/`).
+
+- `obsidian` CLI: `vault="Obsidian Sandbox"`.
+- `vault-write`: the sandbox folder (`~/Library/Application Support/obsidian/Obsidian Sandbox`) is a git
+  repo; point `ARCHIVIST_LOCAL_MD` at a scratch config whose `vault_path` is the sandbox and whose zones name
+  only sandbox folders. Never edit the user's `local.md` for a test.
+- Leave the sandbox clean (`git status` empty) when done, using the printed restore.
+
+## Coordination
+
+Subagents can't be messaged once started, so coordination runs through files in the session scratchpad,
+`agents/<name>/`: `brief.md` (as started), `inbox.md` (the caller's corrections; the agent rereads it at
+every checkpoint: between jobs and before committing), `report.md` (the full report; the reply is a
+summary and this path, so truncation loses nothing), `status` (one line). Not pipes (agents poll between
+turns), not the vault (snapshots, sync, zones), not OmniFocus (`ofo` uses the clipboard). Only one agent
+at a time calls `ofo`. Durable results go to commits, OmniFocus task notes, and the vault via the archivist.
+
+Every brief also requires tool-native work that leaves nothing to clean up: tests with
+`uv run --no-project --with pytest`, scratch output in the scratchpad, vault files only through `obsidian`
+or `vault-write` (archive by `obsidian move`, never `rm`/`mv`/`cp`), and commands a hook may rewrite issued
+as separate calls.
 
 ## Known limits
 
