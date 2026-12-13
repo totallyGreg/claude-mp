@@ -80,7 +80,14 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(out[0], "Apple Foundation Models")
 
 
+FM_DOWN = mock.patch.object(tc, "fm_respond", side_effect=tc.TriageError("fm down"))
+
+
 class TriageTests(unittest.TestCase):
+    def setUp(self):
+        FM_DOWN.start()
+        self.addCleanup(FM_DOWN.stop)
+
     def run_clip(self, verdict, ttype="skill", schema_result=None):
         calls = []
 
@@ -108,6 +115,7 @@ class TriageTests(unittest.TestCase):
         schema = dj.call_args[0][1]
         self.assertEqual(schema["properties"]["target"]["enum"], ["local-inference", "gtd-coach", "none"])
         self.assertEqual((out["target_type"], out["target"], out["change"]), ("skill", "local-inference", "add fm"))
+        self.assertEqual(out["target_via"], "schema")
 
     def test_schema_failure_falls_back_to_chat_and_validates(self):
         with mock.patch.object(tc, "run", return_value=CLIP), \
@@ -118,6 +126,7 @@ class TriageTests(unittest.TestCase):
             out = tc.triage_clip("Inbox/a.md", ctx())
         self.assertEqual(out["target"], "none")
         self.assertEqual(out["change"], "")
+        self.assertEqual(out["target_via"], "chat")
 
     def fallback_clip(self, c, chat_result):
         with mock.patch.object(tc, "run", return_value=CLIP), \
@@ -145,6 +154,87 @@ class TriageTests(unittest.TestCase):
             tc.chat_json("k", "m", "sys", "user")
         body = api.call_args[0][2]
         self.assertEqual((body["temperature"], body["top_p"]), (0, 1))
+
+
+class FmTests(unittest.TestCase):
+    def clip(self, ttype, fm_side, candidates=None, summarize=("sum", ["c1"])):
+        sm = mock.patch.object(tc, "summarize", **({"side_effect": summarize} if isinstance(summarize, Exception) else {"return_value": summarize}))
+        with mock.patch.object(tc, "run", return_value=CLIP), sm, \
+             mock.patch.object(tc, "decide", side_effect=lambda d, a, q: "incorporate" if "incorporate" in a[1] else ttype), \
+             mock.patch.object(tc, "fm_respond", **fm_side) as fm, \
+             mock.patch.object(tc, "decide_json", return_value={"target": "gtd-coach", "change": "s", "confidence": "High"}) as dj:
+            return tc.triage_clip("Inbox/a.md", ctx(candidates)), fm, dj
+
+    def test_schema_is_apple_dialect(self):
+        s = tc.fm_schema("T", ["a", "b"])
+        for k in ("title", "type", "additionalProperties", "x-order", "required", "properties"):
+            self.assertIn(k, s)
+        self.assertEqual(s["x-order"], ["target", "change", "confidence"])
+        self.assertEqual(s["required"], ["target", "change", "confidence"])
+        self.assertFalse(s["additionalProperties"])
+        self.assertEqual(s["properties"]["target"]["enum"], ["a", "b", "none"])
+        self.assertEqual(s["properties"]["confidence"]["enum"], ["High", "Medium", "Low"])
+
+    def test_fm_picks_target(self):
+        res = {"target": "local-inference", "change": "add fm", "confidence": "High"}
+        out, fm, dj = self.clip("skill", {"return_value": res})
+        dj.assert_not_called()
+        self.assertEqual((out["target"], out["target_via"], out["summary_via"]), ("local-inference", "fm", "omlx"))
+        prompt = fm.call_args[0][1]
+        self.assertIn("Summary: sum", prompt)
+        self.assertNotIn("body text", prompt)
+
+    def test_fm_call_is_greedy_list_args(self):
+        with mock.patch.object(tc, "run", return_value='{"target":"none","change":"","confidence":"Low"}') as r:
+            tc.fm_respond(tc.fm_schema("T", []), "p")
+        cmd = r.call_args[0][0]
+        self.assertEqual(cmd[:4], ["fm", "respond", "--no-stream", "-g"])
+        self.assertIn("--schema", cmd)
+
+    def test_fm_notice_and_non_json_raise(self):
+        for out in ("LEGAL NOTICE: accept", "not json"):
+            with mock.patch.object(tc, "run", return_value=out):
+                with self.assertRaises(tc.TriageError):
+                    tc.fm_respond({}, "p")
+
+    def test_fm_failure_falls_through_to_schema(self):
+        out, _, dj = self.clip("skill", {"side_effect": tc.TriageError("LEGAL NOTICE")})
+        dj.assert_called_once()
+        self.assertEqual((out["target"], out["target_via"]), ("gtd-coach", "schema"))
+
+    def test_fm_invalid_target_falls_through(self):
+        bad = {"target": "invented", "change": "x", "confidence": "High"}
+        out, _, _ = self.clip("skill", {"return_value": bad})
+        self.assertEqual(out["target_via"], "schema")
+
+    def test_fm_target_validates_candidates(self):
+        bad = {"target": "invented", "change": "x", "confidence": "High"}
+        with mock.patch.object(tc, "fm_respond", return_value=bad):
+            with self.assertRaises(tc.TriageError):
+                tc.fm_target("skill", "b", ["a"])
+
+    def test_note_type_free_text_low(self):
+        res = {"target": "Apple Foundation Models", "change": "capture it", "confidence": "High"}
+        out, fm, dj = self.clip("note", {"return_value": res})
+        dj.assert_not_called()
+        self.assertEqual((out["target"], out["confidence"], out["target_free_text"], out["target_via"]),
+                         ("Apple Foundation Models", "Low", True, "fm"))
+        self.assertNotIn("enum", fm.call_args[0][0]["properties"]["target"])
+
+    def test_note_type_fm_failure_is_none(self):
+        out, _, dj = self.clip("note", {"side_effect": tc.TriageError("x")})
+        dj.assert_not_called()
+        self.assertEqual((out["target"], out["confidence"]), ("none", "Low"))
+
+    def test_summary_falls_back_to_fm(self):
+        res = {"summary": "S.", "claim1": "c", "claim2": "", "claim3": "", "target": "none", "change": "", "confidence": "Low"}
+        out, _, _ = self.clip("skill", {"return_value": res}, summarize=OSError("down"))
+        self.assertEqual((out["summary"], out["claims"], out["summary_via"]), ("S.", ["c"], "fm"))
+
+    def test_md_marks_free_text_note(self):
+        p = {"path": "p", "title": "T", "source": "", "summary": "s", "claims": [], "verdict": "incorporate",
+             "target_type": "note", "target": "New Idea", "change": "c", "confidence": "Low", "target_free_text": True}
+        self.assertIn("note: New Idea (new/unverified)", tc.render_md({"proposals": [p], "errors": []}))
 
 
 class MainTests(unittest.TestCase):
