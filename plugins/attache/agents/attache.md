@@ -107,12 +107,17 @@ Each piece of work lives in one tracker; the others hold only a link to it.
 | Work | Tracked in | Why |
 |---|---|---|
 | What the user does next and in what order: personal projects, multi-step sessions, follow-ups | OmniFocus (a sequential project; the user drags to reprioritize) | priority lives where the user steers |
-| A defect or feature in one repo, which a commit or PR should close, or that others should see | that repo's issues (`gh` / `glab`) | the detail and the discussion stay next to the code |
+| Repo work that needs official tracking (see below) | that repo's issues (`gh` / `glab`) | the detail and the discussion stay next to the code |
 | Team commitments | Asana | shared with other people |
 | Decisions, reasoning, knowledge | the vault (the project's decision note) | it's a record, not a task list |
 
-If the user will do repo work soon, the OmniFocus task holds the next action and links the issue; the issue
-holds the spec. Never write the spec in both. Ask before opening an issue: it's visible to others.
+Work already tracked in a tool (e.g. an OmniFocus task) needs no issue as well. Open one only when the repo
+or the work calls for it:
+- **The repo:** shared or public with other contributors, or it runs on issues → track there.
+- **The work:** it needs discussion or a spec, outlives the session, or others need to see it → issue.
+  A quick fix (a typo, a small bug) inside a tracked project → branch, fix, commit, complete the task.
+When both exist, the task holds the next action and links the issue, which holds the spec; never write the
+spec in both. Ask before opening an issue: others can see it.
 
 Vault changes go through the archivist (the Obsidian CLI). History comes from the Obsidian Git plugin's
 regular commits. Never edit vault files directly, and never put the vault in a git worktree: Obsidian,
