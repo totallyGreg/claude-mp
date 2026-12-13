@@ -119,6 +119,33 @@ class TriageTests(unittest.TestCase):
         self.assertEqual(out["target"], "none")
         self.assertEqual(out["change"], "")
 
+    def fallback_clip(self, c, chat_result):
+        with mock.patch.object(tc, "run", return_value=CLIP), \
+             mock.patch.object(tc, "summarize", return_value=("s", [])), \
+             mock.patch.object(tc, "decide", side_effect=lambda d, a, q: "incorporate" if "incorporate" in a[1] else "skill"), \
+             mock.patch.object(tc, "decide_json", side_effect=tc.TriageError("HTTP 400 xgrammar")) as dj, \
+             mock.patch.object(tc, "chat_json", return_value=chat_result):
+            return tc.triage_clip("Inbox/a.md", c), dj
+
+    def test_invalid_target_becomes_none_low(self):
+        out, _ = self.fallback_clip(ctx(), {"target": "invented", "change": "x", "confidence": "High"})
+        self.assertEqual((out["target"], out["confidence"], out["change"]), ("none", "Low", ""))
+
+    def test_schema_skipped_after_first_400(self):
+        c = ctx()
+        res = {"target": "gtd-coach", "change": "x", "confidence": "High"}
+        _, dj = self.fallback_clip(c, res)
+        self.assertEqual(dj.call_count, 1)
+        self.assertFalse(c["schema_ok"])
+        _, dj2 = self.fallback_clip(c, res)
+        dj2.assert_not_called()
+
+    def test_chat_json_body_is_deterministic(self):
+        with mock.patch.object(tc, "api", return_value={"choices": [{"message": {"content": "{}"}}]}) as api:
+            tc.chat_json("k", "m", "sys", "user")
+        body = api.call_args[0][2]
+        self.assertEqual((body["temperature"], body["top_p"]), (0, 1))
+
 
 class MainTests(unittest.TestCase):
     def main(self, *argv, side_effect):
