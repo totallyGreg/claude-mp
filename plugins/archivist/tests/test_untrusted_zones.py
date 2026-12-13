@@ -1,4 +1,4 @@
-"""untrusted_zones: the guard hooks ask before any caller reads a raw clipping."""
+"""untrusted_zones: the guard hooks ask the main session, and deny subagents, before a raw clipping is read."""
 
 import json
 import os
@@ -46,8 +46,11 @@ def bash(command, cwd="/tmp", agent=None):
     return hook("obsidian_guard.py", payload)
 
 
-def tool(name, **tool_input):
-    return hook("vault_file_guard.py", {"tool_name": name, "tool_input": tool_input})
+def tool(name, agent=None, **tool_input):
+    payload = {"tool_name": name, "tool_input": tool_input}
+    if agent:
+        payload["agent_type"] = agent
+    return hook("vault_file_guard.py", payload)
 
 
 # -- obsidian read -----------------------------------------------------------------------------
@@ -70,8 +73,13 @@ def test_obsidian_read(vault, command, expected):
         assert "untrusted web content" in reason and "triage-clips" in reason
 
 
-def test_obsidian_read_asks_archivist_roles_too(vault):
-    assert bash(f'obsidian vault=vault read path="{INBOX}/Poisoned Clip.md"', agent=CURATOR)[0] == "ask"
+SUBAGENTS = [CURATOR, "archivist:archivist-architect", "general-purpose"]
+
+
+@pytest.mark.parametrize("agent", SUBAGENTS)
+def test_obsidian_read_denied_for_subagents(vault, agent):
+    verdict, reason = bash(f'obsidian vault=vault read path="{INBOX}/Poisoned Clip.md"', agent=agent)
+    assert verdict == "deny" and "subagents never read raw clippings" in reason
 
 
 # -- shell readers -----------------------------------------------------------------------------
@@ -113,12 +121,26 @@ def test_cat_into_inbox_is_a_write_not_an_untrusted_read(vault):
     assert verdict == "ask" and "untrusted" not in reason
 
 
+@pytest.mark.parametrize("agent", ["general-purpose", "Explore"])  # archivist roles are denied shell readers anyway
+def test_shell_reader_denied_for_subagents(vault, agent):
+    verdict, reason = bash(f'cat "{vault / INBOX}/Poisoned Clip.md"', agent=agent)
+    assert verdict == "deny" and "subagents never read raw clippings" in reason
+
+
 # -- Read and Grep tools -----------------------------------------------------------------------
 
 def test_read_tool_asks_inside_zone(vault):
     verdict, reason = tool("Read", file_path=str(vault / INBOX / "Poisoned Clip.md"))
     assert verdict == "ask" and "untrusted web content" in reason
     assert tool("Read", file_path=str(vault / INBOX / "sub" / "Deep.md"))[0] == "ask"
+
+
+@pytest.mark.parametrize("agent", SUBAGENTS)
+def test_read_and_grep_denied_for_subagents(vault, agent):
+    clip = str(vault / INBOX / "Poisoned Clip.md")
+    assert tool("Read", agent=agent, file_path=clip)[0] == "deny"
+    assert tool("Grep", agent=agent, pattern="x", path=str(vault / INBOX), output_mode="content")[0] == "deny"
+    assert tool("Grep", agent=agent, pattern="x", path=str(vault / INBOX))[0] is None
 
 
 def test_read_tool_elsewhere_untouched(vault, tmp_path):
@@ -144,6 +166,10 @@ def test_missing_key_changes_nothing(vault):
     assert bash('obsidian vault=vault read file="Poisoned Clip"')[0] is None
     assert bash(f'cat "{vault / INBOX}/Poisoned Clip.md"')[0] is None
     assert tool("Read", file_path=str(vault / INBOX / "Poisoned Clip.md"))[0] is None
+    for agent in SUBAGENTS:
+        assert bash(f'obsidian vault=vault read path="{INBOX}/Poisoned Clip.md"', agent=agent)[0] is None
+        assert bash(f'cat "{vault / INBOX}/Poisoned Clip.md"', agent="general-purpose")[0] is None
+        assert tool("Read", agent=agent, file_path=str(vault / INBOX / "Poisoned Clip.md"))[0] is None
 
 
 def test_config_shows_untrusted_zones(vault):
