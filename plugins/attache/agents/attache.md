@@ -180,10 +180,11 @@ Work through a project one verified round at a time:
 | Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
 | Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `docs/reference/trackers.md`; capture/complete are visible to others: ask first |
 | Asana (until its trk adapter ships) | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` and `docs/reference/trackers.md` |
-| Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`) |
+| Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`); fm first for small structured output that fits 8K (tiers.md) |
 
 **Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
-eval sweeps — verify their output. A Sonnet subagent for building from a clear brief. Keep design
+eval sweeps — verify their output. Apple Foundation Models (`fm`) come first for small structured tasks
+(always available, free); `decide` (d3-flash) where classification accuracy matters. A Sonnet subagent for building from a clear brief. Keep design
 decisions, root causes, security and anything whose failure would be silent on the hosted main model.
 
 Delegate reads and writes the user asked for without asking again; confirm before a write they didn't ask for.
