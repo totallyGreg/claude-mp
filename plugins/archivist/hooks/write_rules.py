@@ -317,10 +317,11 @@ READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "gawk", "
            "nl", "tac", "strings", "xxd", "od", "cut", "sort", "uniq", "jq", "base64"}
 
 
-def for_caller(decision: tuple[str, str] | None, agent_type: str | None) -> tuple[str, str] | None:
-    """The untrusted-read ask becomes a deny for any subagent (hook payload carries agent_type); the
-    main session keeps the ask. Other decisions pass through."""
-    if decision == ("ask", UNTRUSTED_ASK) and agent_type:
+def for_caller(decision: tuple[str, str] | None, agent_id: str | None) -> tuple[str, str] | None:
+    """The untrusted-read ask becomes a deny for any subagent (only a subagent's hook payload carries
+    agent_id; a main session started with --agent carries agent_type too, so that can't tell them apart);
+    the main session keeps the ask. Other decisions pass through."""
+    if decision == ("ask", UNTRUSTED_ASK) and agent_id:
         return "deny", UNTRUSTED_DENY
     return decision
 

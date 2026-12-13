@@ -33,7 +33,7 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
 - any other command that writes into the vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
   checkout, a script that names the vault path) from a non-role caller -> ask (write_rules.py)
 - obsidian read (path= or file=) or a shell reader (cat, head, grep, sed, < …) of a note in
-  untrusted_zones, main session -> ask, subagents -> deny (raw web clippings; write_rules.py). Missing key: no change
+  untrusted_zones, main session -> ask, subagents (payload has agent_id) -> deny (raw web clippings; write_rules.py). Missing key: no change
 
 Archivist agents (agent_type archivist:archivist = curator, archivist:archivist-architect =
 architect) get their role's zones (vault-write's role_zones) and a closed list in the vault:
@@ -646,7 +646,7 @@ def main() -> int:
     decision = check(command, vw, cfg, role=role, cwd=cwd, writes=writes)
     if decision:
         from write_rules import for_caller  # lazy: write_rules imports this module
-        decision = for_caller(decision, payload.get("agent_type"))
+        decision = for_caller(decision, payload.get("agent_id"))
     if cfg and writes and not (decision and decision[0] == "deny"):
         record_cli_writes(writes, vw, cfg)  # an "ask" the user declines leaves an entry; the audit errs lenient there
     if decision:

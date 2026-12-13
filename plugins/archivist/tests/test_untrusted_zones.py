@@ -43,6 +43,7 @@ def bash(command, cwd="/tmp", agent=None):
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
     if agent:
         payload["agent_type"] = agent
+        payload["agent_id"] = "a-test"  # only subagents carry agent_id
     return hook("obsidian_guard.py", payload)
 
 
@@ -50,6 +51,7 @@ def tool(name, agent=None, **tool_input):
     payload = {"tool_name": name, "tool_input": tool_input}
     if agent:
         payload["agent_type"] = agent
+        payload["agent_id"] = "a-test"
     return hook("vault_file_guard.py", payload)
 
 
@@ -81,6 +83,16 @@ def test_obsidian_read_denied_for_subagents(vault, agent):
     verdict, reason = bash(f'obsidian vault=vault read path="{INBOX}/Poisoned Clip.md"', agent=agent)
     assert verdict == "deny" and "subagents never read raw clippings" in reason
 
+
+
+def test_main_session_started_with_agent_still_asks(vault):
+    """claude --agent attache:attache: the payload has agent_type but no agent_id; it's the main session."""
+    payload = {"tool_name": "Bash", "cwd": "/tmp", "agent_type": "attache:attache",
+               "tool_input": {"command": f'obsidian vault=vault read path="{INBOX}/Poisoned Clip.md"'}}
+    assert hook("obsidian_guard.py", payload)[0] == "ask"
+    payload = {"tool_name": "Read", "agent_type": "attache:attache",
+               "tool_input": {"file_path": str(vault / INBOX / "Poisoned Clip.md")}}
+    assert hook("vault_file_guard.py", payload)[0] == "ask"
 
 # -- shell readers -----------------------------------------------------------------------------
 

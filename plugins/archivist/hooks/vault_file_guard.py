@@ -34,7 +34,7 @@ def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
         target = tool_input.get("file_path") or tool_input.get("path")
         if not target or cfg is None or (tool == "Grep" and tool_input.get("output_mode") != "content"):
             return None
-        return for_caller(untrusted_file_decision(target, cfg), payload.get("agent_type"))
+        return for_caller(untrusted_file_decision(target, cfg), payload.get("agent_id"))
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not target:
         return None
