@@ -7,7 +7,7 @@
 vault-write: guarded writes to an Obsidian vault, the same for every harness.
 
 Agents decide what to write; this tool decides whether it may be written.
-It never deletes or moves notes.
+It never deletes notes; it moves them only through `move-batch` (a reviewed manifest, one snapshot).
 
 Usage:
     vault-write config
@@ -15,6 +15,7 @@ Usage:
     vault-write check <file> [--as <note>]
     vault-write apply <note> --from <file|-> [--base HASH] [--section HEADING] [--role ROLE] [--merged-from NOTE...]
     vault-write force <note> --from <file|-> [--base HASH] [--section HEADING] [--role ROLE] [--merged-from NOTE...]
+    vault-write move-batch --manifest moves.json [--role ROLE] [--dry-run]
     vault-write audit [--since 1d|2h|30m|ISO-TIME]
 
 <note> is a vault-relative path ("600 Projects/x/y.md") or an absolute path inside the vault.
@@ -51,6 +52,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import unicodedata
@@ -782,7 +784,7 @@ def changed_since(root: Path, since: float):
 def explained(entries: list[dict], data: bytes | None, ignore_keys: list[str]) -> bool:
     """A CLI write (recorded by the guard) explains any change to its path; a vault-write write explains
     the content it wrote, or that content after Linter restamped an ignored key."""
-    if any(e.get("via") == "obsidian" for e in entries):
+    if any(e.get("via") == "obsidian" or e.get("action") == "move-from" for e in entries):
         return True
     if data is None:
         return False
@@ -818,6 +820,275 @@ def cmd_audit(args) -> dict:
     return {"ok": True, "action": "audit", "since": datetime.fromtimestamp(since).isoformat(timespec="seconds"),
             "ledger": str(ledger_path()), "explained": ok, "unexplained": sorted(unexplained, key=lambda u: u["path"]),
             "deleted_unexplained": sorted(deleted), "clean": not unexplained and not deleted}
+
+
+# ---------- move-batch ----------
+
+WIKILINK_FULL_RE = re.compile(r"(!?\[\[)([^\]\|#\^\n]*)([^\]\n]*\]\])")
+
+
+def md_files(root: Path) -> list[str]:
+    """Every note in the vault as an NFC vault-relative path (Obsidian's own folders skipped)."""
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for f in filenames:
+            if f.endswith(".md") and not f.startswith("."):
+                out.append(nfc((Path(dirpath) / f).relative_to(root).as_posix()))
+    return out
+
+
+def _stem(rel: str) -> str:
+    return rel[:-3] if rel.endswith(".md") else rel
+
+
+def rewrite_links(text: str, moves: dict[str, str], notes: list[str]) -> tuple[str, int, int]:
+    """Point [[Name]], [[Name|alias]], [[path/Name#h]] and ![[…]] at moved notes (`moves`: old rel -> new rel).
+    Conservative, like Obsidian's own rename update: a bare [[Name]] is touched only when the note's name
+    changes, and only if Name was unambiguous in the vault; links in code fences and inline code are left
+    alone. Markdown-style links ([x](path.md)) are not rewritten. Returns (text, rewritten, ambiguous)."""
+    by_base: dict[str, list[str]] = {}
+    for n in notes:
+        by_base.setdefault(PurePosixPath(n).stem.lower(), []).append(n)
+    after = [moves.get(n, n) for n in notes]
+    after_base: dict[str, int] = {}
+    for n in after:
+        b = PurePosixPath(n).stem.lower()
+        after_base[b] = after_base.get(b, 0) + 1
+    full = {_stem(o).lower(): (o, n) for o, n in moves.items()}
+    counts = {"done": 0, "ambiguous": 0}
+
+    def fix(m: re.Match) -> str:
+        target = nfc(m.group(2))
+        t = target.strip()
+        t = t[:-3] if t.lower().endswith(".md") else t
+        if not t:
+            return m.group(0)
+        key = t.lower()
+        if "/" in key:
+            hits = [v for k, v in full.items() if k == key or k.endswith("/" + key)]
+            if len(hits) != 1:
+                return m.group(0)
+            old, new = hits[0]
+            counts["done"] += 1
+            return f"{m.group(1)}{_stem(new)}{m.group(3)}"
+        cands = by_base.get(key, [])
+        if len(cands) != 1:
+            if any(c in moves for c in cands):
+                counts["ambiguous"] += 1
+            return m.group(0)
+        old = cands[0]
+        if old not in moves:
+            return m.group(0)
+        new = moves[old]
+        if PurePosixPath(new).stem.lower() == key:
+            return m.group(0)  # same name, new folder: a bare link still resolves
+        base = PurePosixPath(new).stem
+        new_target = base if after_base.get(base.lower(), 0) == 1 else _stem(new)
+        counts["done"] += 1
+        return f"{m.group(1)}{new_target}{m.group(3)}"
+
+    def fix_line(line: str) -> str:
+        out, last = [], 0
+        for code in INLINE_CODE_RE.finditer(line):
+            out.append(WIKILINK_FULL_RE.sub(fix, line[last:code.start()]))
+            out.append(code.group(0))
+            last = code.end()
+        out.append(WIKILINK_FULL_RE.sub(fix, line[last:]))
+        return "".join(out)
+
+    result, fence = [], None
+    for line in text.splitlines(keepends=True):
+        fm = FENCE_RE.match(line)
+        if fm:
+            if fence is None:
+                fence = fm.group(1)
+            elif fm.group(1) == fence:
+                fence = None
+            result.append(line)
+        elif fence is None:
+            result.append(fix_line(line))
+        else:
+            result.append(line)
+    return "".join(result), counts["done"], counts["ambiguous"]
+
+
+def plan_moves(cfg: dict, manifest, role: str) -> list[dict]:
+    """Validate every manifest entry; returns rows with `from`, `to`, `errors` (empty when fine)."""
+    if not isinstance(manifest, list) or not manifest:
+        raise Refused("manifest must be a non-empty JSON list of {\"from\": ..., \"to\": ...}")
+    zones = role_zones(cfg, role)
+    rows, seen_src, seen_dst = [], set(), set()
+    for i, e in enumerate(manifest):
+        if not isinstance(e, dict) or not isinstance(e.get("from"), str) or not isinstance(e.get("to"), str):
+            raise Refused(f"manifest entry {i} must be an object with string \"from\" and \"to\"")
+        errors = []
+        src_path, src = resolve_note(cfg, e["from"])
+        to = e["to"]
+        folder = to.endswith("/")
+        dst_path, dst = resolve_note(cfg, to + PurePosixPath(src).name if folder else to)
+        if not src.endswith(".md") or not dst.endswith(".md"):
+            errors.append("only .md notes can be moved")
+        if not src_path.is_file():
+            errors.append("source does not exist")
+        if dst_path.exists() or dst_path.is_symlink():
+            errors.append("destination already exists")
+        if src == dst:
+            errors.append("source and destination are the same")
+        if not in_zone(src, zones):
+            errors.append(f"source is outside the {role} write zones")
+        if not in_zone(dst, zones):
+            errors.append(f"destination is outside the {role} write zones")
+        if src.lower() in seen_src:
+            errors.append("duplicate source")
+        if dst.lower() in seen_dst:
+            errors.append("duplicate destination")
+        seen_src.add(src.lower())
+        seen_dst.add(dst.lower())
+        rows.append({"from": src, "to": dst, "errors": errors, "src_path": src_path, "dst_path": dst_path})
+    for r in rows:
+        if r["to"].lower() in seen_src and "destination already exists" not in r["errors"]:
+            r["errors"].append("destination is another entry's source (chain moves in separate batches)")
+    return rows
+
+
+def plan_links(cfg: dict, rows: list[dict], role: str) -> dict:
+    """New text for every note that links to a moved note: {rel: (old_text, new_text, rewritten)}.
+    Notes outside the role's zones are not touched; they are listed under `outside`."""
+    root: Path = cfg["root"]
+    moves = {r["from"]: r["to"] for r in rows}
+    notes = md_files(root)
+    zones = role_zones(cfg, role)
+    plan, outside, ambiguous = {}, [], 0
+    for rel in notes:
+        try:
+            old = (root / rel).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        new, n, amb = rewrite_links(old, moves, notes)
+        ambiguous += amb
+        if not n:
+            continue
+        if not in_zone(rel, zones):
+            outside.append(rel)
+            continue
+        new, _ = stamp_modified(root, moves.get(rel, rel), new)
+        plan[rel] = (old, new, n)
+    return {"files": plan, "outside": sorted(outside), "ambiguous": ambiguous}
+
+
+def cmd_move_batch(args) -> dict:
+    cfg = load_config()
+    root: Path = cfg["root"]
+    role = resolve_role(args.role)
+    try:
+        manifest = json.loads(Path(args.manifest).expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise Refused(f"cannot read manifest {args.manifest}: {e}")
+    rows = plan_moves(cfg, manifest, role)
+    bad = [r for r in rows if r["errors"]]
+    table = [{"from": r["from"], "to": r["to"], "verdict": "ok" if not r["errors"] else "; ".join(r["errors"])} for r in rows]
+    if bad:
+        print(json.dumps({"ok": False, "error": "refused", "action": "move-batch", "dry_run": args.dry_run,
+                          "detail": f"{len(bad)} of {len(rows)} moves invalid; nothing was moved", "moves": table},
+                         ensure_ascii=False))
+        raise SystemExit(2)
+    links = plan_links(cfg, rows, role)
+    summary = {"ok": True, "action": "move-batch", "role": role, "count": len(rows), "moves": table,
+               "links_rewritten": sum(v[2] for v in links["files"].values()),
+               "files_rewritten": sorted(links["files"]),
+               "links_skipped_outside_zone": links["outside"], "links_skipped_ambiguous": links["ambiguous"]}
+    if args.dry_run:
+        for t in table:
+            print(f"{t['from']}  ->  {t['to']}   [{t['verdict']}]", file=sys.stderr)
+        summary["dry_run"] = True
+        return summary
+    # one snapshot: the moved notes and every note whose links change
+    paths = sorted({str(r["src_path"]) for r in rows} | {str(root / rel) for rel in links["files"]})
+    top = git(root, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise Refused("vault is not a git repository; move-batch needs a snapshot to roll back to")
+    status = git(root, "status", "--porcelain", "--", *paths)
+    if status.returncode != 0:
+        raise Refused(f"git status failed: {status.stderr.strip()}")
+    untracked = [l[3:].strip().strip('"') for l in status.stdout.splitlines() if l.startswith("??")]
+    if untracked:
+        add = git(root, "add", "--", *paths)
+        if add.returncode != 0:
+            raise Refused(f"git add failed (retry later?): {add.stderr.strip()}")
+    if status.stdout.strip():
+        c = git(root, "commit", "-q", "-m", f"vault-write: snapshot {len(rows)} notes before move-batch", "--", *paths)
+        if c.returncode != 0:
+            raise Refused(f"snapshot commit failed (retry later?): {(c.stderr or c.stdout).strip()}")
+    tracked = {nfc(t) for t in git(root, "ls-files", "-z", "--", *paths).stdout.split("\0") if t}
+    missing = [p for p in paths if nfc(os.path.relpath(p, root)) not in tracked]
+    if missing:
+        raise Refused(f"not tracked by git (ignored?), so not restorable: {missing[0]}")
+    head = git(root, "rev-parse", "HEAD").stdout.strip()
+    done: list[dict] = []
+    made_dirs: list[Path] = []
+    written: list[Path] = []
+    try:
+        for r in rows:
+            d = r["dst_path"].parent
+            new_dirs = []
+            while not d.exists():
+                new_dirs.append(d)
+                d = d.parent
+            r["dst_path"].parent.mkdir(parents=True, exist_ok=True)
+            made_dirs += new_dirs
+            if r["dst_path"].exists():
+                raise OSError(f"destination appeared: {r['to']}")
+            os.rename(r["src_path"], r["dst_path"])
+            done.append(r)
+        for rel, (old, new, _n) in links["files"].items():
+            target = root / next((r["to"] for r in rows if r["from"] == rel), rel)
+            tmp = target.with_name(f".{target.name}.vault-write.tmp")
+            tmp.write_text(new, encoding="utf-8")
+            os.chmod(tmp, target.stat().st_mode & 0o777)
+            os.replace(tmp, target)
+            written.append(target)
+    except Exception as e:
+        problems = []
+        for r in reversed(done):
+            try:
+                r["dst_path"].unlink()
+            except OSError as ue:
+                problems.append(str(ue))
+        for d in made_dirs:
+            try:
+                d.rmdir()
+            except OSError:
+                pass
+        co = git(root, "checkout", head, "--", *paths)
+        if co.returncode != 0 or problems:
+            raise Refused(f"move-batch failed ({e}) and the rollback was incomplete: "
+                          f"{(co.stderr or '').strip() or problems}; restore with "
+                          f"`git -C {shlex.quote(str(root))} checkout {head[:12]} -- <paths>`")
+        raise Refused(f"move-batch failed ({e}); rolled back to snapshot {head[:12]}, nothing moved")
+    warnings = []
+    for r in rows:
+        data = r["dst_path"].read_bytes()
+        h = hashes(data, cfg["ignore_keys"])
+        old_h = hashes(links["files"][r["from"]][0].encode(), cfg["ignore_keys"]) if r["from"] in links["files"] else h
+        for entry in ({"via": "vault-write", "action": "move", "role": role, "path": r["to"], "from": r["from"],
+                       "hash_before": old_h["hash"], "hash": h["hash"], "stable": h["stable"]},
+                      {"via": "vault-write", "action": "move-from", "role": role, "path": r["from"], "to": r["to"]}):
+            if w := record(root, entry):
+                warnings.append(w)
+    for rel, (old, new, _n) in links["files"].items():
+        if rel in {r["from"] for r in rows}:
+            continue
+        h = hashes(new.encode(), cfg["ignore_keys"])
+        if w := record(root, {"via": "vault-write", "action": "link-rewrite", "role": role, "path": rel,
+                              "hash_before": sha(old.encode()), "hash": h["hash"], "stable": h["stable"]}):
+            warnings.append(w)
+    summary["snapshot"] = head
+    summary["warnings"] = sorted(set(warnings))
+    undo = [f"rm {shlex.quote(str(r['dst_path']))}" for r in rows]
+    summary["restore"] = " && ".join(undo + [f"git -C {shlex.quote(str(root))} checkout {head[:12]} -- "
+                                             + " ".join(shlex.quote(p) for p in paths)])
+    return summary
 
 
 # ---------- commands ----------
@@ -969,6 +1240,10 @@ def main(argv=None) -> int:
         w.add_argument("--role", choices=list(ROLE_ZONE_KEYS), help="writer's role (default: $ARCHIVIST_ROLE, else curator)")
         w.add_argument("--merged-from", nargs="+", metavar="NOTE",
                        help="notes merged into this content; refused if it drops or rewords their text")
+    m = sub.add_parser("move-batch", help="move notes listed in a JSON manifest: one snapshot, links rewritten, all or nothing")
+    m.add_argument("--manifest", required=True, help='JSON list of {"from": "vault/rel.md", "to": "vault/rel.md or folder/"}')
+    m.add_argument("--role", choices=list(ROLE_ZONE_KEYS), help="writer's role (default: $ARCHIVIST_ROLE, else curator)")
+    m.add_argument("--dry-run", action="store_true", help="print the plan and verdicts; change nothing")
     a = sub.add_parser("audit", help="list vault files changed since a time that no ledger entry explains")
     a.add_argument("--since", default="1d", help="ISO time (local) or a duration: 30m, 2h, 1d (default)")
     args = ap.parse_args(argv)
@@ -981,6 +1256,8 @@ def main(argv=None) -> int:
             out = cmd_check(args)
         elif args.cmd == "audit":
             out = cmd_audit(args)
+        elif args.cmd == "move-batch":
+            out = cmd_move_batch(args)
         else:
             out = cmd_write(args, forced=args.cmd == "force")
         print(json.dumps(out, ensure_ascii=False))

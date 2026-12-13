@@ -506,6 +506,27 @@ def trusted_obsidian(tok: str, cwd: Path) -> bool:
         return False
 
 
+def move_batch_decision(toks: list[str], cwd: Path) -> tuple[str, str] | None:
+    """`vault-write move-batch` moves many notes under one snapshot: ask once, not per move.
+    A --dry-run changes nothing and passes."""
+    real = plugin_program(toks, cwd)
+    if not real or not real.endswith(os.path.join("bin", "vault-write")) or "move-batch" not in toks or "--dry-run" in toks:
+        return None
+    path, count = None, "an unknown number of"
+    for i, t in enumerate(toks):
+        if t == "--manifest" and i + 1 < len(toks):
+            path = toks[i + 1]
+        elif t.startswith("--manifest="):
+            path = t.split("=", 1)[1]
+    if path:
+        try:
+            count = str(len(json.loads((cwd / _expand(path)).read_text(encoding="utf-8"))))
+        except (OSError, ValueError, TypeError):
+            pass
+    return "ask", (f"vault-write move-batch moves {count} moves from the manifest {path or '(none given)'} "
+                   "under one snapshot and rewrites links; confirm once. Use --dry-run to preview.")
+
+
 def check_role_flag(toks: list[str], role: str) -> tuple[str, str] | None:
     """A role can't run vault-write as another role."""
     for i, t in enumerate(toks):
@@ -569,6 +590,8 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
         prog = os.path.basename(toks[0])
         if prog in SHELLS and "-c" in toks[1:-1] and depth < 3:
             decision = check(toks[toks.index("-c") + 1], vw, cfg, depth + 1, role, cwd, writes)
+        elif (mb := move_batch_decision(toks, cwd)):
+            decision = (role and root and check_role_flag(toks, role)) or mb
         elif prog == "eval" and depth < 3:
             decision = check(" ".join(toks[1:]), vw, cfg, depth + 1, role, cwd, writes)
         elif trusted_obsidian(toks[0], cwd):

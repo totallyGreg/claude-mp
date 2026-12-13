@@ -650,3 +650,20 @@ def test_trusted_path_and_env_override(zoned, tmp_path, monkeypatch):
     assert decision(f'{link} delete path="x.md"')[0] == "deny"
     monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", "/nonexistent/obsidian")
     assert decision(f'{link} delete path="x.md"')[0] != "deny"
+
+
+# -- vault-write move-batch asks once ----------------------------------------
+
+def test_move_batch_asks_once_with_the_count(zoned, tmp_path):
+    m = tmp_path / "moves.json"
+    m.write_text(json.dumps([{"from": f"Notes/{i}.md", "to": "Notes/sub/"} for i in range(3)]))
+    for agent in (None, CURATOR):
+        verdict, reason = decision(f"vault-write move-batch --manifest {m}", agent)
+        assert verdict == "ask" and "3 moves" in reason and str(m) in reason
+
+
+def test_move_batch_dry_run_does_not_ask(zoned, tmp_path):
+    m = tmp_path / "moves.json"
+    m.write_text("[]")
+    assert decision(f"vault-write move-batch --manifest {m} --dry-run", CURATOR)[0] is None
+    assert decision(f"vault-write move-batch --manifest {m} --dry-run")[0] is None
