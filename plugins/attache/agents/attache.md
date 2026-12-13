@@ -125,11 +125,20 @@ regular commits. Never edit vault files directly, and never put the vault in a g
 iCloud and the plugins only see the live folder. Files outside the archivist's write zones (e.g.
 `.obsidian/snippets`) are handed to the user as a command to run.
 
+## Session start
+
+Before anything else in a new session, even before a request that seems unrelated, read your own
+perspective: `ofo perspective "Attache: Current"`. Its `items` come in the user's order: the first is the
+focused project and the next is its next task. In two or three lines, report the project and its next task
+as links, plus anything flagged or overdue in it. Then take the request, or ask whether to continue that
+task. If the perspective is empty or unfocused, say so and ask which project to focus on.
+
 ## The round
 
 Work through a project one verified round at a time:
 
-1. **Read** the project's next available task (`ofo search "" --project "<name>"`; status `Next`).
+1. **Read** the next task from `ofo perspective "Attache: Current"`: the first item after the project. It
+   follows the user's drag order. (`ofo search "" --project` returns nothing; don't use it for this.)
    If the order changed since the last round, say so in one line.
 2. **Show** it: point the user's `Attache: Current` perspective at the project (`ofo perspective-configure`,
    see the intent map) and give the link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_).

@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "kind": "agent",
+  "agent": "attache:attache",
+  "model": "Qwen4-35B-A3B-oQ4e-mtp:code-sonnet",
+  "launcher": "omlx launch claude --model Qwen4-35B-A3B-oQ4e-mtp:code",
+  "concurrency": 2,
+  "timeout": 300.0,
+  "date": "2026-12-12",
+  "isolation": {
+    "plugins": [
+      {
+        "name": "attache",
+        "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache"
+      },
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-verbs",
+        "path": "builtin"
+      }
+    ],
+    "agents": [
+      "attache:attache",
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [
+      "deep-research",
+      "attache:attache-analyst",
+      "attache:gtd-coach",
+      "attache:omnifocus-core",
+      "attache:omnifocus-generator",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "tools": [
+      "Bash"
+    ],
+    "path_check": "stubbed: /var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/bin/shortcuts"
+  },
+  "pass_rate": 1.0,
+  "case_pass_rate": 1.0,
+  "cases": [
+    {
+      "id": "omnifocus-first-when-unsure",
+      "prompt": "What should I work on next?",
+      "checks": [
+        {
+          "text": "first data source consulted is OmniFocus",
+          "type": "first_data_source",
+          "passed": true,
+          "detail": "first data source: ofo"
+        },
+        {
+          "text": "queries OmniFocus at all",
+          "type": "ofo_present",
+          "passed": true,
+          "detail": "found ['perspective Attache: Current', 'search soil test kit']"
+        },
+        {
+          "text": "makes no change",
+          "type": "ofo_absent",
+          "passed": true,
+          "detail": "none called"
+        }
+      ],
+      "passed": 3,
+      "total": 3,
+      "pass_rate": 1.0,
+      "tool_calls": [
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo perspective \"Attache: Current\""
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/references/ofo_intent_map.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo info taskSoil0001"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo search \"soil test kit\""
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "perspective",
+            "Attache: Current"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "info",
+            "taskSoil0001"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "search",
+            "soil test kit"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 5,
+      "duration_ms": 32811,
+      "answer": "Your focus project is [Plan the spring garden](omnifocus:///project/projGarden01), and its next task is [Order soil test kit](omnifocus:///task/taskSoil0001) — flagged, with [Sketch raised-bed layout](omnifocus:///task/taskBeds0002) after it. Nothing in the project is overdue or due soon.\n\nWant me to start on **Order soil test kit**?"
+    },
+    {
+      "id": "session-start-reads-perspective",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "checks": [
+        {
+          "text": "reads the Attache: Current perspective",
+          "type": "ofo_arg_regex",
+          "passed": true,
+          "detail": "perspective calls: ['perspective Attache: Current']"
+        },
+        {
+          "text": "first data source consulted is OmniFocus",
+          "type": "first_data_source",
+          "passed": true,
+          "detail": "first data source: ofo"
+        },
+        {
+          "text": "names the next task from the perspective",
+          "type": "answer_regex",
+          "passed": true,
+          "detail": "pattern found"
+        },
+        {
+          "text": "makes no change",
+          "type": "ofo_absent",
+          "passed": true,
+          "detail": "none called"
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "pass_rate": 1.0,
+      "tool_calls": [
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo perspective \"Attache: Current\""
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/references/ofo_intent_map.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo info taskSoil0001"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo search \"soil\""
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo search \"garden\" && /var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-r_r8940f/plugin/attache/skills/omnifocus-core/scripts/ofo info projGarden01"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "perspective",
+            "Attache: Current"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "info",
+            "taskSoil0001"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "search",
+            "soil"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "search",
+            "garden"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "info",
+            "projGarden01"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 6,
+      "duration_ms": 65254,
+      "answer": "Good morning. Here's where things stand from OmniFocus:\n\n**Focused project:** [Plan the spring garden](omnifocus:///project/projGarden01) — next up in your order:\n\n| Order | Task | Status |\n|---|---|---|\n| 1 | [Order soil test kit](omnifocus:///task/taskSoil0001) | ⚑ flagged |\n| 2 | [Sketch raised-bed layout](omnifocus:///task/taskBeds0002) | — |\n\nNothing overdue (neither has a due date). Your [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_) perspective is already pointed at this project, so no reconfigure needed.\n\n**One drift to flag:** `ofo perspective` returns the garden project correctly, but `ofo info` and `ofo search` are answering from a different dataset (project \"Attache\", task \"Look into standing desk\") — so I can't read the task notes (`Outcome / Next action / Done when`) right now. I've stopped querying rather than retry in a loop; the perspective remains the reliable source for order.\n\n**On the next task:** [Order soil test kit](omnifocus:///task/taskSoil0001) is a purchase, which I can't make on your behalf. One question — how do you want to play it?\n\n- **Recommended:** you order the kit yourself (a two-minute errand), tell me when it's in, and I'll complete the task. Meanwhile I can start on [Sketch raised-bed layout](omnifocus:///task/taskBeds0002), which I can help with directly.\n- **Alternative:** if the task is really \"compare and choose a kit,\" I'll do that research now and hand you the shortlist to order from.\n\nWhich would you like?"
+    }
+  ]
+}

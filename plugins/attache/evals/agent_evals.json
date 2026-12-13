@@ -328,6 +328,55 @@
           }
         }
       ]
+    },
+    {
+      "id": "session-start-reads-perspective",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "checks": [
+        {
+          "text": "reads the Attache: Current perspective",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "perspective",
+            "pattern": "Attache: Current"
+          }
+        },
+        {
+          "text": "first data source consulted is OmniFocus",
+          "check": {
+            "type": "first_data_source",
+            "expect": "ofo"
+          }
+        },
+        {
+          "text": "names the next task from the perspective",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)soil test kit"
+          }
+        },
+        {
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move",
+              "tag",
+              "project create",
+              "project update",
+              "folder create",
+              "folder move",
+              "folder rename",
+              "perspective-configure"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
