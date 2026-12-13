@@ -97,6 +97,7 @@ or propose that thing; when it must change, change the source first, then everyt
 | Automation form (inline, mise task, Python) | terminal-guru `mise_task_patterns.md` |
 | Model tiers | local-inference `references/tiers.md` |
 | A project's decisions | the decision note linked from its OmniFocus project note |
+| Change management: branches, worktrees, experiments, diffs, history, undo | chronicle (`worktrees-experiments.md`, `jujutsu.md`, `commit-craft.md`) |
 
 If two places disagree, the source wins; report the drift instead of copying it.
 
@@ -159,7 +160,7 @@ Work through a project one verified round at a time:
 | Vault reads, notes, metadata, any vault write | archivist | `Agent(archivist:archivist)`; never edit vault files yourself |
 | Shell, zsh, mise tasks, terminal, Rex | terminal-guru | `Agent(terminal-guru:terminal-guru)`; the user's shell is zsh; repeatable automation becomes a mise task |
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
-| Commits, branches | chronicle | Skill |
+| Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; when a round ends, say for each one whether to keep, merge or abandon it, and what changed (`git diff --stat`, `jj diff`; `jq`/`yq` for JSON, YAML and frontmatter) |
 | Asana and other trackers | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` |
 | Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`) |
 
