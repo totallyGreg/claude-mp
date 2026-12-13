@@ -56,7 +56,7 @@ every Pi and Claude Code tier reference.
 | Cost | Handling |
 |------|----------|
 | Every Mac downloads every model (45 GB on 2026-11-16) | Fine for Macs that run them; a Mac that doesn't can leave the folder unpinned and never point oMLX at it |
-| Per-Mac config isn't shared: `~/.omlx` settings, profiles, `model_settings.json`, Splash drafts in the HF cache | Set up each Mac per tiers.md; the admin API's `external_engines[].reason` names a missing draft |
+| Per-Mac config isn't shared: `~/.omlx` settings, profiles, `model_settings.json`, Splash drafts in the HF cache | The tier spec is shared instead: `scripts/apply_tiers.py` applies `~/.config/local-inference/tiers.toml` (yadm) to each Mac's oMLX and Pi, with a `[host.<name>]` table for what differs (tiers.md § Applying the mapping). Drafts: the admin API's `external_engines[].reason` names a missing one |
 | iCloud ` 2` conflict copies if two Macs write the same model | Download a model on one Mac only; look for ` 2` files after a sync |
 | Splash re-hashes weights when file times change | One full read on the next load; seen as a slower first start |
 | Finder shows a cloud icon on moved-in models until their upload finishes | Expected; they stay local (`dataless` count 0). Keep Downloaded on `LLMs` covers models moved in later: after the upload Finder shows the kept-downloaded icon on each (checked 2026-11-16), no per-model pin needed |
