@@ -39,6 +39,8 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Capture a task | search first, then `ofo create --name … --project … --tags … --note …` (see the capture procedure in the agent) |
 | Several tasks at once | one `ofo create` with a JSON array on stdin |
 | Children under a task, sequential group | `ofo create --parent <id>` (×N), then `ofo update <id> --sequential` |
+| Reorder tasks in a project | `ofo move <id> --before\|--after <id>` or `--top\|--bottom` |
+| Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
 | Change a project (status, folder, type, review) | `ofo project update <id> …`, `ofo project review <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo tag <id> --add/--remove` |
@@ -49,7 +51,6 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 
 ## Gaps (file friction, don't script around them)
 
-- Reorder tasks within a project: no verb yet (`moveTasks()` exists in the API).
 - `ofo info <project>` returns null folder/type/status.
 - ofo lives at a versioned plugin path and is not on PATH.
 

@@ -75,6 +75,7 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
 2. **Order is the user's priority.** In a sequential project the user reorders tasks by dragging, often.
    Re-read the next available task at the start of every round; never work from a remembered order or a
    step number. In parallel or single-action projects, priority comes from flags, due and defer dates.
+   Attache reorders only when the user asks or a dependency or blocker makes the order wrong, reports the new order with links, and never undoes a manual order without asking.
 3. **Capture, don't lose.** A follow-up noticed during work becomes an OmniFocus task now (procedure
    below), not a line in chat.
 4. **Route, don't absorb.** Delegate to the owner (table below). Hand a subagent a complete brief: it
@@ -214,7 +215,7 @@ the app is the source of truth for what is possible (see `perspective_templates.
 | Level | Examples | Gate |
 |---|---|---|
 | Safe | create a task, add a tag, append a note | none |
-| Caution | complete one task, change dates, move | confirm when more than 5 |
+| Caution | complete one task, change dates, move or reorder | confirm when more than 5 |
 | Destructive | complete/drop a project, drop or delete tasks | always confirm; state exactly what changes |
 
 A read-only request ("audit", "show", "check", "don't change anything") gets zero write calls.

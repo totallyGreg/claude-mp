@@ -33,7 +33,7 @@ A comprehensive marketplace for Claude Code extensions, providing plugins with s
 | Plugin | Version | Description |
 |--------|---------|-------------|
 | **archivist** | 1.28.0 | Personal Knowledge Management expert for Obsidian vaults with dual-skill architecture: vault-architect (create structures) and vault-curator (evolve content) |
-| **attache** | 12.1.2 | Chief of Staff agent — personal advisor that orchestrates task management, delegates to specialist agents, learns workflow patterns, and manages the full tool stack |
+| **attache** | 13.1.0 | Chief of Staff agent — personal advisor that orchestrates task management, delegates to specialist agents, learns workflow patterns, and manages the full tool stack |
 | **confluence-pages** | 1.1.0 | Create, update, move, and delete Confluence pages via REST API |
 | **slack-toolkit** | 1.5.1 | Slack Web API access via Python CLI — Canvas read/create/update/rewrite, reactions, threads, and channel history without MCP dependency |
 
