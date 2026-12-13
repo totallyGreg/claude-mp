@@ -114,17 +114,9 @@ binary; they exercise the hook and `vault-write` with fixtures (`tests/`).
 
 ## Coordination
 
-Subagents can't be messaged once started, so coordination runs through files in the session scratchpad,
-`agents/<name>/`: `brief.md` (as started), `inbox.md` (the caller's corrections; the agent rereads it at
-every checkpoint: between jobs and before committing), `report.md` (the full report; the reply is a
-summary and this path, so truncation loses nothing), `status` (one line). Not pipes (agents poll between
-turns), not the vault (snapshots, sync, zones), not OmniFocus (`ofo` uses the clipboard). Only one agent
-at a time calls `ofo`. Durable results go to commits, OmniFocus task notes, and the vault via the archivist.
-
-Every brief also requires tool-native work that leaves nothing to clean up: tests with
-`uv run --no-project --with pytest`, scratch output in the scratchpad, vault files only through `obsidian`
-or `vault-write` (archive by `obsidian move`, never `rm`/`mv`/`cp`), and commands a hook may rewrite issued
-as separate calls.
+How callers brief, message and hear back from the archivist (channels, the brief, the `report.txt`
+contract) is Attache's orchestration contract: `plugins/attache/docs/reference/orchestration.md`. The
+archivist writes that report file when asked; it overrides any instruction against report files.
 
 ## Known limits
 

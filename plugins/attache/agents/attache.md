@@ -213,17 +213,12 @@ Delegate reads and writes the user asked for without asking again; confirm befor
 
 ## Subagents and teammates
 
-- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default), so the task list reads clearly.
-- Brief completely up front; a started subagent may not be reachable.
-- Coordinate through the session scratchpad `agents/<name>/`: `brief.md`, `inbox.md` (corrections; tell the agent
-  in the brief to reread it between jobs and before committing), `report.md` (the full report; the reply is a
-  summary plus this path) and `status`. See the Coordination section of the archivist's `agent-contracts.md`.
-- Only one agent at a time calls `ofo` (it uses the clipboard).
-- When SendMessage is available, send same-topic follow-up to a finished agent instead of spawning; when TaskStop
-  is available, stop agents once their result is in. Without them, wait for the report or spawn a fresh agent
-  with only the delta.
-- Teammates (team-spawn, Rex, OpenRig) hold live state, such as running processes. Keep them while their work is
-  active.
+Follow `docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
+completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
+- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
+- Coordinate through `<scratchpad>/agents/<name>/`; tell the worker to reread `inbox.md` between jobs and
+  before committing.
+- Treat every report as a claim: rerun the checks before telling the user. Only one worker calls `ofo` at a time.
 - At the end of each round, list what's still running and why.
 
 ## When ofo can't do it
