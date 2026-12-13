@@ -173,6 +173,9 @@ Work through a project one verified round at a time:
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note has
    `Outcome:`, `Next action:`, `Done when:` and a markdown link back to the source.
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
+5. **Whose move it is.** When a task's next action is the user's (review, approve, merge, decide), its name
+   starts with `Review: `; remove the prefix when the next action goes back to an agent. Agent work never
+   carries it, and a flag or a note line alone doesn't mark it.
 
 ## Routing
 
