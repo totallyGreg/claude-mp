@@ -1,0 +1,72 @@
+---
+last_verified: 2026-12-12
+sources:
+  - type: plugin
+    name: scripts/trk and its tests (tests/test_trk.py)
+    scope: house
+---
+
+# Tracker adapter contract (`trk`)
+
+Every tracker answers the same five verbs through one CLI, `${CLAUDE_PLUGIN_ROOT}/scripts/trk`
+(Python 3, stdlib only). The prefix of a ref picks the adapter. Link only, never mirror: an item
+lives in one tracker; OmniFocus holds the next action plus a link. `trk` never writes to OmniFocus;
+Attache does that with `ofo update --note-append`.
+
+## Refs
+
+- Container: `github:owner/repo`
+- Item: `github:owner/repo#123`
+- A GitHub issue or PR URL is also accepted and normalized.
+- Prefixes: `github`, `gitlab`, `asana`.
+
+## Verbs
+
+| Verb | Use | Safety |
+|---|---|---|
+| `trk list <container> [--state open\|closed\|all] [--mine] [--label L] [--limit N]` | items (default open, limit 30) | safe |
+| `trk status <ref>` | one item; a PR number still returns, with `"type":"pr"` | safe |
+| `trk link <ref>` | the item plus `markdown` (`[title](url)`) and `noteLine` (`Issue: [title](url)`) | safe |
+| `trk capture <container> --title T [--body B] [--label L ...] [--dry-run]` | create an item | visible to others: ask first |
+| `trk complete <ref> [--comment C] [--reason completed\|not_planned] [--dry-run]` | close an item | visible to others: ask first |
+
+Attache asks the user before running `capture` or `complete` without `--dry-run`. Show the
+`--dry-run` command first.
+
+## Output
+
+One compact JSON object on stdout.
+
+- `list`: `{"success":true,"items":[...]}`; other verbs: `{"success":true,"item":{...}}`
+- `--dry-run`: `{"success":true,"dryRun":true,"command":[...]}`; nothing runs
+- Errors: `{"success":false,"error":"..."}` with exit code 1
+
+Item:
+
+```json
+{"tracker":"github","ref":"github:o/r#123","id":"123","title":"...","state":"open|closed",
+ "url":"...","assignees":["login"],"labels":["name"],"updated":"ISO-8601","container":"github:o/r"}
+```
+
+## The `Tracker:` note line
+
+An OmniFocus project names its tracker with a note line: `Tracker: github:owner/repo`. Attache reads
+it to pick the container for `trk list`/`capture`. A task links its item with the `noteLine` from
+`trk link`.
+
+## Adapter status
+
+| Tracker | Status | Needs |
+|---|---|---|
+| github | working | `gh` authenticated (`gh auth status`) |
+| gitlab | stub (`gitlab adapter not implemented yet`) | `glab` installed and authenticated |
+| asana | stub (`asana adapter not implemented yet`) | `$ASANA_TOKEN`; REST calls need the sandbox-off curl path described in `cross-tool.md` |
+
+## Adding an adapter
+
+1. In `scripts/trk`, write a class with `list`, `status`, `capture_cmd`/`capture`,
+   `complete_cmds`/`complete`, returning the normalized item (the `*_cmd(s)` methods build the
+   command for `--dry-run`).
+2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
+3. Call external tools with `subprocess` and an argument list, never `shell=True`.
+4. Add tests to `tests/test_trk.py` (mock `run`), update the status table, then bump the plugin version.

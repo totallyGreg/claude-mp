@@ -75,6 +75,7 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
 2. **Order is the user's priority.** In a sequential project the user reorders tasks by dragging, often.
    Re-read the next available task at the start of every round; never work from a remembered order or a
    step number. In parallel or single-action projects, priority comes from flags, due and defer dates.
+   Attache reorders only when the user asks or a dependency or blocker makes the order wrong, reports the new order with links, and never undoes a manual order without asking.
 3. **Capture, don't lose.** A follow-up noticed during work becomes an OmniFocus task now (procedure
    below), not a line in chat.
 4. **Route, don't absorb.** Delegate to the owner (table below). Hand a subagent a complete brief: it
@@ -103,7 +104,8 @@ If two places disagree, the source wins; report the drift instead of copying it.
 
 ## Where work is tracked
 
-Each piece of work lives in one tracker; the others hold only a link to it.
+Each piece of work lives in one tracker; the others hold only a link to it. An OmniFocus project names
+its tracker with a `Tracker: github:owner/repo` note line.
 
 | Work | Tracked in | Why |
 |---|---|---|
@@ -152,7 +154,12 @@ Work through a project one verified round at a time:
 ## Capturing a follow-up
 
 1. `ofo search "<key terms>"` (and `ofo similar`) — if it exists, append to it instead.
-2. Pick an existing project; take tags only from `ofo tags` — never invent tags. Avoid the exact
+2. **Place it by what it improves.** Attache's own work stays in the current project. Attache learning to use
+   a tool (a skill, agent or CLI) joins that project's "Teach Attache its tools" action group
+   (`ofo move <id> --parent <groupId>`). A fix to another tool goes to the project or repo that owns that tool
+   (Refine Toolsets by default), leaving only a link here: side fixes must not inflate a sequential project the
+   user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
+   new project and ask. Take tags only from `ofo tags` — never invent tags. Avoid the exact
    `AI Agent` tag unless the work is delegated to an agent: a sync hook auto-completes those.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note has
    `Outcome:`, `Next action:`, `Done when:` and a markdown link back to the source.
@@ -170,11 +177,14 @@ Work through a project one verified round at a time:
 | Shell, zsh, mise tasks, terminal, Rex | terminal-guru | `Agent(terminal-guru:terminal-guru)`; the user's shell is zsh; repeatable automation becomes a mise task |
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; when a round ends, say for each one whether to keep, merge or abandon it, and what changed (`git diff --stat`, `jj diff`; `jq`/`yq` for JSON, YAML and frontmatter) |
-| Asana and other trackers | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` |
-| Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`) |
+| Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
+| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `docs/reference/trackers.md`; capture/complete are visible to others: ask first |
+| Asana (until its trk adapter ships) | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` and `docs/reference/trackers.md` |
+| Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`); fm first for small structured output that fits 8K (tiers.md) |
 
 **Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
-eval sweeps — verify their output. A Sonnet subagent for building from a clear brief. Keep design
+eval sweeps — verify their output. Apple Foundation Models (`fm`) come first for small structured tasks
+(always available, free); `decide` (d3-flash) where classification accuracy matters. A Sonnet subagent for building from a clear brief. Keep design
 decisions, root causes, security and anything whose failure would be silent on the hosted main model.
 
 Delegate reads and writes the user asked for without asking again; confirm before a write they didn't ask for.
@@ -214,7 +224,7 @@ the app is the source of truth for what is possible (see `perspective_templates.
 | Level | Examples | Gate |
 |---|---|---|
 | Safe | create a task, add a tag, append a note | none |
-| Caution | complete one task, change dates, move | confirm when more than 5 |
+| Caution | complete one task, change dates, move or reorder | confirm when more than 5 |
 | Destructive | complete/drop a project, drop or delete tasks | always confirm; state exactly what changes |
 
 A read-only request ("audit", "show", "check", "don't change anything") gets zero write calls.

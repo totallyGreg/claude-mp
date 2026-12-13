@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""triage-clips: propose a typed triage decision for each clipping. Read-only.
+
+Prints one JSON object (or an md table with --format md). Never writes to the vault
+or OmniFocus: the vault is read through the obsidian CLI, models are local (Apple Foundation Models, oMLX).
+Doc: docs/reference/capture-triage.md.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+VAULT = "vault=Notes"
+BASES = "900 📐Templates/970 Bases"
+CLIPPINGS_BASE = f"{BASES}/Clippings.base"
+PLUGINS = os.path.expanduser("~/.claude/plugins/cache/totally-tools")
+DECIDE_GLOB = "~/.claude/plugins/cache/*/local-inference/*/skills/local-inference/scripts/decide.py"
+API = "http://127.0.0.1:8000/v1"
+MAX_CHARS = 12000
+FM_CHARS = 6000
+MAX_ENUM = 200
+TOP_N = 40
+VERDICTS = ["incorporate", "reference", "remove"]
+TYPES = ["note", "skill", "agent", "workflow", "plugin", "tool", "none"]
+CONFIDENCE = ["High", "Medium", "Low"]
+
+VERDICT_SYSTEM = (
+    "Decide what to do with a saved web clipping, given its summary. incorporate: the clip "
+    "should change something the reader already has (a skill, agent, workflow, tool note, "
+    "plugin or note), because it holds a concrete technique, fix or idea they could apply. "
+    "reference: worth keeping as knowledge and linking from a related note, but nothing to "
+    "change. remove: finished reading, no lasting value (news, off-topic, shallow, duplicate)."
+)
+TYPE_SYSTEM = (
+    "The reader keeps Claude Code skills, agents and plugins, workflow notes (documented "
+    "procedures), tool notes (one note per software tool, model or service) and general notes. "
+    "Pick the kind this clipping would most plausibly change or be linked from. skill, agent, "
+    "plugin: Claude Code components. workflow: a procedure. tool: a software tool, model or "
+    "service. note: a general topic. none only when nothing fits at all."
+)
+TARGET_SYSTEM = (
+    "You propose a triage decision for a web clipping. Pick target: the one candidate it "
+    "relates to most, or none. change: one sentence saying what the clip would change in the "
+    "target (what to add, fix or link), concrete, no filler. confidence: High only when the "
+    "clip clearly applies to the target. When target is none, change is an empty string."
+)
+
+
+class TriageError(Exception):
+    pass
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+def run(cmd, stdin=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, input=stdin)
+    except FileNotFoundError:
+        raise TriageError(f"{cmd[0]} not found")
+    if p.returncode != 0:
+        raise TriageError((p.stderr or p.stdout).strip() or f"{cmd[0]} failed")
+    return p.stdout
+
+
+def vkey(path):
+    parts = re.findall(r"\d+", path)
+    return [int(x) for x in parts]
+
+
+def find_decide(env=None):
+    env = os.environ if env is None else env
+    if env.get("TRIAGE_DECIDE"):
+        return env["TRIAGE_DECIDE"]
+    hits = glob.glob(os.path.expanduser(DECIDE_GLOB))
+    if not hits:
+        raise TriageError("decide.py not found; set TRIAGE_DECIDE")
+    return max(hits, key=vkey)
+
+
+def highest_version_dirs():
+    """{plugin: path of its highest-version dir} under the totally-tools cache."""
+    out = {}
+    for plugin in sorted(glob.glob(os.path.join(PLUGINS, "*"))):
+        versions = [d for d in glob.glob(os.path.join(plugin, "*")) if os.path.isdir(d)]
+        if versions:
+            out[os.path.basename(plugin)] = max(versions, key=vkey)
+    return out
+
+
+def base_names(base):
+    out = run(["obsidian", VAULT, "base:query", f"path={BASES}/{base}.base", "format=paths"])
+    return sorted({os.path.splitext(os.path.basename(l))[0] for l in out.splitlines() if l.strip()})
+
+
+def collect_candidates():
+    plugins = highest_version_dirs()
+    skills, agents = [], []
+    for d in plugins.values():
+        skills += [os.path.basename(p) for p in glob.glob(os.path.join(d, "skills", "*")) if os.path.isdir(p)]
+        agents += [os.path.splitext(os.path.basename(p))[0] for p in glob.glob(os.path.join(d, "agents", "*.md"))]
+    return {
+        "workflow": base_names("Workflows"),
+        "tool": base_names("Tools"),
+        "skill": sorted(set(skills)),
+        "agent": sorted(set(agents)),
+        "plugin": sorted(plugins),
+        "note": [],
+    }
+
+
+def words(text):
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 3}
+
+
+def narrow(names, text, max_enum=MAX_ENUM, top=TOP_N):
+    """Keep all names when few; otherwise the top ones by word overlap with text."""
+    if len(names) <= max_enum:
+        return list(names)
+    ref = words(text)
+    # overlap normalised by name length, so long pasted-description titles don't win by size alone
+    scored = sorted(names, key=lambda n: (-len(words(n) & ref) / (len(words(n)) ** 0.5 or 1), n))
+    return scored[:top]
+
+
+def target_schema(names):
+    return {
+        "type": "object",
+        "properties": {
+            "target": {"type": "string", "enum": list(names) + ["none"]},
+            "change": {"type": "string"},
+            "confidence": {"type": "string", "enum": CONFIDENCE},
+        },
+        "required": ["target", "change", "confidence"],
+    }
+
+
+def fm_schema(title, target_enum=None):
+    """Apple's schema dialect: title, type, additionalProperties, x-order, required, properties are mandatory."""
+    target = {"type": "string"}
+    if target_enum is not None:
+        target["enum"] = list(target_enum) + ["none"]
+    return {
+        "title": title, "type": "object", "additionalProperties": False,
+        "x-order": ["target", "change", "confidence"], "required": ["target", "change", "confidence"],
+        "properties": {"target": target, "change": {"type": "string"},
+                       "confidence": {"type": "string", "enum": CONFIDENCE}},
+    }
+
+
+def fm_respond(schema, prompt, stdin=None):
+    """Run `fm respond` greedy (reproducible) with a schema; return the parsed JSON object."""
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+        json.dump(schema, f)
+        f.flush()
+        out = run(["fm", "respond", "--no-stream", "-g", "--schema", f.name, prompt], stdin=stdin)
+    if "LEGAL NOTICE" in out:
+        raise TriageError("fm license not accepted; run `sudo fm license`")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise TriageError(f"fm returned non-JSON: {out[:80]!r}")
+    if not isinstance(data, dict):
+        raise TriageError("fm returned non-object JSON")
+    return data
+
+
+def fm_summarize(text):
+    schema = {"title": "Summary", "type": "object", "additionalProperties": False,
+              "x-order": ["summary", "claim1", "claim2", "claim3"],
+              "required": ["summary", "claim1", "claim2", "claim3"],
+              "properties": {k: {"type": "string"} for k in ["summary", "claim1", "claim2", "claim3"]}}
+    prompt = ("Summarize this web clipping in 2-3 sentences (summary). Then give up to 3 actionable claims, "
+              "each at most 30 words, that could change a tool, workflow or skill; leave unused claims empty.\n\n"
+              + text[:FM_CHARS])
+    data = fm_respond(schema, prompt)
+    claims = [str(data.get(k, "")).strip() for k in ("claim1", "claim2", "claim3")]
+    return str(data["summary"]).strip(), [c for c in claims if c]
+
+
+def fm_target(ttype, brief, names):
+    """Target step on Apple Foundation Models. names=None means free text (note type)."""
+    schema = fm_schema("Triage", names)
+    if names is None:
+        prompt = (f"Triage a web clipping. Target type: {ttype}. Propose target: a short title for the "
+                  "note this clip would belong in. change: one sentence saying what to add. "
+                  f"confidence: High, Medium or Low.\n\n{brief}")
+    else:
+        prompt = (f"Triage a web clipping. Target type: {ttype}. Pick target: the one candidate it relates "
+                  "to most, or none. change: one concrete sentence on what the clip would change in the "
+                  "target (empty when none). confidence: High only when it clearly applies.\n\n"
+                  f"{brief}\nCandidates: {', '.join(names) or '(none)'}")
+    res = fm_respond(schema, prompt)
+    if names is not None and res.get("target") not in list(names) + ["none"]:
+        raise TriageError(f"fm target {res.get('target')!r} not in candidates")
+    if res.get("confidence") not in CONFIDENCE:
+        res["confidence"] = "Low"
+    return res
+
+
+def api_key():
+    with open(os.path.expanduser("~/.omlx/settings.json")) as f:
+        return json.load(f)["auth"]["api_key"]
+
+
+def api(path, key, body=None):
+    req = urllib.request.Request(
+        API + path, json.dumps(body).encode() if body else None,
+        {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=180) as r:
+        return json.load(r)
+
+
+def fast_model(key):
+    ids = [m["id"] for m in api("/models", key)["data"] if m["id"].endswith(":fast")]
+    if len(ids) != 1:
+        raise TriageError(f"expected one oMLX model ending in :fast, found {ids}")
+    return ids[0]
+
+
+def chat_json(key, model, system, user):
+    """Chat completion asked for bare JSON (no grammar: oMLX's xgrammar can be missing)."""
+    body = {"model": model, "max_tokens": 1024, "temperature": 0, "top_p": 1,
+            "messages": [{"role": "system", "content": system + " Reply with only a JSON object."},
+                         {"role": "user", "content": user}]}
+    content = api("/chat/completions", key, body)["choices"][0]["message"]["content"]
+    m = re.search(r"\{.*\}", content, re.S)
+    if not m:
+        raise TriageError(f"model returned no JSON: {content[:80]!r}")
+    return json.loads(m.group(0))
+
+
+def summarize(text, key, model):
+    system = ("Summarize the web clipping in 2-3 sentences. Then list up to 3 actionable claims: "
+              'specific statements of at most 30 words that could change a tool, workflow or skill (empty list if none). '
+              'Shape: {"summary": "...", "claims": ["..."]}.')
+    data = chat_json(key, model, system, text[:MAX_CHARS])
+    return str(data["summary"]).strip(), [str(c).strip() for c in data.get("claims", [])[:3]]
+
+
+def decide(decide_py, args, question):
+    return run(["uv", "run", "--script", decide_py] + args, stdin=question).strip()
+
+
+def decide_json(decide_py, schema, system, question):
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+        json.dump(schema, f)
+        f.flush()
+        out = decide(decide_py, ["--schema", f.name, "--system", system], question)
+    return json.loads(out)
+
+
+def parse_clip(raw, path):
+    title = os.path.splitext(os.path.basename(path))[0]
+    source = ""
+    m = re.match(r"^---\n(.*?)\n---\n", raw, re.S)
+    if m:
+        for line in m.group(1).splitlines():
+            k, _, v = line.partition(":")
+            v = v.strip().strip('"')
+            if k.strip() == "title" and v:
+                title = v
+            elif k.strip() == "source":
+                source = v
+    return title, source
+
+
+def triage_clip(path, ctx):
+    raw = run(["obsidian", VAULT, "read", f"path={path}"])
+    title, source = parse_clip(raw, path)
+    log(f"summarizing: {title}")
+    try:
+        summary, claims = summarize(raw, ctx["key"], ctx["model"])
+        summary_via = "omlx"
+    except Exception as e:  # oMLX down or bad reply
+        log(f"oMLX summary failed ({str(e)[:80]}); summarizing with fm")
+        summary, claims = fm_summarize(raw)
+        summary_via = "fm"
+    brief = f"Title: {title}\nSummary: {summary}\nClaims:\n" + "\n".join(f"- {c}" for c in claims)
+    verdict = decide(ctx["decide"], ["--choices", ",".join(VERDICTS), "--system", VERDICT_SYSTEM], brief)
+    out = {"path": path, "title": title, "source": source, "summary": summary, "claims": claims,
+           "summary_via": summary_via, "verdict": verdict, "target_type": "none", "target": "none", "change": "", "confidence": "High"}
+    if verdict == "remove":
+        return out
+    log(f"deciding target: {title}")
+    ttype = decide(ctx["decide"], ["--choices", ",".join(TYPES), "--system", TYPE_SYSTEM], brief)
+    out["target_type"] = ttype
+    names = narrow(ctx["candidates"].get(ttype, []), summary + " " + " ".join(claims))
+    free = ttype == "note"
+    brief_short = f"Title: {title}\nSummary: {summary}\nClaims:\n" + "\n".join(f"- {c}" for c in claims)
+    res, via = None, None
+    try:
+        res, via = fm_target(ttype, brief_short, None if free else names), "fm"
+    except TriageError as e:
+        log(f"fm target failed ({str(e)[:100]}); falling back")
+    if res is None and free:
+        res, via = {"target": "none", "change": "", "confidence": "Low"}, "none"
+    elif res is None:
+        q = f"Verdict: {verdict}\nTarget type: {ttype}\n{brief}\nCandidates: {', '.join(names) or '(none)'}"
+        schema = target_schema(names)
+        if ctx.get("schema_ok", True):
+            try:
+                res, via = decide_json(ctx["decide"], schema, TARGET_SYSTEM, q), "schema"
+            except TriageError as e:  # --schema needs oMLX's xgrammar
+                if "400" in str(e):
+                    ctx["schema_ok"] = False
+                    log("structured output unavailable on oMLX (xgrammar); using deterministic chat JSON for targets")
+                else:
+                    log(f"decide.py --schema failed ({str(e)[:80]}); using chat JSON")
+        if res is None:
+            res, via = chat_json(ctx["key"], ctx["model"], TARGET_SYSTEM + ' Shape: {"target": "...", "change": "...", "confidence": "High|Medium|Low"}.', q), "chat"
+            if res.get("target") not in schema["properties"]["target"]["enum"]:
+                log(f"target {res.get('target')!r} not in candidates; using none")
+                res["target"], res["confidence"] = "none", "Low"
+            if res.get("confidence") not in CONFIDENCE:
+                res["confidence"] = "Low"
+    log(f"target via {via}: {title}")
+    out["target_via"] = via
+    out.update(target=res["target"], change=str(res.get("change", "")).strip(), confidence=res["confidence"])
+    if out["target"] == "none":
+        out["change"], out["confidence"] = "", "Low"
+    elif free:
+        out["confidence"], out["target_free_text"] = "Low", True
+    return out
+
+
+def queue():
+    out = run(["obsidian", VAULT, "base:query", f"path={CLIPPINGS_BASE}", "view=To Review", "format=paths"])
+    return [l.strip() for l in out.splitlines() if l.strip()]
+
+
+def cell(s):
+    return str(s).replace("|", "\\|").replace("\n", " ")
+
+
+def render_md(result):
+    rows = ["| # | clip | verdict | target | change | confidence |", "|---|---|---|---|---|---|"]
+    for i, p in enumerate(result["proposals"], 1):
+        if p["target"] == "none":
+            target = "none"
+        elif p.get("target_free_text"):
+            target = f"note: {p['target']} (new/unverified)"
+        else:
+            target = f"{p['target_type']}: {p['target']}"
+        rows.append(f"| {i} | {cell(p['title'])} | {p['verdict']} | {cell(target)} | {cell(p['change'])} | {p['confidence']} |")
+    out = "\n".join(rows)
+    for i, p in enumerate(result["proposals"], 1):
+        out += f"\n\n{i}. **{p['title']}**"
+        if p["source"]:
+            out += f" ({p['source']})"
+        out += f"\n   {p['summary']}"
+        for c in p["claims"]:
+            out += f"\n   - {c}"
+    for e in result["errors"]:
+        out += f"\n\nERROR {e['path']}: {e['error']}"
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Propose triage decisions for clippings (read-only).")
+    ap.add_argument("paths", nargs="*", help="vault-relative clip paths; default: the To Review queue")
+    ap.add_argument("--limit", type=int, help="process at most N clips")
+    ap.add_argument("--format", choices=["json", "md"], default="json")
+    a = ap.parse_args(argv)
+    try:
+        paths = a.paths or queue()
+        if a.limit:
+            paths = paths[: a.limit]
+        key = api_key()
+        ctx = {"key": key, "model": fast_model(key), "decide": find_decide(), "candidates": collect_candidates()}
+    except (TriageError, OSError, KeyError, ValueError) as e:
+        print(json.dumps({"success": False, "error": str(e)}))
+        return 1
+    result = {"success": True, "proposals": [], "errors": []}
+    for i, path in enumerate(paths, 1):
+        log(f"[{i}/{len(paths)}] {path}")
+        try:
+            result["proposals"].append(triage_clip(path, ctx))
+        except Exception as e:  # one clip failing must not stop the batch
+            result["errors"].append({"path": path, "error": str(e) or type(e).__name__})
+    print(render_md(result) if a.format == "md" else json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

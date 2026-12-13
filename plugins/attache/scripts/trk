@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""trk: one contract for work trackers (list, capture, status, complete, link).
+
+Always prints one JSON object on stdout. Errors: {"success": false, "error": ...}, exit 1.
+Contract: docs/reference/trackers.md. Never writes to OmniFocus.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+GH_FIELDS = "number,title,state,url,assignees,labels,updatedAt"
+STATES = ("open", "closed", "all")
+
+
+class TrkError(Exception):
+    pass
+
+
+def parse_ref(text):
+    """Return (tracker, container, number|None). Accepts refs and GitHub issue/PR URLs."""
+    m = re.match(r"https?://github\.com/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)", text)
+    if m:
+        return "github", m.group(1), int(m.group(2))
+    m = re.match(r"^([a-z]+):([^#\s]+)(?:#(\d+))?$", text)
+    if not m:
+        raise TrkError(f"cannot parse ref: {text}")
+    return m.group(1), m.group(2), int(m.group(3)) if m.group(3) else None
+
+
+def run(cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise TrkError(f"{cmd[0]} not found")
+    if p.returncode != 0:
+        raise TrkError((p.stderr or p.stdout).strip() or f"{cmd[0]} failed")
+    return p.stdout
+
+
+class GitHub:
+    name = "github"
+
+    @staticmethod
+    def normalize(raw, container):
+        state = "open" if raw.get("state", "").upper() == "OPEN" else "closed"
+        return {
+            "tracker": "github",
+            "ref": f"github:{container}#{raw['number']}",
+            "id": str(raw["number"]),
+            "title": raw["title"],
+            "state": state,
+            "url": raw["url"],
+            "assignees": [a["login"] for a in raw.get("assignees", [])],
+            "labels": [l["name"] for l in raw.get("labels", [])],
+            "updated": raw.get("updatedAt", ""),
+            "container": f"github:{container}",
+        }
+
+    def list(self, container, state="open", mine=False, label=None, limit=30):
+        cmd = ["gh", "issue", "list", "-R", container, "--json", GH_FIELDS,
+               "--state", state, "--limit", str(limit)]
+        if mine:
+            cmd += ["--assignee", "@me"]
+        if label:
+            cmd += ["--label", label]
+        return [self.normalize(r, container) for r in json.loads(run(cmd))]
+
+    def status(self, container, number):
+        try:
+            item = self.normalize(json.loads(run(
+                ["gh", "issue", "view", str(number), "-R", container, "--json", GH_FIELDS])), container)
+            return item
+        except TrkError:
+            raw = json.loads(run(["gh", "pr", "view", str(number), "-R", container, "--json", GH_FIELDS]))
+            item = self.normalize(raw, container)
+            item["type"] = "pr"
+            return item
+
+    def capture_cmd(self, container, title, body=None, labels=()):
+        cmd = ["gh", "issue", "create", "-R", container, "--title", title]
+        cmd += ["--body", body if body is not None else ""]
+        for l in labels:
+            cmd += ["--label", l]
+        return cmd
+
+    def capture(self, container, title, body=None, labels=()):
+        url = run(self.capture_cmd(container, title, body, labels)).strip().splitlines()[-1]
+        return self.status(container, int(url.rstrip("/").rsplit("/", 1)[1]))
+
+    def complete_cmds(self, container, number, comment=None, reason="completed"):
+        cmd = ["gh", "issue", "close", str(number), "-R", container,
+               "--reason", "not planned" if reason == "not_planned" else "completed"]
+        if comment:
+            cmd += ["--comment", comment]
+        return [cmd]
+
+    def complete(self, container, number, comment=None, reason="completed"):
+        for cmd in self.complete_cmds(container, number, comment, reason):
+            run(cmd)
+        return self.status(container, number)
+
+
+class Stub:
+    def __init__(self, name):
+        self.name = name
+
+    def _no(self, *a, **k):
+        raise TrkError(f"{self.name} adapter not implemented yet")
+
+    list = status = capture = capture_cmd = complete = complete_cmds = _no
+
+
+ADAPTERS = {"github": GitHub(), "gitlab": Stub("gitlab"), "asana": Stub("asana")}
+
+
+def adapter_for(tracker):
+    if tracker not in ADAPTERS:
+        raise TrkError(f"unknown tracker: {tracker}")
+    return ADAPTERS[tracker]
+
+
+def need_number(number, ref):
+    if number is None:
+        raise TrkError(f"ref needs an item number (tracker:container#N): {ref}")
+    return number
+
+
+def dispatch(args):
+    tracker, container, number = parse_ref(args.ref)
+    ad = adapter_for(tracker)
+    if args.verb == "list":
+        return {"success": True, "items": ad.list(
+            container, args.state, args.mine, args.label, args.limit)}
+    if args.verb == "status":
+        return {"success": True, "item": ad.status(container, need_number(number, args.ref))}
+    if args.verb == "link":
+        item = ad.status(container, need_number(number, args.ref))
+        item["markdown"] = f"[{item['title']}]({item['url']})"
+        item["noteLine"] = f"Issue: {item['markdown']}"
+        return {"success": True, "item": item}
+    if args.verb == "capture":
+        cmd = ad.capture_cmd(container, args.title, args.body, args.label)
+        if args.dry_run:
+            return {"success": True, "dryRun": True, "command": cmd}
+        return {"success": True, "item": ad.capture(container, args.title, args.body, args.label)}
+    if args.verb == "complete":
+        n = need_number(number, args.ref)
+        cmds = ad.complete_cmds(container, n, args.comment, args.reason)
+        if args.dry_run:
+            return {"success": True, "dryRun": True, "command": cmds[0] if len(cmds) == 1 else cmds}
+        return {"success": True, "item": ad.complete(container, n, args.comment, args.reason)}
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="trk", description="Tracker adapter: list, capture, status, complete, link")
+    sub = p.add_subparsers(dest="verb", required=True)
+    s = sub.add_parser("list"); s.add_argument("ref")
+    s.add_argument("--state", choices=STATES, default="open")
+    s.add_argument("--mine", action="store_true")
+    s.add_argument("--label")
+    s.add_argument("--limit", type=int, default=30)
+    for v in ("status", "link"):
+        s = sub.add_parser(v); s.add_argument("ref")
+    s = sub.add_parser("capture"); s.add_argument("ref")
+    s.add_argument("--title", required=True)
+    s.add_argument("--body")
+    s.add_argument("--label", action="append", default=[])
+    s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("complete"); s.add_argument("ref")
+    s.add_argument("--comment")
+    s.add_argument("--reason", choices=("completed", "not_planned"), default="completed")
+    s.add_argument("--dry-run", action="store_true")
+    return p
+
+
+def main(argv=None):
+    try:
+        args = build_parser().parse_args(argv)
+        out, code = dispatch(args), 0
+    except TrkError as e:
+        out, code = {"success": False, "error": str(e)}, 1
+    except (json.JSONDecodeError, KeyError) as e:
+        out, code = {"success": False, "error": f"unexpected gh output: {e}"}, 1
+    print(json.dumps(out, separators=(",", ":")))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
