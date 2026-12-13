@@ -2,7 +2,7 @@
 """triage-clips: propose a typed triage decision for each clipping. Read-only.
 
 Prints one JSON object (or an md table with --format md). Never writes to the vault
-or OmniFocus: the vault is read through the obsidian CLI, models are local (oMLX).
+or OmniFocus: the vault is read through the obsidian CLI, models are local (Apple Foundation Models, oMLX).
 Doc: docs/reference/capture-triage.md.
 """
 
@@ -23,6 +23,7 @@ PLUGINS = os.path.expanduser("~/.claude/plugins/cache/totally-tools")
 DECIDE_GLOB = "~/.claude/plugins/cache/*/local-inference/*/skills/local-inference/scripts/decide.py"
 API = "http://127.0.0.1:8000/v1"
 MAX_CHARS = 12000
+FM_CHARS = 6000
 MAX_ENUM = 200
 TOP_N = 40
 VERDICTS = ["incorporate", "reference", "remove"]
@@ -124,7 +125,8 @@ def narrow(names, text, max_enum=MAX_ENUM, top=TOP_N):
     if len(names) <= max_enum:
         return list(names)
     ref = words(text)
-    scored = sorted(names, key=lambda n: (-len(words(n) & ref), n))
+    # overlap normalised by name length, so long pasted-description titles don't win by size alone
+    scored = sorted(names, key=lambda n: (-len(words(n) & ref) / (len(words(n)) ** 0.5 or 1), n))
     return scored[:top]
 
 
@@ -138,6 +140,69 @@ def target_schema(names):
         },
         "required": ["target", "change", "confidence"],
     }
+
+
+def fm_schema(title, target_enum=None):
+    """Apple's schema dialect: title, type, additionalProperties, x-order, required, properties are mandatory."""
+    target = {"type": "string"}
+    if target_enum is not None:
+        target["enum"] = list(target_enum) + ["none"]
+    return {
+        "title": title, "type": "object", "additionalProperties": False,
+        "x-order": ["target", "change", "confidence"], "required": ["target", "change", "confidence"],
+        "properties": {"target": target, "change": {"type": "string"},
+                       "confidence": {"type": "string", "enum": CONFIDENCE}},
+    }
+
+
+def fm_respond(schema, prompt, stdin=None):
+    """Run `fm respond` greedy (reproducible) with a schema; return the parsed JSON object."""
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+        json.dump(schema, f)
+        f.flush()
+        out = run(["fm", "respond", "--no-stream", "-g", "--schema", f.name, prompt], stdin=stdin)
+    if "LEGAL NOTICE" in out:
+        raise TriageError("fm license not accepted; run `sudo fm license`")
+    try:
+        data = json.loads(out)
+    except ValueError:
+        raise TriageError(f"fm returned non-JSON: {out[:80]!r}")
+    if not isinstance(data, dict):
+        raise TriageError("fm returned non-object JSON")
+    return data
+
+
+def fm_summarize(text):
+    schema = {"title": "Summary", "type": "object", "additionalProperties": False,
+              "x-order": ["summary", "claim1", "claim2", "claim3"],
+              "required": ["summary", "claim1", "claim2", "claim3"],
+              "properties": {k: {"type": "string"} for k in ["summary", "claim1", "claim2", "claim3"]}}
+    prompt = ("Summarize this web clipping in 2-3 sentences (summary). Then give up to 3 actionable claims, "
+              "each at most 30 words, that could change a tool, workflow or skill; leave unused claims empty.\n\n"
+              + text[:FM_CHARS])
+    data = fm_respond(schema, prompt)
+    claims = [str(data.get(k, "")).strip() for k in ("claim1", "claim2", "claim3")]
+    return str(data["summary"]).strip(), [c for c in claims if c]
+
+
+def fm_target(ttype, brief, names):
+    """Target step on Apple Foundation Models. names=None means free text (note type)."""
+    schema = fm_schema("Triage", names)
+    if names is None:
+        prompt = (f"Triage a web clipping. Target type: {ttype}. Propose target: a short title for the "
+                  "note this clip would belong in. change: one sentence saying what to add. "
+                  f"confidence: High, Medium or Low.\n\n{brief}")
+    else:
+        prompt = (f"Triage a web clipping. Target type: {ttype}. Pick target: the one candidate it relates "
+                  "to most, or none. change: one concrete sentence on what the clip would change in the "
+                  "target (empty when none). confidence: High only when it clearly applies.\n\n"
+                  f"{brief}\nCandidates: {', '.join(names) or '(none)'}")
+    res = fm_respond(schema, prompt)
+    if names is not None and res.get("target") not in list(names) + ["none"]:
+        raise TriageError(f"fm target {res.get('target')!r} not in candidates")
+    if res.get("confidence") not in CONFIDENCE:
+        res["confidence"] = "Low"
+    return res
 
 
 def api_key():
@@ -212,39 +277,58 @@ def triage_clip(path, ctx):
     raw = run(["obsidian", VAULT, "read", f"path={path}"])
     title, source = parse_clip(raw, path)
     log(f"summarizing: {title}")
-    summary, claims = summarize(raw, ctx["key"], ctx["model"])
+    try:
+        summary, claims = summarize(raw, ctx["key"], ctx["model"])
+        summary_via = "omlx"
+    except Exception as e:  # oMLX down or bad reply
+        log(f"oMLX summary failed ({str(e)[:80]}); summarizing with fm")
+        summary, claims = fm_summarize(raw)
+        summary_via = "fm"
     brief = f"Title: {title}\nSummary: {summary}\nClaims:\n" + "\n".join(f"- {c}" for c in claims)
     verdict = decide(ctx["decide"], ["--choices", ",".join(VERDICTS), "--system", VERDICT_SYSTEM], brief)
     out = {"path": path, "title": title, "source": source, "summary": summary, "claims": claims,
-           "verdict": verdict, "target_type": "none", "target": "none", "change": "", "confidence": "High"}
+           "summary_via": summary_via, "verdict": verdict, "target_type": "none", "target": "none", "change": "", "confidence": "High"}
     if verdict == "remove":
         return out
     log(f"deciding target: {title}")
     ttype = decide(ctx["decide"], ["--choices", ",".join(TYPES), "--system", TYPE_SYSTEM], brief)
     out["target_type"] = ttype
     names = narrow(ctx["candidates"].get(ttype, []), summary + " " + " ".join(claims))
-    q = f"Verdict: {verdict}\nTarget type: {ttype}\n{brief}\nCandidates: {', '.join(names) or '(none)'}"
-    schema = target_schema(names)
-    res = None
-    if ctx.get("schema_ok", True):
-        try:
-            res = decide_json(ctx["decide"], schema, TARGET_SYSTEM, q)
-        except TriageError as e:  # --schema needs oMLX's xgrammar
-            if "400" in str(e):
-                ctx["schema_ok"] = False
-                log("structured output unavailable on oMLX (xgrammar); using deterministic chat JSON for targets")
-            else:
-                log(f"decide.py --schema failed ({str(e)[:80]}); using chat JSON")
-    if res is None:
-        res = chat_json(ctx["key"], ctx["model"], TARGET_SYSTEM + ' Shape: {"target": "...", "change": "...", "confidence": "High|Medium|Low"}.', q)
-        if res.get("target") not in schema["properties"]["target"]["enum"]:
-            log(f"target {res.get('target')!r} not in candidates; using none")
-            res["target"], res["confidence"] = "none", "Low"
-        if res.get("confidence") not in CONFIDENCE:
-            res["confidence"] = "Low"
+    free = ttype == "note"
+    brief_short = f"Title: {title}\nSummary: {summary}\nClaims:\n" + "\n".join(f"- {c}" for c in claims)
+    res, via = None, None
+    try:
+        res, via = fm_target(ttype, brief_short, None if free else names), "fm"
+    except TriageError as e:
+        log(f"fm target failed ({str(e)[:100]}); falling back")
+    if res is None and free:
+        res, via = {"target": "none", "change": "", "confidence": "Low"}, "none"
+    elif res is None:
+        q = f"Verdict: {verdict}\nTarget type: {ttype}\n{brief}\nCandidates: {', '.join(names) or '(none)'}"
+        schema = target_schema(names)
+        if ctx.get("schema_ok", True):
+            try:
+                res, via = decide_json(ctx["decide"], schema, TARGET_SYSTEM, q), "schema"
+            except TriageError as e:  # --schema needs oMLX's xgrammar
+                if "400" in str(e):
+                    ctx["schema_ok"] = False
+                    log("structured output unavailable on oMLX (xgrammar); using deterministic chat JSON for targets")
+                else:
+                    log(f"decide.py --schema failed ({str(e)[:80]}); using chat JSON")
+        if res is None:
+            res, via = chat_json(ctx["key"], ctx["model"], TARGET_SYSTEM + ' Shape: {"target": "...", "change": "...", "confidence": "High|Medium|Low"}.', q), "chat"
+            if res.get("target") not in schema["properties"]["target"]["enum"]:
+                log(f"target {res.get('target')!r} not in candidates; using none")
+                res["target"], res["confidence"] = "none", "Low"
+            if res.get("confidence") not in CONFIDENCE:
+                res["confidence"] = "Low"
+    log(f"target via {via}: {title}")
+    out["target_via"] = via
     out.update(target=res["target"], change=str(res.get("change", "")).strip(), confidence=res["confidence"])
     if out["target"] == "none":
         out["change"], out["confidence"] = "", "Low"
+    elif free:
+        out["confidence"], out["target_free_text"] = "Low", True
     return out
 
 
@@ -260,7 +344,12 @@ def cell(s):
 def render_md(result):
     rows = ["| # | clip | verdict | target | change | confidence |", "|---|---|---|---|---|---|"]
     for i, p in enumerate(result["proposals"], 1):
-        target = "none" if p["target"] == "none" else f"{p['target_type']}: {p['target']}"
+        if p["target"] == "none":
+            target = "none"
+        elif p.get("target_free_text"):
+            target = f"note: {p['target']} (new/unverified)"
+        else:
+            target = f"{p['target_type']}: {p['target']}"
         rows.append(f"| {i} | {cell(p['title'])} | {p['verdict']} | {cell(target)} | {cell(p['change'])} | {p['confidence']} |")
     out = "\n".join(rows)
     for i, p in enumerate(result["proposals"], 1):
