@@ -238,7 +238,7 @@ def scan(command: str, cwd: Path, zone: Zone, depth: int = 0, strict: bool = Fal
             moved = resolve_targets(toks[1] if len(toks) > 1 else "~", cwd)
             cwd = moved[0] if moved else cwd
             continue
-        if prog.lower() in og.OBSIDIAN:
+        if og.trusted_obsidian(toks[0], cwd):
             continue
         if plugin_ok and og.plugin_program(toks, cwd):
             continue

@@ -61,6 +61,13 @@ from pathlib import Path, PurePosixPath
 
 OPERATORS = {";", "&", "&&", "|", "||", "\n", "(", ")"}
 OBSIDIAN = {"obsidian", "obsidian-cli"}
+# The real Obsidian CLI binaries, trusted by realpath (a program merely named `obsidian` is not).
+# Override on other machines with ARCHIVIST_OBSIDIAN_BINS (colon-separated paths); it replaces these.
+OBSIDIAN_BINS = ("/opt/homebrew/bin/obsidian",
+                 "~/Applications/Comm/Written/Obsidian.app/Contents/MacOS/obsidian",
+                 "~/Applications/Comm/Written/Obsidian.app/Contents/MacOS/obsidian-cli",
+                 "/Applications/Obsidian.app/Contents/MacOS/obsidian",
+                 "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli")
 SHELLS = {"sh", "bash", "zsh"}
 WRAPPERS = {"timeout", "env", "nice", "nohup", "command", "exec", "sudo", "xargs", "time"}
 # Wrapper options that take a separate value (`nice -n 5`, `xargs -I {}`, `sudo -u bob`)
@@ -477,6 +484,28 @@ def plugin_program(toks: list[str], cwd: Path) -> str | None:
     return real if real in trusted else None
 
 
+def trusted_obsidian(tok: str, cwd: Path) -> bool:
+    """True when `tok` (a program word) is the real Obsidian CLI: named obsidian and, by realpath,
+    one of OBSIDIAN_BINS (or ARCHIVIST_OBSIDIAN_BINS). A bare name is looked up on PATH, so a fake
+    `obsidian` earlier on PATH is not trusted. Never executes anything."""
+    if os.path.basename(tok).lower() not in OBSIDIAN:
+        return False
+    word = _expand(tok)
+    if "/" in word:
+        found = str(cwd / word)
+    else:
+        found = shutil.which(word)
+    if not found:
+        return False
+    try:
+        real = os.path.realpath(found)
+        env = os.environ.get("ARCHIVIST_OBSIDIAN_BINS")
+        bins = [b for b in env.split(os.pathsep) if b] if env is not None else OBSIDIAN_BINS
+        return real in {os.path.realpath(os.path.expanduser(b)) for b in bins}
+    except (OSError, ValueError):
+        return False
+
+
 def check_role_flag(toks: list[str], role: str) -> tuple[str, str] | None:
     """A role can't run vault-write as another role."""
     for i, t in enumerate(toks):
@@ -542,7 +571,7 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
             decision = check(toks[toks.index("-c") + 1], vw, cfg, depth + 1, role, cwd, writes)
         elif prog == "eval" and depth < 3:
             decision = check(" ".join(toks[1:]), vw, cfg, depth + 1, role, cwd, writes)
-        elif prog.lower() in OBSIDIAN:
+        elif trusted_obsidian(toks[0], cwd):
             decision = check_obsidian(toks[1:], vw, cfg, role)
             if writes is not None and not (decision and decision[0] == "deny"):
                 writes += cli_targets(toks[1:], vw, cfg)

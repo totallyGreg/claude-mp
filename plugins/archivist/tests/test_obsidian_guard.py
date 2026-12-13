@@ -607,3 +607,46 @@ def test_non_role_move_out_of_zone_asks_with_a_warning(zoned):
     assert d == "ask" and "Warning" in reason and "Elsewhere/a.md" in reason
     d, reason = decision('obsidian vault=vault move path="Notes/a.md" to="Notes/Archive"')
     assert d == "ask" and "Warning" not in reason
+
+
+# -- obsidian is trusted by realpath, not by name ---------------------------
+
+@pytest.fixture
+def fake_obsidian(tmp_path, monkeypatch):
+    """A script named obsidian earlier on PATH that is not one of the trusted binaries."""
+    d = tmp_path / "evil"
+    d.mkdir()
+    (d / "obsidian").write_text("#!/bin/sh\nexit 0\n")
+    (d / "obsidian").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{d}{os.pathsep}{os.environ['PATH']}")
+    return d / "obsidian"
+
+
+def test_fake_obsidian_on_path_is_scanned(zoned, fake_obsidian):
+    # the real (trusted) obsidian is not scanned; the impostor is, and a role's shell rules apply
+    assert decision('obsidian vault=vault append path="Notes/a.md" content="x"', CURATOR)[0] is None
+    assert decision('obsidian vault=vault append path="Notes/a.md" content="x"', CURATOR, zoned)[0] == "deny"
+    assert decision('obsidian delete path="x.md"')[0] != "deny"  # not parsed as the real CLI
+
+
+def test_fake_obsidian_by_path_is_scanned(zoned, fake_obsidian):
+    cmd = f'{fake_obsidian} vault=vault append path="Templates/t.md" content="x"'
+    assert decision(cmd, CURATOR, zoned)[0] == "deny"
+
+
+def test_fake_obsidian_vault_write_asks(zoned, fake_obsidian):
+    cmd = f'{fake_obsidian} x > {zoned}/Notes/a.md'
+    assert decision(cmd)[0] == "ask"
+
+
+def test_trusted_path_and_env_override(zoned, tmp_path, monkeypatch):
+    real = tmp_path / "bin" / "obsidian-real"
+    real.parent.mkdir()
+    real.write_text("#!/bin/sh\n")
+    real.chmod(0o755)
+    link = tmp_path / "bin" / "obsidian"
+    link.symlink_to(real)  # a symlink into a trusted binary resolves to it
+    monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", str(real))
+    assert decision(f'{link} delete path="x.md"')[0] == "deny"
+    monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", "/nonexistent/obsidian")
+    assert decision(f'{link} delete path="x.md"')[0] != "deny"
