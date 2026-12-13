@@ -203,8 +203,13 @@ def command_targets(toks: list[str], cwd: Path) -> list[str]:
 
 
 def script_text(toks: list[str], cwd: Path) -> str:
-    """The interpreter's script file, when the command runs one: the code is where a path may be named."""
-    for t in positional(toks[1:])[:3]:  # `uv run script.py` puts the script third
+    """The script the command runs: an interpreter's script file, or the program itself when it is run
+    by path (shebang). The code is where a path may be named."""
+    if INTERPRETERS.fullmatch(os.path.basename(toks[0])):
+        candidates = positional(toks[1:])[:3]  # `uv run script.py` puts the script third
+    else:
+        candidates = toks[:1]
+    for t in candidates:
         p = cwd / og._expand(t)
         try:
             if p.is_file():

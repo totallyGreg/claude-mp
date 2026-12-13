@@ -65,6 +65,21 @@ def test_planted_script_inside_plugin_is_not_trusted(planted, runner):
         assert bash(runner.replace("{s}", str(planted)), agent) == "deny", (agent, runner)
 
 
+def test_script_run_by_path_has_its_own_text_scanned(homed, tmp_path):
+    """A shebang script run by path is the program: its code is read, wherever it lives."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    tool = bindir / "tool"
+    tool.write_text(f"#!/usr/bin/env python3\nfrom pathlib import Path\n"
+                    f"Path('{homed}/.config/archivist/local.md').write_text('x')\n")
+    tool.chmod(0o755)
+    for agent in (None, CURATOR):
+        assert bash(str(tool), agent) == "deny", agent
+        assert bash("./tool", agent, cwd=bindir) == "deny", agent
+    tool.write_text(f"#!/usr/bin/env python3\nprint(open('{homed}/.config/archivist/local.md').read())\n")
+    assert bash(str(tool)) != "deny"
+
+
 def test_fake_vault_write_on_path_is_not_trusted(homed, tmp_path, monkeypatch):
     fake = tmp_path / "fakebin"
     fake.mkdir()
