@@ -19,7 +19,7 @@ proposes: it never writes to the vault and never calls OmniFocus. The vault is r
 ## Command
 
 ```
-${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips [PATH ...] [--limit N] [--format json|md]
+${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips [PATH ...] [--limit N] [--format json|md] [--notes-index FILE]
 ```
 
 With no PATHs it reads the `To Review` view of `Clippings.base`. Progress goes to stderr. JSON is
@@ -38,7 +38,8 @@ each summary and its claims below.
 | `confidence` | `High`, `Medium`, `Low` (`Low` when there is no target) |
 
 Candidates: workflow and tool notes from `Workflows.base` and `Tools.base`; skills, agents and
-plugins from the highest installed version of each totally-tools plugin. `note` is not enumerated.
+plugins from the highest installed version of each totally-tools plugin. `note` is enumerated only
+when `--notes-index FILE` is given (below).
 Lists over 200 names are cut to the 40 with the most word overlap with the summary.
 
 ## Models
@@ -54,9 +55,20 @@ The target step sees the clip's summary and claims, not its full text (fm's cont
 (the fast tier asked for JSON at temperature 0). A target outside the candidate list is rejected on
 every path (`fm` and `schema` fall through to the next path; `chat` replaces it with `none`, Low).
 
-For `note` targets, notes are not enumerated: fm proposes a free-text note title, confidence is
-forced to `Low` and the proposal carries `"target_free_text": true`. The md table shows
-`note: <name> (new/unverified)`. If fm fails there, the target is `none`.
+For `note` targets there are two modes.
+
+- **With `--notes-index FILE`** (one existing note title per line; the script never lists the vault
+  for this, so the caller supplies the file): the target is an enum of those titles, cut to the 40
+  with the most word overlap with the summary (all of them when 40 or fewer), plus `none`. A title
+  too similar to the clip's own title is left out, so the clip is never its own target. These
+  proposals are ordinary ones: existing names, normal confidence.
+- **Without it**: fm proposes a free-text note title, confidence is forced to `Low` and the proposal
+  carries `"target_free_text": true`. The md table shows `note: <name> (new/unverified)`. If fm
+  fails there, the target is `none`. A free-text title that restates the clip (one title contains
+  the other after normalising, or the shared words are at least 0.6 of the shorter title's words)
+  is rejected, and the type is asked again without `note` (`decide.py --choices` over
+  skill, agent, workflow, plugin, tool, none); the new `target_type` then goes through the normal
+  enum path, which may end in `none`.
 
 `decide.py` is found through `TRIAGE_DECIDE`, else the highest version under
 `~/.claude/plugins/cache/*/local-inference/`. The `remove` verdict skips the type and target steps.

@@ -130,6 +130,24 @@ def narrow(names, text, max_enum=MAX_ENUM, top=TOP_N):
     return scored[:top]
 
 
+def too_similar(a, b, limit=0.6):
+    """True when titles a and b are near-duplicates: one contains the other once normalised, or the
+    shared words are at least `limit` of the shorter title's words."""
+    na, nb = " ".join(re.findall(r"[a-z0-9]+", a.lower())), " ".join(re.findall(r"[a-z0-9]+", b.lower()))
+    if not na or not nb:
+        return False
+    if na in nb or nb in na:
+        return True
+    wa, wb = words(a), words(b)
+    return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= limit
+
+
+def load_notes_index(path):
+    """One existing note title per line (blank lines and duplicates dropped)."""
+    with open(os.path.expanduser(path), encoding="utf-8") as f:
+        return sorted({l.strip() for l in f if l.strip()})
+
+
 def target_schema(names):
     return {
         "type": "object",
@@ -273,6 +291,35 @@ def parse_clip(raw, path):
     return title, source
 
 
+def enum_target(ctx, verdict, ttype, names, brief, brief_short):
+    """Pick one of `names` (or none): fm first, then decide.py --schema, then chat JSON."""
+    res, via = None, None
+    try:
+        res, via = fm_target(ttype, brief_short, names), "fm"
+    except TriageError as e:
+        log(f"fm target failed ({str(e)[:100]}); falling back")
+    if res is None:
+        q = f"Verdict: {verdict}\nTarget type: {ttype}\n{brief}\nCandidates: {', '.join(names) or '(none)'}"
+        schema = target_schema(names)
+        if ctx.get("schema_ok", True):
+            try:
+                res, via = decide_json(ctx["decide"], schema, TARGET_SYSTEM, q), "schema"
+            except TriageError as e:  # --schema needs oMLX's xgrammar
+                if "400" in str(e):
+                    ctx["schema_ok"] = False
+                    log("structured output unavailable on oMLX (xgrammar); using deterministic chat JSON for targets")
+                else:
+                    log(f"decide.py --schema failed ({str(e)[:80]}); using chat JSON")
+        if res is None:
+            res, via = chat_json(ctx["key"], ctx["model"], TARGET_SYSTEM + ' Shape: {"target": "...", "change": "...", "confidence": "High|Medium|Low"}.', q), "chat"
+            if res.get("target") not in schema["properties"]["target"]["enum"]:
+                log(f"target {res.get('target')!r} not in candidates; using none")
+                res["target"], res["confidence"] = "none", "Low"
+            if res.get("confidence") not in CONFIDENCE:
+                res["confidence"] = "Low"
+    return res, via
+
+
 def triage_clip(path, ctx):
     raw = run(["obsidian", VAULT, "read", f"path={path}"])
     title, source = parse_clip(raw, path)
@@ -293,35 +340,30 @@ def triage_clip(path, ctx):
     log(f"deciding target: {title}")
     ttype = decide(ctx["decide"], ["--choices", ",".join(TYPES), "--system", TYPE_SYSTEM], brief)
     out["target_type"] = ttype
-    names = narrow(ctx["candidates"].get(ttype, []), summary + " " + " ".join(claims))
-    free = ttype == "note"
+    text = summary + " " + " ".join(claims)
     brief_short = f"Title: {title}\nSummary: {summary}\nClaims:\n" + "\n".join(f"- {c}" for c in claims)
+    pool = ctx["candidates"].get(ttype, [])
+    if ttype == "note":  # existing notes only, never the clip itself; none given means free text
+        pool = [n for n in pool if not too_similar(n, title)]
+    names = narrow(pool, text, max_enum=TOP_N if ttype == "note" else MAX_ENUM)
+    free = ttype == "note" and not pool
     res, via = None, None
-    try:
-        res, via = fm_target(ttype, brief_short, None if free else names), "fm"
-    except TriageError as e:
-        log(f"fm target failed ({str(e)[:100]}); falling back")
-    if res is None and free:
+    if free:
+        try:
+            res, via = fm_target(ttype, brief_short, None), "fm"
+        except TriageError as e:
+            log(f"fm target failed ({str(e)[:100]}); falling back")
+            res, via = {"target": "none", "change": "", "confidence": "Low"}, "none"
+        if res.get("target") != "none" and too_similar(str(res.get("target", "")), title):
+            log(f"proposed note {res['target']!r} just restates the clip; re-typing without note")
+            ttype = decide(ctx["decide"], ["--choices", ",".join(t for t in TYPES if t != "note"), "--system", TYPE_SYSTEM], brief)
+            out["target_type"] = ttype
+            names = narrow(ctx["candidates"].get(ttype, []), text)
+            free, res, via = False, None, None
+    if not free and ttype == "none":
         res, via = {"target": "none", "change": "", "confidence": "Low"}, "none"
-    elif res is None:
-        q = f"Verdict: {verdict}\nTarget type: {ttype}\n{brief}\nCandidates: {', '.join(names) or '(none)'}"
-        schema = target_schema(names)
-        if ctx.get("schema_ok", True):
-            try:
-                res, via = decide_json(ctx["decide"], schema, TARGET_SYSTEM, q), "schema"
-            except TriageError as e:  # --schema needs oMLX's xgrammar
-                if "400" in str(e):
-                    ctx["schema_ok"] = False
-                    log("structured output unavailable on oMLX (xgrammar); using deterministic chat JSON for targets")
-                else:
-                    log(f"decide.py --schema failed ({str(e)[:80]}); using chat JSON")
-        if res is None:
-            res, via = chat_json(ctx["key"], ctx["model"], TARGET_SYSTEM + ' Shape: {"target": "...", "change": "...", "confidence": "High|Medium|Low"}.', q), "chat"
-            if res.get("target") not in schema["properties"]["target"]["enum"]:
-                log(f"target {res.get('target')!r} not in candidates; using none")
-                res["target"], res["confidence"] = "none", "Low"
-            if res.get("confidence") not in CONFIDENCE:
-                res["confidence"] = "Low"
+    elif not free:
+        res, via = enum_target(ctx, verdict, ttype, names, brief, brief_short)
     log(f"target via {via}: {title}")
     out["target_via"] = via
     out.update(target=res["target"], change=str(res.get("change", "")).strip(), confidence=res["confidence"])
@@ -369,6 +411,8 @@ def main(argv=None):
     ap.add_argument("paths", nargs="*", help="vault-relative clip paths; default: the To Review queue")
     ap.add_argument("--limit", type=int, help="process at most N clips")
     ap.add_argument("--format", choices=["json", "md"], default="json")
+    ap.add_argument("--notes-index", metavar="PATH",
+                    help="file of existing note titles, one per line; note targets are then picked from it")
     a = ap.parse_args(argv)
     try:
         paths = a.paths or queue()
@@ -376,6 +420,8 @@ def main(argv=None):
             paths = paths[: a.limit]
         key = api_key()
         ctx = {"key": key, "model": fast_model(key), "decide": find_decide(), "candidates": collect_candidates()}
+        if a.notes_index:
+            ctx["candidates"]["note"] = load_notes_index(a.notes_index)
     except (TriageError, OSError, KeyError, ValueError) as e:
         print(json.dumps({"success": False, "error": str(e)}))
         return 1

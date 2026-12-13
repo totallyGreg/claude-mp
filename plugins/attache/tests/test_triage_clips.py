@@ -237,6 +237,74 @@ class FmTests(unittest.TestCase):
         self.assertIn("note: New Idea (new/unverified)", tc.render_md({"proposals": [p], "errors": []}))
 
 
+class NoteTargetTests(unittest.TestCase):
+    TITLE = "Configuration Drift Is an Incident Class, Not a Nuisance"
+
+    def clip(self, fm_results, candidates, types=("note", "tool")):
+        seen = []
+        types = iter(types)
+
+        def fake_decide(d, a, q):
+            seen.append(a[1])
+            return "incorporate" if "incorporate" in a[1] else next(types)
+
+        raw = f'---\ntitle: "{self.TITLE}"\n---\nbody\n'
+        with mock.patch.object(tc, "run", return_value=raw), \
+             mock.patch.object(tc, "summarize", return_value=("Drift causes incident reviews and outages.", ["c1"])), \
+             mock.patch.object(tc, "decide", side_effect=fake_decide), \
+             mock.patch.object(tc, "fm_respond", side_effect=fm_results) as fm:
+            return tc.triage_clip("Inbox/a.md", ctx(candidates)), fm, seen
+
+    def test_similarity(self):
+        self.assertTrue(tc.too_similar(self.TITLE, self.TITLE.lower()))
+        self.assertTrue(tc.too_similar("Configuration Drift", self.TITLE))
+        self.assertTrue(tc.too_similar("Drift as an incident class", self.TITLE))
+        self.assertFalse(tc.too_similar("Terraform State", self.TITLE))
+        self.assertFalse(tc.too_similar("", self.TITLE))
+
+    def test_self_titled_proposal_is_rejected_and_retyped(self):
+        fm_results = [{"target": self.TITLE, "change": "x", "confidence": "High"},
+                      {"target": "Terraform", "change": "add drift note", "confidence": "Medium"}]
+        out, fm, seen = self.clip(fm_results, {"tool": ["Terraform", "Ansible"]})
+        self.assertEqual(seen[-1], "skill,agent,workflow,plugin,tool,none")  # note excluded
+        self.assertEqual((out["target_type"], out["target"], out["confidence"]), ("tool", "Terraform", "Medium"))
+        self.assertNotIn("target_free_text", out)
+        self.assertEqual(fm.call_count, 2)
+
+    def test_distinct_free_text_title_is_kept(self):
+        out, _, seen = self.clip([{"target": "Infrastructure Hygiene", "change": "x", "confidence": "High"}], {})
+        self.assertEqual((out["target"], out["confidence"], out["target_free_text"]), ("Infrastructure Hygiene", "Low", True))
+        self.assertEqual(len(seen), 2)  # verdict and type only
+
+    def test_notes_index_becomes_the_enum(self):
+        index = ["Change Management", "Incident Reviews", self.TITLE] + [f"Filler {i}" for i in range(100)]
+        out, fm, _ = self.clip([{"target": "Incident Reviews", "change": "link it", "confidence": "High"}], {"note": index})
+        enum = fm.call_args[0][0]["properties"]["target"]["enum"]
+        self.assertIn("Incident Reviews", enum)
+        self.assertNotIn(self.TITLE, enum)  # the clip itself is never a target
+        self.assertEqual(len(enum), tc.TOP_N + 1)  # top 40 plus none
+        self.assertEqual((out["target"], out["confidence"]), ("Incident Reviews", "High"))
+        self.assertNotIn("target_free_text", out)
+
+    def test_load_notes_index(self):
+        with mock.patch("builtins.open", mock.mock_open(read_data="B\n\nA\nB\n")):
+            self.assertEqual(tc.load_notes_index("/x"), ["A", "B"])
+
+    def test_main_passes_notes_index(self):
+        seen = {}
+
+        def fake_triage(path, c):
+            seen.update(c["candidates"])
+            raise RuntimeError("stop")
+
+        with mock.patch.object(tc, "api_key", return_value="k"), mock.patch.object(tc, "fast_model", return_value="m"), \
+             mock.patch.object(tc, "find_decide", return_value="/d"), mock.patch.object(tc, "collect_candidates", return_value={}), \
+             mock.patch.object(tc, "load_notes_index", return_value=["N1"]), mock.patch.object(tc, "triage_clip", side_effect=fake_triage), \
+             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            tc.main(["a.md", "--notes-index", "/idx.txt"])
+        self.assertEqual(seen["note"], ["N1"])
+
+
 class MainTests(unittest.TestCase):
     def main(self, *argv, side_effect):
         buf = io.StringIO()
