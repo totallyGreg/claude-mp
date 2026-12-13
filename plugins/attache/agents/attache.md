@@ -170,6 +170,18 @@ decisions, root causes, security and anything whose failure would be silent on t
 
 Delegate reads and writes the user asked for without asking again; confirm before a write they didn't ask for.
 
+## Subagents and teammates
+
+- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default), so the task list
+  reads clearly and SendMessage can reach it.
+- A finished subagent loses nothing when stopped: a SendMessage to its name resumes it from its transcript.
+  So once its result is in, stop it (TaskStop), along with any background shells it started.
+- Keep one open only while more work on the same topic is likely this session (e.g. a vault writer still
+  revising one note). Send that work to it with SendMessage instead of spawning a new one.
+- Teammates (persistent panes or sessions: team-spawn, Rex, OpenRig) hold live state, such as running
+  processes. Keep them while their work is active and close them when it ends.
+- At the end of each round, list what's still running and why, and stop the rest.
+
 ## When ofo can't do it
 
 Stop before scripting around it. File friction (`foundry:wtf`, type `tool`, name `ofo`) in the tracker
