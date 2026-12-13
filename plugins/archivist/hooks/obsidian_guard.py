@@ -51,6 +51,7 @@ the normal permission flow.
 import json
 import os
 import re
+import shutil
 import shlex
 import sys
 import unicodedata
@@ -424,9 +425,29 @@ def _expand(tok: str) -> str:
     return os.path.expanduser(os.path.expandvars(tok))
 
 
+# The only plugin code the guard trusts, exact files by realpath. Everything else in the plugin
+# directory is untrusted (and write-protected, see write_rules.plugin_decision).
+TRUSTED_FILES = ("bin/vault-write",
+                 "skills/vault-architect/scripts/analyze_vault.py",
+                 "skills/vault-architect/scripts/validate_frontmatter.py",
+                 "skills/vault-curator/scripts/check_collection_health.py",
+                 "skills/vault-curator/scripts/check_merge_preserved.py",
+                 "skills/vault-curator/scripts/check_stale_names.py",
+                 "skills/vault-curator/scripts/detect_schema_drift.py",
+                 "skills/vault-curator/scripts/extract_section_to_meeting.py",
+                 "skills/vault-curator/scripts/find_related.py",
+                 "skills/vault-curator/scripts/find_similar_notes.py",
+                 "skills/vault-curator/scripts/generate_canvas.py",
+                 "skills/vault-curator/scripts/merge_notes.py",
+                 "skills/vault-curator/scripts/noise_counts.py",
+                 "skills/vault-curator/scripts/redirect_links.py",
+                 "skills/vault-curator/scripts/suggest_properties.py")
+
+
 def plugin_program(toks: list[str], cwd: Path) -> str | None:
-    """The archivist program this segment runs: `vault-write` (on PATH or the plugin's bin/), or a
-    script inside the plugin run directly, by python, or by `uv run`. None for anything else."""
+    """The trusted archivist program this segment runs (TRUSTED_FILES, by realpath), directly, by python,
+    or by `uv run`. A bare `vault-write` is looked up on PATH, so a copy earlier on PATH is not trusted.
+    None for anything else, including any other file inside the plugin."""
     args, prog = toks, os.path.basename(toks[0])
     if prog in ("uv", "uvx"):
         args = args[1:]
@@ -442,10 +463,18 @@ def plugin_program(toks: list[str], cwd: Path) -> str | None:
             args = args[1:]
     if not args:
         return None
-    if args is toks and args[0] == "vault-write":
-        return "vault-write"
-    p = (cwd / _expand(args[0])).resolve()
-    return str(p) if p.is_file() and _inside(p, PLUGIN) else None
+    word = _expand(args[0])
+    if args is toks and "/" not in word:
+        found = shutil.which(word)
+        p = Path(found) if found else None
+    else:
+        p = cwd / word
+    try:
+        real = os.path.realpath(p) if p else None
+    except (OSError, ValueError):
+        return None
+    trusted = {os.path.realpath(PLUGIN / rel) for rel in TRUSTED_FILES}
+    return real if real in trusted else None
 
 
 def check_role_flag(toks: list[str], role: str) -> tuple[str, str] | None:
@@ -491,8 +520,8 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
     root = cfg["root"] if cfg else None
     cwd = cwd or Path.cwd()
     if depth == 0:  # the whole command, before it is unwrapped; write_rules unwraps it itself
-        from write_rules import config_decision  # lazy: write_rules imports this module
-        if decision := config_decision(command, cwd):
+        from write_rules import config_decision, plugin_decision  # lazy: write_rules imports this module
+        if decision := config_decision(command, cwd) or plugin_decision(command, cwd):
             return decision
     command = strip_quoted_heredocs(command)
     # Command substitution runs a command the guard can't see whole. Checked on the text, because

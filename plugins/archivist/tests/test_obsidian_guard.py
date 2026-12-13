@@ -210,8 +210,7 @@ def decision(command, agent_type=None, cwd=None):
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     if agent_type:
         payload["agent_type"] = agent_type
-    if cwd:
-        payload["cwd"] = str(cwd)
+    payload["cwd"] = str(cwd or "/tmp")  # the harness always sends one; not the plugin dir the tests run from
     p = subprocess.run(["python3", str(GUARD)], input=json.dumps(payload), capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout)["hookSpecificOutput"] if p.stdout.strip() else {}

@@ -98,6 +98,8 @@ vault-write audit --since 2h                                       # changed fil
 
 **Known bypasses.** The guard reads command text; it doesn't execute it. A path assembled at run time (`"$a$b"`, `$(…)`, a script that builds it, brace expansion), a program the tables don't know writing into the vault (non-role callers only: `open`, an editor), `awk`/`jq` programs that write with their own redirection, and a script that reads its target from a file are not seen. For the zone config only, an unknown program that names it asks; interpreter code that names it with no write call asks. `vault-write audit` and the ledger are the backstop for the vault; for the config, `git`/Time Machine on `~/.config`.
 
+**Trust.** The guard exempts only the plugin's own `bin/vault-write` and a fixed allowlist of its skill scripts (`TRUSTED_FILES` in `hooks/obsidian_guard.py`), matched by realpath, run directly, by python or by `uv run`. A bare `vault-write` is looked up on PATH and trusted only if it resolves to that file, so a copy earlier on PATH, or a script added to the plugin directory, is not trusted. Agents can't write into the plugin directory (Write/Edit/NotebookEdit and shell writes are denied; reads are fine): update the plugin instead. Still trusted: the `obsidian` binary is recognised by name, not path.
+
 `hooks/vault_file_guard.py` (PreToolUse on Write/Edit/NotebookEdit) covers direct file edits inside the vault:
 - `archivist-architect` may edit inside the write zones; outside them it's denied.
 - Any other caller (the main conversation, other agents) is asked to confirm, since vault notes normally go through the curator and `vault-write`.

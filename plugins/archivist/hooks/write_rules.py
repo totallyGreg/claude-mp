@@ -27,6 +27,8 @@ CONFIG_DENY = ("Archivist policy: the archivist zone config ({path}) is user-onl
                "zones. Run the command yourself with ! (type `! <command>` in the prompt).")
 CONFIG_ASK = ("This command mentions the archivist zone config (~/.config/archivist), which is user-only because "
               "it defines the write zones, and the guard can't tell that it only reads. Confirm, or run it yourself with !.")
+PLUGIN_DENY = ("Archivist policy: the archivist plugin's own files ({path}) are user-only; "
+               "update the plugin instead.")
 VAULT_ASK = ("Writes into the vault should go through obsidian or vault-write (zones, snapshot, lint); "
              "confirm this direct write.")
 
@@ -104,6 +106,11 @@ def config_zone() -> Zone:
         paths.append(Path(os.environ["ARCHIVIST_LOCAL_MD"]).expanduser())
     paths = [p.resolve() for p in paths]
     return Zone(paths, extra_needles=(".config/archivist", "archivist/local.md", "XDG_CONFIG_HOME"))
+
+
+def plugin_zone() -> Zone:
+    """The installed archivist plugin directory: the code the guard trusts, so agents can't change it."""
+    return Zone([og.PLUGIN])
 
 
 def vault_zone(root: Path) -> Zone:
@@ -212,7 +219,7 @@ def scan(command: str, cwd: Path, zone: Zone, depth: int = 0, strict: bool = Fal
     mention    an interpreter's code, or its cwd, names the zone (text: the code)
     unresolved a write destination holds a variable the guard can't expand
     unknown    (strict) a program outside every table names the zone: can't tell read from write
-    `plugin_ok` exempts scripts inside this plugin and `vault-write`, which are the sanctioned path."""
+    `plugin_ok` exempts the plugin's own trusted programs (og.TRUSTED_FILES, by realpath), the sanctioned path."""
     out: list[tuple[str, str]] = []
     command = og.strip_quoted_heredocs(command)
     bodies = "\n".join(m.group(2) for m in HEREDOC_BODY.finditer(command))
@@ -231,7 +238,7 @@ def scan(command: str, cwd: Path, zone: Zone, depth: int = 0, strict: bool = Fal
             moved = resolve_targets(toks[1] if len(toks) > 1 else "~", cwd)
             cwd = moved[0] if moved else cwd
             continue
-        if prog.lower() in og.OBSIDIAN or prog == "vault-write":
+        if prog.lower() in og.OBSIDIAN:
             continue
         if plugin_ok and og.plugin_program(toks, cwd):
             continue
@@ -242,7 +249,7 @@ def scan(command: str, cwd: Path, zone: Zone, depth: int = 0, strict: bool = Fal
                 out.append(("unresolved", w))
             elif any(zone.has(p) for p in paths):
                 out.append(("write", w))
-        if INTERPRETERS.fullmatch(prog):
+        if INTERPRETERS.fullmatch(prog) or (os.sep in toks[0] and (cwd / og._expand(toks[0])).is_file()):
             blob = "\n".join([" ".join(raw), bodies, script_text(toks, cwd)])
             if zone.mentioned_in(blob) or zone.has(cwd):
                 out.append(("mention", blob))
@@ -270,6 +277,17 @@ def config_decision(command: str, cwd: Path) -> tuple[str, str] | None:
     return None
 
 
+def plugin_decision(command: str, cwd: Path) -> tuple[str, str] | None:
+    """DENY any write into the plugin directory. Reads stay allowed."""
+    zone = plugin_zone()
+    for kind, text in scan(command, cwd, zone, plugin_ok=True):
+        if kind == "write":
+            return "deny", PLUGIN_DENY.format(path=text)
+        if kind == "mention" and WRITE_WORDS.search(text):
+            return "deny", PLUGIN_DENY.format(path="named in the script")
+    return None
+
+
 def vault_decision(command: str, cwd: Path, root: Path) -> tuple[str, str] | None:
     """ASK when a non-role caller writes into the vault by a route other than obsidian / vault-write."""
     findings = scan(command, cwd, vault_zone(root), plugin_ok=True)
@@ -279,8 +297,10 @@ def vault_decision(command: str, cwd: Path, root: Path) -> tuple[str, str] | Non
 
 
 def file_decision(target: str) -> tuple[str, str] | None:
-    """DENY a Write/Edit/NotebookEdit of the zone config (symlinks resolved)."""
+    """DENY a Write/Edit/NotebookEdit of the zone config or the plugin directory (symlinks resolved)."""
     p = Path(og._expand(target)).resolve()
     if config_zone().has(p):
         return "deny", CONFIG_DENY.format(path=target)
+    if plugin_zone().has(p):
+        return "deny", PLUGIN_DENY.format(path=target)
     return None
