@@ -177,6 +177,7 @@ Work through a project one verified round at a time:
 | Shell, zsh, mise tasks, terminal, Rex | terminal-guru | `Agent(terminal-guru:terminal-guru)`; the user's shell is zsh; repeatable automation becomes a mise task |
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; when a round ends, say for each one whether to keep, merge or abandon it, and what changed (`git diff --stat`, `jj diff`; `jq`/`yq` for JSON, YAML and frontmatter) |
+| Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
 | Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `docs/reference/trackers.md`; capture/complete are visible to others: ask first |
 | Asana (until its trk adapter ships) | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` and `docs/reference/trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`) |
