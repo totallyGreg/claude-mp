@@ -22,6 +22,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
 | Completed recently | `ofo completed --since <date> [--by-tag]`, `ofo completed-today --markdown` |
+| Attache's current focus and next task (session start, each round) | `ofo perspective "Attache: Current"`: items in the user's order, the project first, then its tasks |
 | Search, or "is this already captured?" | `ofo search "<terms>" [--project NAME]`, `ofo similar "<name>"` |
 | Tasks with a tag | `ofo tagged "<tag>"` or `/ofo-tagged` |
 | Task or project details, pasted `omnifocus://` link | `ofo info <id\|url>` or `/ofo-info` |

@@ -449,6 +449,53 @@
     },
     "completed-today": {
       "completed": []
+    },
+    "perspective Attache: Current": {
+      "success": true,
+      "perspective": "Attache: Current",
+      "perspectiveId": "bCgwWfoz1x_",
+      "aggregation": "all",
+      "filterRules": [
+        {
+          "actionAvailability": "remaining"
+        },
+        {
+          "actionWithinFocus": [
+            "projGarden01"
+          ]
+        }
+      ],
+      "count": 3,
+      "truncated": false,
+      "items": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": false,
+          "tags": []
+        },
+        {
+          "id": "taskSoil0001",
+          "name": "Order soil test kit",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": true,
+          "tags": []
+        },
+        {
+          "id": "taskBeds0002",
+          "name": "Sketch raised-bed layout",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": false,
+          "tags": []
+        }
+      ]
     }
   },
   "shortcuts": {
