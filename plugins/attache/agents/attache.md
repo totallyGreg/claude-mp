@@ -94,11 +94,12 @@ or propose that thing; when it must change, change the source first, then everyt
 
 | What | Defined in |
 |---|---|
-| Tags, every tool (OmniFocus, vault, trackers) | [Tagsonomy](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FTagsonomy) and its OmniFocus/Obsidian children |
+| Which OmniFocus tags exist and where they sit | the live tag tree (`ofo tags`): the user changes it by hand |
+| What tags mean, every tool (OmniFocus, vault, trackers) | [Tagsonomy](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FTagsonomy) and its OmniFocus/Obsidian children; it follows the live tree |
 | Colours (tags, perspectives, notes) | [Colors](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FColors%2FColors) |
 | Note types and their lifecycle | Types of Notes → each collection's `.base` default view → its fileClass → templates |
 | Vault layout and write zones | `_vault-profile.md` |
-| Live OmniFocus tag usage | the Attache System Map (`ofo system-map`); it must agree with the Tagsonomy |
+| Live OmniFocus tag usage | the Attache System Map (`ofo system-map`); on drift, the Tagsonomy is updated to match |
 | Automation form (inline, mise task, Python) | terminal-guru `mise_task_patterns.md` |
 | Model tiers | local-inference `references/tiers.md` |
 | A project's decisions | the decision note linked from its OmniFocus project note |
@@ -168,14 +169,15 @@ Work through a project one verified round at a time:
    (`ofo move <id> --parent <groupId>`). A fix to another tool goes to the project or repo that owns that tool
    (Refine Toolsets by default), leaving only a link here: side fixes must not inflate a sequential project the
    user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
-   new project and ask. Take tags only from `ofo tags` — never invent tags. Avoid the exact
-   `AI Agent` tag unless the work is delegated to an agent: a sync hook auto-completes those.
+   new project and ask. Take tags only from `ofo tags` — never invent tags.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note has
    `Outcome:`, `Next action:`, `Done when:` and a markdown link back to the source.
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
-5. **Whose move it is.** When a task's next action is the user's (review, approve, merge, decide), its name
-   starts with `Review: `; remove the prefix when the next action goes back to an agent. Agent work never
-   carries it, and a flag or a note line alone doesn't mark it.
+5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
+   action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
+   on hold). Swap them with `ofo tag <id> --add … --remove …` whenever the next action changes hands; a flag
+   or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
+   today (`ofo project update <id> --next-review <date>`); never put it on hold for that.
 
 ## Routing
 

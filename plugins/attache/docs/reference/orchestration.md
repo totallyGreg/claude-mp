@@ -56,7 +56,7 @@ agent's job and overrides any instruction against report files. Fields, in this 
 status: done | partial | blocked
 changed: commits (hash, branch), files, vault paths with snapshot ids
 verified: commands run and their results (counts, pass/fail)
-needs-user: decisions or actions only the user can take (Attache makes each a "Review: " task)
+needs-user: decisions or actions only the user can take (Attache tags each Your Review 👀)
 deviations: where and why the work differs from the brief
 leftovers: still running, files left behind, anything to clean up
 ```

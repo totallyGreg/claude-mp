@@ -2,13 +2,11 @@
 # omnifocus-task-sync.sh — PostToolUse hook for TaskUpdate
 #
 # When Claude Code marks a task complete via TaskUpdate, this hook
-# searches for a matching OmniFocus task in AI Agent-tagged projects
-# and marks it complete.
+# completes the OmniFocus task mapped to it and nothing else.
 #
-# Matching strategy:
-#   1. Check .claude/omnifocus-maps/*.json for ID-based match (deterministic)
-#   2. Fall back to name search, keeping only tasks tagged "AI Agent";
-#      exactly one match is required
+# Matching: .claude/omnifocus-maps/*.json only (ID-based, written by
+# /ofo-plan and /ofo-work). No name search: every agent task now carries
+# the AI Agent 🤖 tag, so a name match could complete unverified work.
 #
 # Exit codes:
 #   0 — Always (never block Claude Code)
@@ -67,31 +65,10 @@ fi
 
 # ofo CLI path
 OFO="${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo"
-AGENT_TAG="AI Agent"
 
-# Strategy 2: Fall back to name search (if no mapping match)
 if [ -z "$task_id" ]; then
-    search_result=$("$OFO" search "$subject" 2>/dev/null) || true
-
-    if [ -n "$search_result" ]; then
-        # ofo search matches every project; keep only AI Agent tasks (/ofo-plan tags each one)
-        agent_ids=$(echo "$search_result" | jq -r --arg tag "$AGENT_TAG" \
-            '[.tasks[]? | select((.tags // []) | index($tag)) | .id] | .[]' 2>/dev/null)
-        match_count=$(printf '%s' "$agent_ids" | grep -c . || true)
-        if [ "$match_count" = "1" ]; then
-            task_id="$agent_ids"
-            log "MATCH: Found ID $task_id via name search"
-        elif [ "$match_count" -gt 1 ] 2>/dev/null; then
-            log "WARN: Multiple matches ($match_count) for '$subject', skipping"
-            exit 0
-        else
-            log "WARN: No $AGENT_TAG matches for '$subject'"
-            exit 0
-        fi
-    else
-        log "WARN: Search failed for '$subject'"
-        exit 0
-    fi
+    log "SKIP: no mapping for '$subject'"
+    exit 0
 fi
 
 # Mark the task complete in OmniFocus
