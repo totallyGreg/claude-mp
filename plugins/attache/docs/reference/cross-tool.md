@@ -9,7 +9,7 @@ sources:
 # Attache cross-tool reference
 
 Detail moved out of the agent body in 13.0.0. Read the section you need; the agent keeps only the
-routing rules. Asana and the other trackers get a proper adapter in the tracker-adapters task.
+routing rules. Trackers (GitHub, GitLab, Asana) share one adapter contract: see `trackers.md`.
 
 ## Asana (corporate tasks)
 
@@ -37,27 +37,26 @@ Load: Skill tool `asana-workspace-manager` (external marketplace skill)
 
 ## Cross-tool workflows
 
-Bidirectional task flow between OmniFocus (personal) and Asana (corporate):
+Link only, never mirror: each item lives in one tracker, and OmniFocus holds the next action plus a
+link to it. `trk` never writes to OmniFocus; Attache does that with `ofo`. Contract: `trackers.md`.
 
-**Task Mirroring (OF → Asana):**
-1. Query the OmniFocus task via omnifocus-core
-2. Confirm target Asana project with user
-3. Create task in Asana via asana-workspace-manager
-4. Note the cross-reference in both systems
+**Link a tracker item to OmniFocus:**
+1. `trk link <ref>` returns the item plus a `noteLine` (`Issue: [title](url)`)
+2. Append it to the OmniFocus task or project note: `ofo update <id> --note-append "<noteLine>"`
 
-**Task Pulling (Asana → OF):**
-1. Query Asana assignments via asana-workspace-manager
-2. Present tasks to user for selection
-3. Create selected tasks in OmniFocus inbox via omnifocus-core for GTD processing
+**Pull assignments into the OmniFocus Inbox as linked next actions:**
+1. `trk list <container> --mine` (the container comes from the project's `Tracker:` note line)
+2. Present the items to the user for selection
+3. For each pick, `ofo create` an inbox task named as a verb-first next action, with the link in its note
 
 **Reconciliation (during weekly review):**
-1. Query active tasks from both backends
-2. Surface mismatches — tasks completed in one system but open in the other
-3. Recommend resolution for each mismatch
+1. Collect the linked refs in the notes of active OmniFocus tasks
+2. Compare each against `trk status <ref>`
+3. Surface mismatches (closed in the tracker but open in OmniFocus, or the reverse) and recommend a resolution
 
 **Unified Daily View:**
 1. Query today's tasks from OmniFocus (`/ofo:today`)
-2. Query today's Asana assignments
+2. Query today's tracker assignments (`trk list <container> --mine`; Asana via its skill until its adapter ships)
 3. Present merged, prioritized view
 
 ## OmniFocus channels in detail (pre-13.0 notes)
