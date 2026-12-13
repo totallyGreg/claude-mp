@@ -26,7 +26,7 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
   base:create, plugin and theme installs   -> ask (move/rename warn when Obsidian won't
                                               update links on its own: it would wait on a dialog)
 - obsidian move/rename by an archivist role -> the source and destination are zone-checked against the
-                                              role's zones (out of zone: deny); other callers get the
+                                              role's zones (out of zone: deny; the source may instead be in move_source_zones); other callers get the
                                               ask above plus a warning when the destination is outside
 - any command that writes ~/.config/archivist (the zone config), by any caller -> deny. It is user-only:
   an agent must not widen its own zones. Reads stay allowed (write_rules.py)
@@ -341,6 +341,13 @@ def moved_paths(sub: str, params: dict[str, str]) -> list[str]:
     return []
 
 
+def is_move_source(path: str, vw, cfg, role: str) -> bool:
+    try:
+        return vw.move_source_ok(cfg, vw.resolve_note(cfg, path)[1], role)
+    except Exception:
+        return False  # zone_check reports it
+
+
 def move_zone_problem(sub: str, args: list[str], vw, cfg, role: str | None) -> str | None:
     """Why a move or rename leaves the write zones, or None. A role needs both ends spelled out and
     inside its zones; for other callers the answer only becomes a warning on the ask."""
@@ -350,7 +357,9 @@ def move_zone_problem(sub: str, args: list[str], vw, cfg, role: str | None) -> s
                 "zones can be checked (a file= name can't be)." if role else None)
     if vw is None:
         return None
-    for p in paths:
+    for n, p in enumerate(paths):
+        if n == 0 and role and cfg.get("move_sources") and is_move_source(p, vw, cfg, role):
+            continue  # a move-source zone may be left, never written into
         d = zone_check(sub, p, vw, cfg, role)
         if d and d[0] == "deny":
             return d[1]

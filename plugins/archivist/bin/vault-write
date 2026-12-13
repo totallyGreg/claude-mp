@@ -24,6 +24,7 @@ Output is one line of JSON. Exit codes: 0 ok, 1 usage/IO error, 2 refused by pol
 Config: $ARCHIVIST_LOCAL_MD, else ${XDG_CONFIG_HOME:-~/.config}/archivist/local.md. (2.0 no longer reads
 a `.local.md` inside the plugin cache; it says where to move one if it finds it.) Flat keys:
     vault_path, architect_write_zones, curator_write_zones, designated_output_zones,
+    move_source_zones (folders a move-batch may take notes OUT of; never a write target),
     ignore_drift_keys (default: date modified)
 It lives outside the plugin cache so updates keep it, and outside the vault so a vault write
 can't widen its own zones. `vault-write config` shows what was loaded and what the vault says.
@@ -149,7 +150,9 @@ def load_config() -> dict:
     zones = [z.strip().rstrip("/") for k in ZONE_KEYS for z in cfg.get(k, "").split(",") if z.strip()]
     keys = [k.strip() for k in cfg.get("ignore_drift_keys", "").split(",") if k.strip()] or list(DEFAULT_IGNORE_KEYS)
     by_key = {k: [z.strip().rstrip("/") for z in cfg.get(k, "").split(",") if z.strip()] for k in ZONE_KEYS}
-    return {"root": root.resolve(), "zones": zones, "by_key": by_key, "ignore_keys": keys, "config": str(p)}
+    move_sources = [z.strip().rstrip("/") for z in cfg.get("move_source_zones", "").split(",") if z.strip()]
+    return {"root": root.resolve(), "zones": zones, "by_key": by_key, "move_sources": move_sources,
+            "ignore_keys": keys, "config": str(p)}
 
 
 def resolve_note(cfg: dict, note: str) -> tuple[Path, str]:
@@ -184,6 +187,12 @@ def resolve_role(role: str | None) -> str:
 
 def role_zones(cfg: dict, role: str) -> list[str]:
     return [z for k in ROLE_ZONE_KEYS[role] for z in cfg["by_key"][k]]
+
+
+def move_source_ok(cfg: dict, rel: str, role: str) -> bool:
+    """May `rel` be the source of a move by `role`? In the role's zones, or in a move-source zone
+    (a folder notes may leave but that is never a write target)."""
+    return in_zone(rel, role_zones(cfg, role)) or in_zone(rel, cfg["move_sources"])
 
 
 def roles_for(cfg: dict, rel: str) -> list[str]:
@@ -935,8 +944,8 @@ def plan_moves(cfg: dict, manifest, role: str) -> list[dict]:
             errors.append("destination already exists")
         if src == dst:
             errors.append("source and destination are the same")
-        if not in_zone(src, zones):
-            errors.append(f"source is outside the {role} write zones")
+        if not in_zone(src, zones) and not in_zone(src, cfg["move_sources"]):
+            errors.append(f"source is outside the {role} write zones and the move-source zones")
         if not in_zone(dst, zones):
             errors.append(f"destination is outside the {role} write zones")
         if src.lower() in seen_src:
@@ -945,7 +954,8 @@ def plan_moves(cfg: dict, manifest, role: str) -> list[dict]:
             errors.append("duplicate destination")
         seen_src.add(src.lower())
         seen_dst.add(dst.lower())
-        rows.append({"from": src, "to": dst, "errors": errors, "src_path": src_path, "dst_path": dst_path})
+        note = "source in move-source zone" if not errors and not in_zone(src, zones) else ""
+        rows.append({"from": src, "to": dst, "errors": errors, "note": note, "src_path": src_path, "dst_path": dst_path})
     for r in rows:
         if r["to"].lower() in seen_src and "destination already exists" not in r["errors"]:
             r["errors"].append("destination is another entry's source (chain moves in separate batches)")
@@ -969,7 +979,7 @@ def plan_links(cfg: dict, rows: list[dict], role: str) -> dict:
         ambiguous += amb
         if not n:
             continue
-        if not in_zone(rel, zones):
+        if rel not in moves and not in_zone(rel, zones):
             outside.append(rel)
             continue
         new, _ = stamp_modified(root, moves.get(rel, rel), new)
@@ -987,7 +997,7 @@ def cmd_move_batch(args) -> dict:
         raise Refused(f"cannot read manifest {args.manifest}: {e}")
     rows = plan_moves(cfg, manifest, role)
     bad = [r for r in rows if r["errors"]]
-    table = [{"from": r["from"], "to": r["to"], "verdict": "ok" if not r["errors"] else "; ".join(r["errors"])} for r in rows]
+    table = [{"from": r["from"], "to": r["to"], "verdict": ("ok" + (f" ({r['note']})" if r["note"] else "")) if not r["errors"] else "; ".join(r["errors"])} for r in rows]
     if bad:
         print(json.dumps({"ok": False, "error": "refused", "action": "move-batch", "dry_run": args.dry_run,
                           "detail": f"{len(bad)} of {len(rows)} moves invalid; nothing was moved", "moves": table},
@@ -1109,6 +1119,7 @@ def cmd_config(args) -> dict:
     if daily:
         daily["in_zone"] = in_zone(daily["today"], cfg["zones"])
     out = {"ok": True, "action": "config", "config": cfg["config"], "vault": str(root), "vault_name": root.name, **cfg["by_key"],
+           "move_source_zones": cfg["move_sources"],
            "roles": {r: role_zones(cfg, r) for r in ROLE_ZONE_KEYS},
            "missing_zones": missing, "daily_notes": daily, "profile_drift": profile_drift(root)}
     return out

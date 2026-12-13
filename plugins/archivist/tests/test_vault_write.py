@@ -663,3 +663,50 @@ def test_move_batch_rolls_back_on_mid_batch_failure(linked, tmp_path):
     assert (linked / NOTE).read_text() == ORIGINAL and (linked / "Notes" / "Linked.md").exists()
     assert not (linked / "Notes" / "fresh").exists() and not (linked / "Notes" / "Renamed.md").exists()
     assert "[[a]]" in (linked / "Notes" / "b.md").read_text()
+
+
+# -- move_source_zones ----------------------------------------------------------
+
+@pytest.fixture
+def inbox(linked, tmp_path, monkeypatch):
+    (linked / "Inbox").mkdir()
+    (linked / "Inbox" / "clip.md").write_text("a clip\n[[a]]\n")
+    (linked / "Notes" / "ref.md").write_text("see [[clip]] and [[Inbox/clip]]\n")
+    git(linked, "add", "-A")
+    git(linked, "commit", "-qm", "inbox")
+    cfg = tmp_path / "local.md"
+    cfg.write_text(cfg.read_text() + "move_source_zones: Inbox\n")
+    return linked
+
+
+def test_move_source_zone_batch_succeeds_and_rewrites_links(inbox, tmp_path):
+    m = manifest(tmp_path, [{"from": "Inbox/clip.md", "to": "Notes/clip2.md"}])
+    code, out = run("move-batch", "--manifest", m, "--dry-run")
+    assert code == 0 and "source in move-source zone" in out["moves"][0]["verdict"]
+    code, out = run("move-batch", "--manifest", m)
+    assert code == 0, out
+    assert (inbox / "Notes" / "clip2.md").exists() and not (inbox / "Inbox" / "clip.md").exists()
+    assert (inbox / "Notes" / "ref.md").read_text() == "see [[clip2]] and [[Notes/clip2]]\n"
+
+
+def test_content_write_into_move_source_zone_refused(inbox, tmp_path):
+    src = staged(tmp_path, "---\n---\nx\n", "x.md")
+    code, out = run("apply", "Inbox/clip.md", "--from", src)
+    assert code == 2
+
+
+def test_move_into_move_source_zone_refused(inbox, tmp_path):
+    m = manifest(tmp_path, [{"from": "Notes/Linked.md", "to": "Inbox/"}])
+    code, out = run("move-batch", "--manifest", m)
+    assert code == 2 and "destination is outside" in out["moves"][0]["verdict"]
+    assert (inbox / "Notes" / "Linked.md").exists()
+
+
+def test_move_source_zone_missing_key_keeps_old_behaviour(linked, tmp_path):
+    (linked / "Private" / "d.md").write_text("d\n")
+    code, out = run("move-batch", "--manifest", manifest(tmp_path, [{"from": "Private/d.md", "to": "Notes/"}]))
+    assert code == 2 and "source is outside" in out["moves"][0]["verdict"]
+
+
+def test_config_shows_move_source_zones(inbox):
+    assert run("config")[1]["move_source_zones"] == ["Inbox"]

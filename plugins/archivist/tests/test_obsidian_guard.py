@@ -667,3 +667,21 @@ def test_move_batch_dry_run_does_not_ask(zoned, tmp_path):
     m.write_text("[]")
     assert decision(f"vault-write move-batch --manifest {m} --dry-run", CURATOR)[0] is None
     assert decision(f"vault-write move-batch --manifest {m} --dry-run")[0] is None
+
+
+# -- move_source_zones ----------------------------------------------------------
+
+@pytest.mark.parametrize("command,agent,expected", [
+    ('obsidian vault=vault move path="Inbox/c.md" to="Notes/"', CURATOR, "ask"),       # may leave
+    ('obsidian vault=vault move path="Notes/a.md" to="Inbox/"', CURATOR, "deny"),      # never a target
+    ('obsidian vault=vault rename path="Inbox/c.md" name="d"', CURATOR, "deny"),       # rename stays in the folder
+    ('obsidian vault=vault append path="Inbox/c.md" content="x"', CURATOR, "deny"),    # not a write zone
+])
+def test_move_source_zones_in_the_guard(zoned, command, agent, expected):
+    cfg = zoned.parent / "local.md"
+    cfg.write_text(cfg.read_text() + "move_source_zones: Inbox\n")
+    assert decision(command, agent)[0] == expected
+
+
+def test_move_from_unlisted_folder_denied_without_the_key(zoned):
+    assert decision('obsidian vault=vault move path="Inbox/c.md" to="Notes/"', CURATOR)[0] == "deny"
