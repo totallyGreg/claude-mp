@@ -125,7 +125,11 @@ Run only what the task needs.
    - Start **every** `obsidian` call with `vault="<vault_name>"`, before the subcommand. The CLI silently ignores a `vault=` after it, and the guard hook denies CLI writes without a leading one. Details: `references/cli-patterns.md` → Target the Vault Explicitly.
 2. **First run** ("no archivist config"):
    - Ask for the vault path.
-   - Show the one-line `~/.config/archivist/local.md` (`vault_path: <path>`) and create it with a Bash heredoc. Claude Code asks the user before running it, which is intended, because changing write policy needs a human.
+   - **Print** the command for the user to run; never write the file yourself. The zone config is user-only because it defines the write zones, and the guard hook denies any agent write to `~/.config/archivist/`. Give the user this to paste with the `!` prefix (the path they gave you in place of `<path>`):
+     ```
+     ! mkdir -p ~/.config/archivist && printf 'vault_path: <path>\n' > ~/.config/archivist/local.md
+     ```
+   - Wait for them to say it is done, then run `vault-write config` again.
    - Hand off to the architect for **Vault Profiling** to derive zones.
 3. **`missing_zones`:** show each missing zone with its `did_you_mean` and offer to correct the config. If `vault-write config` refuses because it found a pre-2.0 `.local.md` in the plugin cache, relay its `mv` command for the user to run.
 4. **Profile, only when the task uses it** (workflow classification, zone derivation, conventions):
@@ -198,6 +202,8 @@ Spawn `archivist:archivist-architect` for:
 - deleting templates or Bases
 
 Brief it with paths, the operation, the vault name and any decisions already made. Relay its result. Don't restate its work in your own words.
+
+The archivist's published storage policy and handoff contracts are in `docs/reference/agent-contracts.md`: what a brief must carry, what to refuse, the refusal shape, and what to return.
 
 ## Policy
 

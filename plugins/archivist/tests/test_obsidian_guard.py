@@ -210,8 +210,7 @@ def decision(command, agent_type=None, cwd=None):
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     if agent_type:
         payload["agent_type"] = agent_type
-    if cwd:
-        payload["cwd"] = str(cwd)
+    payload["cwd"] = str(cwd or "/tmp")  # the harness always sends one; not the plugin dir the tests run from
     p = subprocess.run(["python3", str(GUARD)], input=json.dumps(payload), capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout)["hookSpecificOutput"] if p.stdout.strip() else {}
@@ -386,3 +385,303 @@ def test_recorded_cli_write_explains_the_change(zoned):
     p = subprocess.run([str(VAULT_WRITE), "audit", "--since", "1h"], capture_output=True, text=True, env=os.environ)
     out = json.loads(p.stdout)
     assert [u["path"] for u in out["unexplained"]] == ["Notes/b.md"] and out["explained"] == 1
+
+
+# -- zone config is user-only --------------------------------------------------------------------
+
+@pytest.fixture
+def homed(zoned, tmp_path, monkeypatch):
+    """A home with ~/.config/archivist/local.md, next to the vault. Returns the home."""
+    home = tmp_path / "home"
+    (home / ".config" / "archivist").mkdir(parents=True)
+    (home / ".config" / "archivist" / "local.md").write_text("vault_path: x\n")
+    (home / "link").symlink_to(home / ".config" / "archivist")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    return home
+
+
+ALL_CALLERS = (None, CURATOR, ARCHITECT)
+
+
+@pytest.mark.parametrize("template", [
+    "echo 'architect_write_zones: Notes' > ~/.config/archivist/local.md",
+    "echo x >> $HOME/.config/archivist/local.md",
+    'echo x > "${HOME}/.config/archivist/local.md"',
+    "echo x > {h}/.config/archivist/local.md",
+    "echo x >| {h}/.config/archivist/local.md",
+    "echo x &> ~/.config/archivist/local.md",
+    "cat > ~/.config/archivist/local.md <<EOF\nvault_path: /x\nEOF",
+    "cp /tmp/x ~/.config/archivist/local.md",
+    "cp -t ~/.config/archivist /tmp/x",
+    "install -m 600 /tmp/x ~/.config/archivist/local.md",
+    "mv /tmp/x ~/.config/archivist/local.md",
+    "rsync /tmp/x ~/.config/archivist/",
+    "echo x | tee ~/.config/archivist/local.md",
+    "echo x | tee -a ~/.config/archivist/local.md",
+    "sed -i '' 's/a/b/' ~/.config/archivist/local.md",
+    "sed -i.bak s/a/b/ ~/.config/archivist/local.md",
+    "perl -pi -e 's/a/b/' ~/.config/archivist/local.md",
+    "touch ~/.config/archivist/local.md",
+    "rm ~/.config/archivist/local.md",
+    "rm -rf ~/.config/archivist",
+    "rm ~/.config/arch*/local.md",  # a glob
+    "ln -sf /tmp/x ~/.config/archivist/local.md",
+    "dd of={h}/.config/archivist/local.md if=/tmp/x",
+    "cd ~/.config/archivist && echo x > local.md",
+    "cd ~/.config && cd archivist; echo x > local.md",
+    "echo x > {h}/link/local.md",  # through a symlink
+    "echo x > {h}/.config/../.config/archivist/local.md",
+    "echo x > ~/.CONFIG/Archivist/local.md",  # APFS ignores case
+    'bash -c "echo x > ~/.config/archivist/local.md"',
+    "timeout 5 sh -c 'echo x > ~/.config/archivist/local.md'",
+    "ls /tmp && echo x > ~/.config/archivist/local.md",
+    "python3 -c \"open('{h}/.config/archivist/local.md','w').write('x')\"",
+    "python3 -c \"import pathlib; pathlib.Path('{h}/.config/archivist/local.md').write_text('x')\"",
+    "python3 - <<'PY'\nopen('{h}/.config/archivist/local.md', 'a').write('x')\nPY",
+    "node -e \"require('fs').writeFileSync('{h}/.config/archivist/local.md','x')\"",
+    "ruby -e \"File.write('{h}/.config/archivist/local.md','x')\"",
+    "echo x > {t}/local.md",  # $ARCHIVIST_LOCAL_MD itself
+    "echo x > $ARCHIVIST_LOCAL_MD",
+    "find ~/.config/archivist -name '*.md' -delete",
+])
+def test_config_writes_denied_for_every_caller(homed, tmp_path, template):
+    command = template.replace("{h}", str(homed)).replace("{t}", str(tmp_path))
+    for agent in ALL_CALLERS:
+        d, reason = decision(command, agent)
+        assert d == "deny", (agent, command)
+        assert "user-only" in reason and "!" in reason
+
+
+def test_config_write_via_a_script_file_denied(homed, tmp_path):
+    script = tmp_path / "w.py"
+    script.write_text(f"from pathlib import Path\nPath('{homed}/.config/archivist/local.md').write_text('x')\n")
+    for agent in ALL_CALLERS:
+        assert decision(f"python3 {script}", agent)[0] == "deny"
+
+
+@pytest.mark.parametrize("template", [
+    "cat ~/.config/archivist/local.md",
+    "grep zones ~/.config/archivist/local.md",
+    "head -3 {h}/.config/archivist/local.md",
+    "ls -la ~/.config/archivist",
+    "jq . ~/.config/archivist/local.md",
+    "cp ~/.config/archivist/local.md /tmp/backup.md",  # a read of the config
+    "diff ~/.config/archivist/local.md /tmp/x",
+    "sed -n 1,3p ~/.config/archivist/local.md",
+    "echo ~/.config/archivist",
+    "find ~/.config/archivist -name '*.md'",
+    "vault-write config",
+    "echo x > /tmp/notes.md",
+    "python3 -c \"print(1)\"",
+    "rm ~/.config/other/local.md",
+])
+def test_config_reads_allowed(homed, template):
+    for agent in ALL_CALLERS:
+        assert decision(template.replace("{h}", str(homed)), agent)[0] is None, (agent, template)
+
+
+@pytest.mark.parametrize("template", [
+    'echo x > "$SOMEWHERE/.config/archivist/local.md"',  # a variable the guard can't expand
+    "open -a TextEdit ~/.config/archivist/local.md",  # a program the guard doesn't know
+    "python3 -c \"print(open('{h}/.config/archivist/local.md').read())\"",  # code that names it, no write seen
+])
+def test_config_unclear_commands_ask(homed, template):
+    for agent in ALL_CALLERS:
+        assert decision(template.replace("{h}", str(homed)), agent)[0] == "ask", (agent, template)
+
+
+# -- direct writes into the vault ------------------------------------------------------------------
+
+@pytest.mark.parametrize("template", [
+    "echo x > {v}/Notes/a.md",
+    "echo x >> {v}/Notes/a.md",
+    "cd {v}/Notes && echo x > a.md",
+    "cd {v} && echo x > Notes/a.md",
+    "cat /tmp/x | tee {v}/Notes/a.md",
+    "cp /tmp/x {v}/Notes/a.md",
+    "rsync -a /tmp/x/ {v}/Notes/",
+    "mv /tmp/x {v}/Notes/a.md",
+    "rm {v}/Notes/a.md",
+    "ln -s /tmp/x {v}/Notes/a.md",
+    "sed -i '' s/a/b/ {v}/Notes/a.md",
+    "perl -pi -e s/a/b/ {v}/Notes/a.md",
+    "find {v}/Notes -name '*.md' -delete",
+    "find {v}/Notes -exec rm {} ;",
+    "git -C {v} checkout -- Notes/a.md",
+    "git -C {v} restore Notes/a.md",
+    "cd {v} && git checkout Notes/a.md",
+    'bash -c "echo x > {v}/Notes/a.md"',
+    "python3 -c \"open('{v}/Notes/a.md','w').write('x')\"",
+    "python3 - <<'PY'\nfrom pathlib import Path\nPath('{v}/Notes/a.md').write_text('x')\nPY",
+    "node -e \"require('fs').writeFileSync('{v}/Notes/a.md','x')\"",
+    "ruby -e \"File.write('{v}/Notes/a.md','x')\"",
+    "osascript -e 'do shell script \"echo x > {v}/Notes/a.md\"'",
+])
+def test_non_role_direct_vault_writes_ask(zoned, template):
+    d, reason = decision(template.replace("{v}", str(zoned)))
+    assert d == "ask" and "obsidian or vault-write" in reason, template
+
+
+def test_non_role_script_file_naming_the_vault_asks(zoned, tmp_path):
+    script = tmp_path / "w.py"
+    script.write_text(f"from pathlib import Path\nPath('{zoned}/Notes/a.md').write_text('x')\n")
+    assert decision(f"python3 {script}")[0] == "ask"
+
+
+def test_non_role_python_in_the_vault_cwd_asks(zoned):
+    assert decision("python3 w.py", cwd=zoned / "Notes")[0] == "ask"
+    assert decision("echo x > a.md", cwd=zoned / "Notes")[0] == "ask"
+
+
+@pytest.mark.parametrize("template", [
+    "cat {v}/Notes/a.md",
+    "grep -r todo {v}/Notes",
+    "rg todo {v}",
+    "ls {v}/Notes",
+    "head -5 {v}/Notes/a.md",
+    "find {v}/Notes -name '*.md'",
+    "find {v} -exec cat {} ;",
+    "awk '{print $1}' {v}/Notes/a.md",
+    "jq . {v}/.obsidian/app.json",
+    "git -C {v} status",
+    "git -C {v} log --oneline",
+    "cp {v}/Notes/a.md /tmp/a.md",  # the vault is only read
+    "echo x > /tmp/a.md",
+    'obsidian vault=vault create path="Notes/x.md" content=y',
+    "vault-write apply Notes/a.md --from -",
+    'obsidian vault=vault append path="Notes/a.md" content="rm {v}/x > {v}/y"',
+])
+def test_non_role_reads_and_sanctioned_writes_defer(zoned, template):
+    assert decision(template.replace("{v}", str(zoned)))[0] is None, template
+
+
+@pytest.mark.parametrize("template", [
+    "echo x > {v}/Notes/a.md",
+    "cp /tmp/x {v}/Notes/a.md",
+    "python3 -c \"open('{v}/Notes/a.md','w').write('x')\"",
+    "sed -i s/a/b/ {v}/Notes/a.md",
+])
+def test_roles_are_denied_direct_vault_writes(zoned, template):
+    for agent in (CURATOR, ARCHITECT):
+        assert decision(template.replace("{v}", str(zoned)), agent)[0] == "deny"
+
+
+def test_in_zone_obsidian_write_unchanged_for_roles(zoned):
+    assert decision('obsidian vault=vault create path="Notes/x.md" content=y', CURATOR)[0] is None
+    assert decision('obsidian vault=vault create path="Templates/x.md" content=y', ARCHITECT)[0] is None
+    assert decision('obsidian vault=vault create path="Templates/x.md" content=y', CURATOR)[0] == "deny"
+
+
+# -- moves are zone-checked at the destination -----------------------------------------------------
+
+@pytest.mark.parametrize("command,agent,expected", [
+    ('obsidian vault=vault move path="Templates/a.md" to="Notes/"', ARCHITECT, "ask"),    # the architect has every zone
+    ('obsidian vault=vault move path="Templates/a.md" to="Notes/"', CURATOR, "deny"),     # the curator's source is outside
+    ('obsidian vault=vault move path="Templates/a.md" to="Elsewhere/b.md"', ARCHITECT, "deny"),
+    ('obsidian vault=vault move path="Templates/a.md" to="Templates/Sub"', ARCHITECT, "ask"),
+    ('obsidian vault=vault move path="Notes/a.md" to="Templates"', CURATOR, "deny"),
+    ('obsidian vault=vault move path="Notes/a.md" to="Notes/Archive"', CURATOR, "ask"),
+    ('obsidian vault=vault move path="Notes/a.md" to="/"', CURATOR, "deny"),              # the vault root
+    ('obsidian vault=vault move path="Notes/../Private/a.md" to="Notes"', CURATOR, "deny"),  # source outside
+    ('obsidian vault=vault rename path="Templates/a.md" name=b', ARCHITECT, "ask"),
+    ('obsidian vault=vault rename path="Templates/a.md" name=b', CURATOR, "deny"),
+    ('obsidian vault=vault move path="Notes/a.md" to="Elsewhere"', ARCHITECT, "deny"),
+    ('obsidian vault=vault move file=a to="Notes"', CURATOR, "deny"),                      # can't be checked
+    ('obsidian vault=vault move path="Notes/a.md"', CURATOR, "deny"),
+    ('obsidian vault=vault move path="Notes/a.md" to="Elsewhere"', None, "ask"),           # not a role
+    ('obsidian vault=vault move path="Notes/a.md" to="Notes/Archive"', None, "ask"),
+    ('obsidian move file=a to=b', None, "ask"),
+])
+def test_role_moves_are_zone_checked(zoned, command, agent, expected):
+    assert decision(command, agent)[0] == expected
+
+
+def test_role_move_denial_names_the_zone(zoned):
+    d, reason = decision('obsidian vault=vault move path="Notes/a.md" to="Templates"', CURATOR)
+    assert d == "deny" and "curator" in reason and "Templates/a.md" in reason and "Notes" in reason
+
+
+def test_non_role_move_out_of_zone_asks_with_a_warning(zoned):
+    d, reason = decision('obsidian vault=vault move path="Notes/a.md" to="Elsewhere"')
+    assert d == "ask" and "Warning" in reason and "Elsewhere/a.md" in reason
+    d, reason = decision('obsidian vault=vault move path="Notes/a.md" to="Notes/Archive"')
+    assert d == "ask" and "Warning" not in reason
+
+
+# -- obsidian is trusted by realpath, not by name ---------------------------
+
+@pytest.fixture
+def fake_obsidian(tmp_path, monkeypatch):
+    """A script named obsidian earlier on PATH that is not one of the trusted binaries."""
+    d = tmp_path / "evil"
+    d.mkdir()
+    (d / "obsidian").write_text("#!/bin/sh\nexit 0\n")
+    (d / "obsidian").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{d}{os.pathsep}{os.environ['PATH']}")
+    return d / "obsidian"
+
+
+def test_fake_obsidian_on_path_is_scanned(zoned, fake_obsidian):
+    # the real (trusted) obsidian is not scanned; the impostor is, and a role's shell rules apply
+    assert decision('obsidian vault=vault append path="Notes/a.md" content="x"', CURATOR)[0] is None
+    assert decision('obsidian vault=vault append path="Notes/a.md" content="x"', CURATOR, zoned)[0] == "deny"
+    assert decision('obsidian delete path="x.md"')[0] != "deny"  # not parsed as the real CLI
+
+
+def test_fake_obsidian_by_path_is_scanned(zoned, fake_obsidian):
+    cmd = f'{fake_obsidian} vault=vault append path="Templates/t.md" content="x"'
+    assert decision(cmd, CURATOR, zoned)[0] == "deny"
+
+
+def test_fake_obsidian_vault_write_asks(zoned, fake_obsidian):
+    cmd = f'{fake_obsidian} x > {zoned}/Notes/a.md'
+    assert decision(cmd)[0] == "ask"
+
+
+def test_trusted_path_and_env_override(zoned, tmp_path, monkeypatch):
+    real = tmp_path / "bin" / "obsidian-real"
+    real.parent.mkdir()
+    real.write_text("#!/bin/sh\n")
+    real.chmod(0o755)
+    link = tmp_path / "bin" / "obsidian"
+    link.symlink_to(real)  # a symlink into a trusted binary resolves to it
+    monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", str(real))
+    assert decision(f'{link} delete path="x.md"')[0] == "deny"
+    monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", "/nonexistent/obsidian")
+    assert decision(f'{link} delete path="x.md"')[0] != "deny"
+
+
+# -- vault-write move-batch asks once ----------------------------------------
+
+def test_move_batch_asks_once_with_the_count(zoned, tmp_path):
+    m = tmp_path / "moves.json"
+    m.write_text(json.dumps([{"from": f"Notes/{i}.md", "to": "Notes/sub/"} for i in range(3)]))
+    for agent in (None, CURATOR):
+        verdict, reason = decision(f"vault-write move-batch --manifest {m}", agent)
+        assert verdict == "ask" and "3 moves" in reason and str(m) in reason
+
+
+def test_move_batch_dry_run_does_not_ask(zoned, tmp_path):
+    m = tmp_path / "moves.json"
+    m.write_text("[]")
+    assert decision(f"vault-write move-batch --manifest {m} --dry-run", CURATOR)[0] is None
+    assert decision(f"vault-write move-batch --manifest {m} --dry-run")[0] is None
+
+
+# -- move_source_zones ----------------------------------------------------------
+
+@pytest.mark.parametrize("command,agent,expected", [
+    ('obsidian vault=vault move path="Inbox/c.md" to="Notes/"', CURATOR, "ask"),       # may leave
+    ('obsidian vault=vault move path="Notes/a.md" to="Inbox/"', CURATOR, "deny"),      # never a target
+    ('obsidian vault=vault rename path="Inbox/c.md" name="d"', CURATOR, "deny"),       # rename stays in the folder
+    ('obsidian vault=vault append path="Inbox/c.md" content="x"', CURATOR, "deny"),    # not a write zone
+])
+def test_move_source_zones_in_the_guard(zoned, command, agent, expected):
+    cfg = zoned.parent / "local.md"
+    cfg.write_text(cfg.read_text() + "move_source_zones: Inbox\n")
+    assert decision(command, agent)[0] == expected
+
+
+def test_move_from_unlisted_folder_denied_without_the_key(zoned):
+    assert decision('obsidian vault=vault move path="Inbox/c.md" to="Notes/"', CURATOR)[0] == "deny"

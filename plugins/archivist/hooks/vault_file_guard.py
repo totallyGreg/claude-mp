@@ -11,6 +11,9 @@ Plugin agents can't carry their own hooks, so the role split is enforced here by
 - archivist:archivist-architect, outside the write zones  -> deny
 - any other caller (main thread, other agents)           -> ask (vault notes go through the
                                                              archivist and `vault-write`)
+Any caller writing the zone config (~/.config/archivist/) -> deny: it is user-only (write_rules.py).
+Read, or Grep with output_mode content, on a path inside untrusted_zones -> ask for the main session, deny for any
+subagent (raw web clippings may carry prompt injection). Other reads: no decision.
 Files outside the vault, or no archivist config: no decision.
 """
 
@@ -19,14 +22,25 @@ import sys
 from pathlib import Path
 
 from obsidian_guard import load_vault_write
+from write_rules import file_decision, for_caller, untrusted_file_decision
 
 ARCHITECT = "archivist:archivist-architect"
 
 
 def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
     tool_input = payload.get("tool_input") or {}
+    tool = payload.get("tool_name")
+    if tool in ("Read", "Grep"):
+        target = tool_input.get("file_path") or tool_input.get("path")
+        if not target or cfg is None or (tool == "Grep" and tool_input.get("output_mode") != "content"):
+            return None
+        return for_caller(untrusted_file_decision(target, cfg), payload.get("agent_type"))
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
-    if not target or vw is None:
+    if not target:
+        return None
+    if denied := file_decision(target):
+        return denied
+    if vw is None:
         return None
     root: Path = cfg["root"]
     p = Path(target).expanduser().resolve()

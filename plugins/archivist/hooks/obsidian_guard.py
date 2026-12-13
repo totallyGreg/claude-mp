@@ -25,7 +25,15 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
 - obsidian move/rename/command/template:insert/history:restore/sync:restore,
   base:create, plugin and theme installs   -> ask (move/rename warn when Obsidian won't
                                               update links on its own: it would wait on a dialog)
-- rm / mv on a path inside the vault       -> ask
+- obsidian move/rename by an archivist role -> the source and destination are zone-checked against the
+                                              role's zones (out of zone: deny; the source may instead be in move_source_zones); other callers get the
+                                              ask above plus a warning when the destination is outside
+- any command that writes ~/.config/archivist (the zone config), by any caller -> deny. It is user-only:
+  an agent must not widen its own zones. Reads stay allowed (write_rules.py)
+- any other command that writes into the vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
+  checkout, a script that names the vault path) from a non-role caller -> ask (write_rules.py)
+- obsidian read (path= or file=) or a shell reader (cat, head, grep, sed, < …) of a note in
+  untrusted_zones, main session -> ask, subagents -> deny (raw web clippings; write_rules.py). Missing key: no change
 
 Archivist agents (agent_type archivist:archivist = curator, archivist:archivist-architect =
 architect) get their role's zones (vault-write's role_zones) and a closed list in the vault:
@@ -45,15 +53,23 @@ the normal permission flow.
 import json
 import os
 import re
+import shutil
 import shlex
 import sys
 import unicodedata
 import importlib.util
 from importlib.machinery import SourceFileLoader
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 OPERATORS = {";", "&", "&&", "|", "||", "\n", "(", ")"}
 OBSIDIAN = {"obsidian", "obsidian-cli"}
+# The real Obsidian CLI binaries, trusted by realpath (a program merely named `obsidian` is not).
+# Override on other machines with ARCHIVIST_OBSIDIAN_BINS (colon-separated paths); it replaces these.
+OBSIDIAN_BINS = ("/opt/homebrew/bin/obsidian",
+                 "~/Applications/Comm/Written/Obsidian.app/Contents/MacOS/obsidian",
+                 "~/Applications/Comm/Written/Obsidian.app/Contents/MacOS/obsidian-cli",
+                 "/Applications/Obsidian.app/Contents/MacOS/obsidian",
+                 "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli")
 SHELLS = {"sh", "bash", "zsh"}
 WRAPPERS = {"timeout", "env", "nice", "nohup", "command", "exec", "sudo", "xargs", "time"}
 # Wrapper options that take a separate value (`nice -n 5`, `xargs -I {}`, `sudo -u bob`)
@@ -119,7 +135,7 @@ def segments(command: str) -> list[list[str]]:
     out, cur = [], []
     try:
         for tok in lex:
-            if tok in OPERATORS or set(tok) <= set(";&|()"):
+            if tok in OPERATORS or (tok and set(tok) <= set(";&|()")):  # an empty "" argument is not an operator
                 out.append(cur)
                 cur = []
             else:
@@ -314,6 +330,44 @@ def check_kplex(args: list[str], vault: str | None, cfg) -> tuple[str, str] | No
     return None
 
 
+def moved_paths(sub: str, params: dict[str, str]) -> list[str]:
+    """[source, destination] vault paths of an `obsidian move` (path=, to=) or `rename` (path=, name=);
+    [] when a part is missing (a file=<name> link can't be zone-checked)."""
+    path = params.get("path", "").lstrip("/")
+    if sub == "move" and path and params.get("to"):
+        to = params["to"].strip("/")
+        return [path, to if to.endswith(".md") else (PurePosixPath(to) / os.path.basename(path)).as_posix()]
+    if sub == "rename" and path and params.get("name"):
+        name = params["name"] if os.path.splitext(params["name"])[1] else params["name"] + os.path.splitext(path)[1]
+        return [path, Path(path).with_name(name).as_posix()]
+    return []
+
+
+def is_move_source(path: str, vw, cfg, role: str) -> bool:
+    try:
+        return vw.move_source_ok(cfg, vw.resolve_note(cfg, path)[1], role)
+    except Exception:
+        return False  # zone_check reports it
+
+
+def move_zone_problem(sub: str, args: list[str], vw, cfg, role: str | None) -> str | None:
+    """Why a move or rename leaves the write zones, or None. A role needs both ends spelled out and
+    inside its zones; for other callers the answer only becomes a warning on the ask."""
+    paths = moved_paths(sub, kv(args))
+    if not paths:
+        return (f"Archivist policy: obsidian {sub} needs path= and {'to=' if sub == 'move' else 'name='} so the "
+                "zones can be checked (a file= name can't be)." if role else None)
+    if vw is None:
+        return None
+    for n, p in enumerate(paths):
+        if n == 0 and role and cfg.get("move_sources") and is_move_source(p, vw, cfg, role):
+            continue  # a move-source zone may be left, never written into
+        d = zone_check(sub, p, vw, cfg, role)
+        if d and d[0] == "deny":
+            return d[1]
+    return None
+
+
 def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[str, str] | None:
     i = next((k for k, t in enumerate(rest) if "=" not in t), None)  # skip vault=… style options
     sub, args = (rest[i], rest[i + 1:]) if i is not None else ("", [])
@@ -326,11 +380,20 @@ def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[s
         return "ask", "obsidian delete moves a note to Obsidian's trash; confirm the delete."
     if sub in DENY:
         return "deny", DENY[sub]
+    if sub == "read" and cfg:
+        from write_rules import untrusted_cli_read  # lazy: write_rules imports this module
+        return untrusted_cli_read(kv(args), cfg)
     if sub == "create" and "overwrite" in args:
         return "deny", "obsidian create … overwrite is blocked by the archivist guard; use `vault-write apply --base <hash>`."
-    if sub in ("move", "rename") and cfg and not links_auto_update(cfg):
-        return "ask", (ASK[sub] + " Settings → Files and links → Automatically update internal links is off, so "
-                       "Obsidian will ask about link updates in a dialog and the command waits until someone answers.")
+    if sub in ("move", "rename") and cfg:
+        problem = move_zone_problem(sub, args, vw, cfg, role)
+        if problem and role:
+            return "deny", problem
+        warning = f" Warning: {problem}" if problem else ""
+        if not links_auto_update(cfg):
+            return "ask", (ASK[sub] + warning + " Settings → Files and links → Automatically update internal links is off, so "
+                           "Obsidian will ask about link updates in a dialog and the command waits until someone answers.")
+        return "ask", ASK[sub] + warning
     if sub in ASK:
         return "ask", ASK[sub]
     if sub in WRITES or sub in DAILY_WRITES or sub == "task":
@@ -362,12 +425,8 @@ def cli_targets(rest: list[str], vw, cfg) -> list[str]:
         except (json.JSONDecodeError, AttributeError):
             target = None
         return [target.lstrip("/")] if isinstance(target, str) and target else []
-    if sub == "move" and path and params.get("to"):
-        to = params["to"].strip("/")
-        return [path, to if to.endswith(".md") else f"{to}/{os.path.basename(path)}"]
-    if sub == "rename" and path and params.get("name"):
-        name = params["name"] if os.path.splitext(params["name"])[1] else params["name"] + os.path.splitext(path)[1]
-        return [path, Path(path).with_name(name).as_posix()]
+    if sub in ("move", "rename"):
+        return moved_paths(sub, params)
     return []
 
 
@@ -387,9 +446,29 @@ def _expand(tok: str) -> str:
     return os.path.expanduser(os.path.expandvars(tok))
 
 
+# The only plugin code the guard trusts, exact files by realpath. Everything else in the plugin
+# directory is untrusted (and write-protected, see write_rules.plugin_decision).
+TRUSTED_FILES = ("bin/vault-write",
+                 "skills/vault-architect/scripts/analyze_vault.py",
+                 "skills/vault-architect/scripts/validate_frontmatter.py",
+                 "skills/vault-curator/scripts/check_collection_health.py",
+                 "skills/vault-curator/scripts/check_merge_preserved.py",
+                 "skills/vault-curator/scripts/check_stale_names.py",
+                 "skills/vault-curator/scripts/detect_schema_drift.py",
+                 "skills/vault-curator/scripts/extract_section_to_meeting.py",
+                 "skills/vault-curator/scripts/find_related.py",
+                 "skills/vault-curator/scripts/find_similar_notes.py",
+                 "skills/vault-curator/scripts/generate_canvas.py",
+                 "skills/vault-curator/scripts/merge_notes.py",
+                 "skills/vault-curator/scripts/noise_counts.py",
+                 "skills/vault-curator/scripts/redirect_links.py",
+                 "skills/vault-curator/scripts/suggest_properties.py")
+
+
 def plugin_program(toks: list[str], cwd: Path) -> str | None:
-    """The archivist program this segment runs: `vault-write` (on PATH or the plugin's bin/), or a
-    script inside the plugin run directly, by python, or by `uv run`. None for anything else."""
+    """The trusted archivist program this segment runs (TRUSTED_FILES, by realpath), directly, by python,
+    or by `uv run`. A bare `vault-write` is looked up on PATH, so a copy earlier on PATH is not trusted.
+    None for anything else, including any other file inside the plugin."""
     args, prog = toks, os.path.basename(toks[0])
     if prog in ("uv", "uvx"):
         args = args[1:]
@@ -405,10 +484,61 @@ def plugin_program(toks: list[str], cwd: Path) -> str | None:
             args = args[1:]
     if not args:
         return None
-    if args is toks and args[0] == "vault-write":
-        return "vault-write"
-    p = (cwd / _expand(args[0])).resolve()
-    return str(p) if p.is_file() and _inside(p, PLUGIN) else None
+    word = _expand(args[0])
+    if args is toks and "/" not in word:
+        found = shutil.which(word)
+        p = Path(found) if found else None
+    else:
+        p = cwd / word
+    try:
+        real = os.path.realpath(p) if p else None
+    except (OSError, ValueError):
+        return None
+    trusted = {os.path.realpath(PLUGIN / rel) for rel in TRUSTED_FILES}
+    return real if real in trusted else None
+
+
+def trusted_obsidian(tok: str, cwd: Path) -> bool:
+    """True when `tok` (a program word) is the real Obsidian CLI: named obsidian and, by realpath,
+    one of OBSIDIAN_BINS (or ARCHIVIST_OBSIDIAN_BINS). A bare name is looked up on PATH, so a fake
+    `obsidian` earlier on PATH is not trusted. Never executes anything."""
+    if os.path.basename(tok).lower() not in OBSIDIAN:
+        return False
+    word = _expand(tok)
+    if "/" in word:
+        found = str(cwd / word)
+    else:
+        found = shutil.which(word)
+    if not found:
+        return False
+    try:
+        real = os.path.realpath(found)
+        env = os.environ.get("ARCHIVIST_OBSIDIAN_BINS")
+        bins = [b for b in env.split(os.pathsep) if b] if env is not None else OBSIDIAN_BINS
+        return real in {os.path.realpath(os.path.expanduser(b)) for b in bins}
+    except (OSError, ValueError):
+        return False
+
+
+def move_batch_decision(toks: list[str], cwd: Path) -> tuple[str, str] | None:
+    """`vault-write move-batch` moves many notes under one snapshot: ask once, not per move.
+    A --dry-run changes nothing and passes."""
+    real = plugin_program(toks, cwd)
+    if not real or not real.endswith(os.path.join("bin", "vault-write")) or "move-batch" not in toks or "--dry-run" in toks:
+        return None
+    path, count = None, "an unknown number of"
+    for i, t in enumerate(toks):
+        if t == "--manifest" and i + 1 < len(toks):
+            path = toks[i + 1]
+        elif t.startswith("--manifest="):
+            path = t.split("=", 1)[1]
+    if path:
+        try:
+            count = str(len(json.loads((cwd / _expand(path)).read_text(encoding="utf-8"))))
+        except (OSError, ValueError, TypeError):
+            pass
+    return "ask", (f"vault-write move-batch moves {count} moves from the manifest {path or '(none given)'} "
+                   "under one snapshot and rewrites links; confirm once. Use --dry-run to preview.")
 
 
 def check_role_flag(toks: list[str], role: str) -> tuple[str, str] | None:
@@ -453,6 +583,10 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
     """The decision for `command`; `writes` collects the vault paths its `obsidian` calls write."""
     root = cfg["root"] if cfg else None
     cwd = cwd or Path.cwd()
+    if depth == 0:  # the whole command, before it is unwrapped; write_rules unwraps it itself
+        from write_rules import config_decision, plugin_decision  # lazy: write_rules imports this module
+        if decision := config_decision(command, cwd) or plugin_decision(command, cwd):
+            return decision
     command = strip_quoted_heredocs(command)
     # Command substitution runs a command the guard can't see whole. Checked on the text, because
     # shlex splits an unquoted `$(` into separate tokens.
@@ -470,9 +604,11 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
         prog = os.path.basename(toks[0])
         if prog in SHELLS and "-c" in toks[1:-1] and depth < 3:
             decision = check(toks[toks.index("-c") + 1], vw, cfg, depth + 1, role, cwd, writes)
+        elif (mb := move_batch_decision(toks, cwd)):
+            decision = (role and root and check_role_flag(toks, role)) or mb
         elif prog == "eval" and depth < 3:
             decision = check(" ".join(toks[1:]), vw, cfg, depth + 1, role, cwd, writes)
-        elif prog.lower() in OBSIDIAN:
+        elif trusted_obsidian(toks[0], cwd):
             decision = check_obsidian(toks[1:], vw, cfg, role)
             if writes is not None and not (decision and decision[0] == "deny"):
                 writes += cli_targets(toks[1:], vw, cfg)
@@ -484,22 +620,16 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
             decision = check_role_flag(toks, role)
         elif role and root:
             decision = check_role_shell(toks, role, cwd, root)
-        elif prog in ("rm", "mv") and root:
-            decision = None
-            for t in toks[1:]:
-                if t.startswith("-"):
-                    continue
-                try:
-                    p = Path(t).expanduser().resolve()
-                except (OSError, RuntimeError):
-                    continue
-                if p == root or root in p.parents:
-                    decision = "ask", f"{prog} touches the Obsidian vault ({t}); confirm, or use Obsidian / vault-write."
-                    break
         else:
             decision = None
         if decision:
             return decision
+    if depth == 0 and root:
+        from write_rules import untrusted_read_decision, vault_decision
+        if decision := untrusted_read_decision(command, cwd, cfg):
+            return decision
+        if not role:  # roles are held to obsidian / vault-write by check_role_shell
+            return vault_decision(command, cwd, root)
     return None
 
 
@@ -510,12 +640,13 @@ def main() -> int:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
     role = ROLES.get(payload.get("agent_type") or "")
-    if not role and "obsidian" not in command and not any(w in command for w in ("rm", "mv")):
-        return 0
     vw, cfg = load_vault_write()
     cwd = Path(payload["cwd"]).expanduser().resolve() if payload.get("cwd") else None
     writes: list[str] = []
     decision = check(command, vw, cfg, role=role, cwd=cwd, writes=writes)
+    if decision:
+        from write_rules import for_caller  # lazy: write_rules imports this module
+        decision = for_caller(decision, payload.get("agent_type"))
     if cfg and writes and not (decision and decision[0] == "deny"):
         record_cli_writes(writes, vw, cfg)  # an "ask" the user declines leaves an entry; the audit errs lenient there
     if decision:

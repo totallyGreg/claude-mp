@@ -51,3 +51,36 @@ def test_outside_vault_untouched(vault, tmp_path):
 def test_no_config_untouched(tmp_path, monkeypatch):
     monkeypatch.setenv("ARCHIVIST_LOCAL_MD", str(tmp_path / "missing.md"))
     assert decide(tmp_path / "vault" / "Notes" / "a.md") is None
+
+
+# -- zone config is user-only ----------------------------------------------------------------------
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    h = tmp_path / "home"
+    (h / ".config" / "archivist").mkdir(parents=True)
+    (h / ".config" / "archivist" / "local.md").write_text("vault_path: x\n")
+    (h / "link").symlink_to(h / ".config" / "archivist")
+    monkeypatch.setenv("HOME", str(h))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    return h
+
+
+@pytest.mark.parametrize("agent", [None, "archivist:archivist", "archivist:archivist-architect"])
+@pytest.mark.parametrize("tool", ["Write", "Edit", "NotebookEdit"])
+def test_zone_config_is_denied_to_every_caller(vault, home, agent, tool):
+    for target in (home / ".config" / "archivist" / "local.md",
+                   home / ".config" / "archivist" / "new.md",      # a file that doesn't exist yet
+                   home / "link" / "local.md",                      # through a symlink
+                   home / ".config" / ".." / ".config" / "archivist" / "local.md"):
+        assert decide(target, agent, tool) == "deny", target
+
+
+def test_zone_config_override_path_is_protected(vault, tmp_path):
+    # the fixture's ARCHIVIST_LOCAL_MD
+    assert decide(tmp_path / "local.md", "archivist:archivist-architect") == "deny"
+
+
+def test_other_config_files_untouched(vault, home):
+    assert decide(home / ".config" / "other" / "x.md") is None
+    assert decide(home / ".config" / "archivist-notes.md") is None

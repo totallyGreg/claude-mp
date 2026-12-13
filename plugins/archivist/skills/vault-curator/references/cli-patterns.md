@@ -66,6 +66,7 @@ Rules for the archivist:
 | A list property | add `type=list` (otherwise the value is stored as text); commas can't be escaped inside a list value |
 | Append a line to today's daily note | `obsidian vault=… append path="<daily_notes.today>" content="…"` (path from `vault-write config`) |
 | Move or rename a note | `obsidian vault=… move path="…" to="…"` / `… rename path="…" name=…`. The guard asks first |
+| Move or rename several notes at once | Write a manifest `[{"from": "…", "to": "…" or "folder/"}]`, run `vault-write move-batch --manifest m.json --dry-run`, show the table, then run it without `--dry-run`. One confirmation, one snapshot, links rewritten, all or nothing; both ends must be in your zones |
 | A new note from a Templater template (runs the template's code, like Obsidian does) | `obsidian vault=… templater:create-from-template template="<template path>" file="<new note path>"` |
 | Run a QuickAdd choice | `obsidian vault=… quickadd:run choice="…" verify`: `verify` reports the file and its `effect` (created/changed/unchanged/unknown). Without it, `ok:true` only means the choice didn't abort |
 
