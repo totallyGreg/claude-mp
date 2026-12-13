@@ -108,10 +108,11 @@ free, no server to start, and reproducible with `-g` (greedy).
   fallback for any of these when oMLX is down.
 - **Keep the oMLX tiers for** long inputs (over 8K), reasoning, code, world
   knowledge and shell. Keep `decide --choices` (d3-flash) for accuracy-critical
-  classification for now: `fm` lost to the earlier chat-model `decide` in
-  derivation 10 (type 45 vs 38, area 54 vs 44 of 62), `fm` vs d3-flash is
-  unmeasured, and macOS is now 27.2.1 (possibly a new on-device model); re-test
-  tracked in [#287](https://github.com/totallyGreg/claude-mp/issues/287).
+  classification (fixed labels): on macOS 27.2.1 d3-flash scored type 50 and
+  area 52 of 62 against `fm`'s 38 and 44, unchanged from derivation 10
+  (derivation 21, [#287](https://github.com/totallyGreg/claude-mp/issues/287)).
+  `fm` stays first for picks among descriptive names that need a `none`:
+  4/4 vs d3-flash's 3/4 on a small set (indicative; re-test on 20+ items).
 - **Prerequisites and failure modes.** Each Mac needs a one-time
   `sudo fm license` (user-run). Without it `fm` prints a legal notice and
   **exits 0**, so check that the output is the expected JSON, not the exit
@@ -763,6 +764,32 @@ Machine: Apple M5 Pro, 64 GB unified memory.
     `integrations.splash_kv_format`). Not installed or measured yet. Next
     on ds5: that port with 4-bit KV, else a higher ceiling or a smaller
     model (Qwen3.6-35B-A3B, 21 GB).
+
+21. **Apple `fm` vs d3-flash for classification (2026-12-12, fm-first section
+    kept, [#287](https://github.com/totallyGreg/claude-mp/issues/287)).** macOS
+    27.2.1, on-device `instruct_3b` (assetIDs: generic_3b 103404, draft 205144,
+    tokenizer 205140; derivation 10 recorded none). Same 62 BACKLOG items
+    (AudiobookOCD f901fe8) and `eval_decide.py` wording; `fm` greedy with an
+    enum, d3-flash via `/v1/decisions` with the criterion as `instructions`;
+    two runs each, identical:
+
+    | Per call | type | area | median | p90 |
+    |---|---|---|---|---|
+    | `d3-flash-oQ8e` `/v1/decisions` | **50** | **52** | 0.16 s | 0.19 s |
+    | Apple `fm` | 38 | 44 | 0.36 s | 0.40 s |
+
+    - `fm`'s counts equal derivation 10's (38/44) and are 12 and 8 items below
+      d3-flash, well past noise. The chat `:decide` model was not re-run (no structured
+      output under Splash on this Mac, derivation 20). d3-flash latency is in-process HTTP; `fm` includes
+      process spawn, so latency is not like-for-like.
+    - Target selection, 14 descriptive names including `none`, 4 items with
+      orchestrator-written summaries (indicative only): `fm` 4/4, d3-flash 3/4
+      (d3-flash picked `archivist` for an off-topic zero-trust article, both
+      runs).
+    - Result: keep `decide --choices` (d3-flash) for accuracy-critical
+      fixed-label classification; keep `fm` first for descriptive-name picks
+      that need `none`. Re-test target selection on 20+ real clips with several
+      `none` before widening either way.
 
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 
