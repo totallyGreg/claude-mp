@@ -153,7 +153,7 @@ function run(argv) {
                 result = getSystemHealth(doc, taskQuery);
                 break;
             case 'ai-agent-tasks':
-                result = getAIAgentTasks(doc, taskQuery, args.tag || 'AI Agent', args.childTag);
+                result = getAIAgentTasks(doc, taskQuery, args.tag || 'AI Agent 🤖', args.childTag);
                 break;
             case 'repeating-tasks':
                 result = getRepeatingTasksWithCadence(doc, taskQuery, args.days || 90);
@@ -567,7 +567,7 @@ function getHelp() {
             'perspective-inventory': 'List custom perspectives with GTD gap analysis',
             'perspective-rules': 'Show filter rules for a named perspective (--name <name>)',
             'system-health': 'Aggregated GTD system health score and alerts (includes perspective gaps)',
-            'ai-agent-tasks': 'Tasks tagged AI Agent grouped by project with progress (--tag <name>, --child-tag <name>)',
+            'ai-agent-tasks': 'Tasks tagged AI Agent 🤖 grouped by project with progress (--tag <name>, --child-tag <name>)',
             'repeating-tasks': 'Active tasks with repeat rule + completion cadence vs intended interval (--days <N>, default 90)',
             'analyze-projects': 'Batch project sweep: stalled, neglected, overdue accumulation, near-duplicates (--threshold <N>, default 30)',
             'tagged-tasks': 'Tasks with a specific tag grouped by project with progress (--tag <name>, --child-tag <name>)'
