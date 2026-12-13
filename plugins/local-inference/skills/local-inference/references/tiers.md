@@ -94,6 +94,33 @@ presence_penalty 1.5`. `decide` sets only `temperature 0` (no penalty: a
 1–3-token constrained answer has nothing to repeat).
 Sampling is per model family, which is why it lives in the profile, not the template.
 
+## fm first (Apple Foundation Models)
+
+**Rule:** before reaching for an oMLX tier, consider `fm`
+(`fm respond --no-stream -g [--schema f.json]`): always available, on-device,
+free, no server to start, and reproducible with `-g` (greedy).
+
+- **Use `fm` first for** small structured output from short input that fits
+  its 8K context: an enum pick among descriptive names (it chose descriptive
+  target names reproducibly with `-g --schema` in the triage-clips target
+  step), a few JSON fields, tagging or summarizing one short note;
+  images, OCR and barcodes (the `see` tier already does this); and as the
+  fallback for any of these when oMLX is down.
+- **Keep the oMLX tiers for** long inputs (over 8K), reasoning, code, world
+  knowledge and shell. Keep `decide --choices` (d3-flash) where classification
+  accuracy matters: it measured more accurate than `fm` (derivation 10: type
+  45 vs 38, area 54 vs 44 of 62).
+- **Prerequisites and failure modes.** Each Mac needs a one-time
+  `sudo fm license` (user-run). Without it `fm` prints a legal notice and
+  **exits 0**, so check that the output is the expected JSON, not the exit
+  code. `--schema` takes Apple's schema dialect
+  ([apple-fm.md](apple-fm.md)). oMLX can lack xgrammar ("Structured output is
+  unavailable: xgrammar failed to load in this build"), which makes chat-model
+  `--schema` and `--chat` return 400; `fm --schema` is then the working
+  structured-JSON path.
+
+Added 2026-12-12 at the user's request; facts verified the same day.
+
 ## How the choices were derived
 
 Machine: Apple M5 Pro, 64 GB unified memory.
