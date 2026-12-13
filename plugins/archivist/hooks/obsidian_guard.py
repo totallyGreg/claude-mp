@@ -32,6 +32,8 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
   an agent must not widen its own zones. Reads stay allowed (write_rules.py)
 - any other command that writes into the vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
   checkout, a script that names the vault path) from a non-role caller -> ask (write_rules.py)
+- obsidian read (path= or file=) or a shell reader (cat, head, grep, sed, < …) of a note in
+  untrusted_zones, by any caller -> ask (raw web clippings; write_rules.py). Missing key: no change
 
 Archivist agents (agent_type archivist:archivist = curator, archivist:archivist-architect =
 architect) get their role's zones (vault-write's role_zones) and a closed list in the vault:
@@ -378,6 +380,9 @@ def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[s
         return "ask", "obsidian delete moves a note to Obsidian's trash; confirm the delete."
     if sub in DENY:
         return "deny", DENY[sub]
+    if sub == "read" and cfg:
+        from write_rules import untrusted_cli_read  # lazy: write_rules imports this module
+        return untrusted_cli_read(kv(args), cfg)
     if sub == "create" and "overwrite" in args:
         return "deny", "obsidian create … overwrite is blocked by the archivist guard; use `vault-write apply --base <hash>`."
     if sub in ("move", "rename") and cfg:
@@ -619,9 +624,12 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
             decision = None
         if decision:
             return decision
-    if depth == 0 and root and not role:  # roles are held to obsidian / vault-write by check_role_shell
-        from write_rules import vault_decision
-        return vault_decision(command, cwd, root)
+    if depth == 0 and root:
+        from write_rules import untrusted_read_decision, vault_decision
+        if decision := untrusted_read_decision(command, cwd, cfg):
+            return decision
+        if not role:  # roles are held to obsidian / vault-write by check_role_shell
+            return vault_decision(command, cwd, root)
     return None
 
 

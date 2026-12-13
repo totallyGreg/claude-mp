@@ -28,6 +28,11 @@ designated_output_zones: 800 Generated/
 <!-- Folders notes may be moved OUT of by move-batch (e.g. a raw-capture inbox). Never a write target. -->
 <!-- move_source_zones: Inbox/ -->
 
+<!-- Folders of raw web clippings (untrusted: possible prompt injection). The guard hooks ask before any -->
+<!-- agent reads a note there (obsidian read, the Read tool, cat/head/grep/sed …); triage-clips, listing -->
+<!-- names, search and moves are not asked. Leave it out and nothing changes. -->
+<!-- untrusted_zones: Inbox/ -->
+
 
 <!-- ============================================================ -->
 <!-- OPTION B: Multiple vaults (named-profile format)             -->

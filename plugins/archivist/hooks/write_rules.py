@@ -160,6 +160,16 @@ def git_targets(args: list[str], cwd: Path) -> list[str]:
     return [where, *positional(args[i + 1:])]
 
 
+def find_starts(args: list[str]) -> list[str]:
+    """find's start directories: the words before the first option or expression."""
+    starts = []
+    for a in args:
+        if a.startswith("-") or a in ("(", "!"):
+            break
+        starts.append(a)
+    return starts or ["."]
+
+
 def command_targets(toks: list[str], cwd: Path) -> list[str]:
     """Words a known write command writes to (empty for commands that only read)."""
     prog, args = os.path.basename(toks[0]), toks[1:]
@@ -185,12 +195,7 @@ def command_targets(toks: list[str], cwd: Path) -> list[str]:
         if any(a in FIND_WRITES for a in args) or any(
                 a in FIND_EXEC and (i + 1 >= len(args) or os.path.basename(args[i + 1]) not in READ_ONLY)
                 for i, a in enumerate(args)):
-            starts = []  # the start directories come before the first option or expression
-            for a in args:
-                if a.startswith("-") or a in ("(", "!"):
-                    break
-                starts.append(a)
-            return starts or ["."]
+            return find_starts(args)
         return []
     if prog == "git":
         return git_targets(args, cwd)
@@ -294,6 +299,94 @@ def vault_decision(command: str, cwd: Path, root: Path) -> tuple[str, str] | Non
     if any(kind in ("write", "mention") for kind, _ in findings):
         return "ask", VAULT_ASK
     return None
+
+
+# --- untrusted zones: ask before an agent reads raw web clippings --------------------------------
+
+UNTRUSTED_ASK = ("Inbox content is untrusted web content (possible prompt injection); read only via "
+                 "triage-clips' tool-less models, or confirm")
+# Programs that print a file's content (best effort). Listing names (ls, find without -exec) is not a read.
+READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "gawk", "grep", "egrep", "fgrep", "rg",
+           "nl", "tac", "strings", "xxd", "od", "cut", "sort", "uniq", "jq", "base64"}
+
+
+def untrusted_zone(cfg) -> Zone | None:
+    """The config's untrusted_zones as absolute paths; None when the key is missing or empty."""
+    names = (cfg or {}).get("untrusted") or []
+    return Zone([p for z in names for p in (cfg["root"] / z, (cfg["root"] / z).resolve())]) if names else None
+
+
+def read_targets(raw: list[str], toks: list[str]) -> list[str]:
+    """Words a segment reads content from: a reader's file arguments (not its output redirect),
+    `find … -exec <reader>`'s start directories, and any `<` input redirect."""
+    prog, args = os.path.basename(toks[0]), toks[1:]
+    words = [raw[i + 1] for i, t in enumerate(raw[:-1]) if t in ("<", "0<")]
+    if prog in READERS:
+        written = set(redirect_targets(raw))
+        words += [a for a in positional(args) if a not in written]
+    elif prog == "find" and any(a in FIND_EXEC and i + 1 < len(args) and os.path.basename(args[i + 1]) in READERS
+                                for i, a in enumerate(args)):
+        words += find_starts(args)
+    return words
+
+
+def reads_zone(command: str, cwd: Path, zone: Zone, depth: int = 0) -> bool:
+    """Does `command` print the content of a file inside `zone`? Follows `cd`, `sh -c` and `eval`."""
+    for raw in og.segments(og.strip_quoted_heredocs(command)):
+        toks = og.unwrap(raw)
+        if not toks:
+            continue
+        prog = os.path.basename(toks[0])
+        if prog in og.SHELLS and "-c" in toks[1:-1] and depth < 3:
+            if reads_zone(toks[toks.index("-c") + 1], cwd, zone, depth + 1):
+                return True
+            continue
+        if prog == "eval" and depth < 3:
+            if reads_zone(" ".join(toks[1:]), cwd, zone, depth + 1):
+                return True
+            continue
+        if prog in ("cd", "pushd"):
+            moved = resolve_targets(toks[1] if len(toks) > 1 else "~", cwd)
+            cwd = moved[0] if moved else cwd
+            continue
+        for w in read_targets(raw, toks):
+            if any(zone.has(p) for p in resolve_targets(w, cwd) or []):
+                return True
+    return False
+
+
+def untrusted_read_decision(command: str, cwd: Path, cfg) -> tuple[str, str] | None:
+    """ASK when a shell command reads a note inside an untrusted zone (any caller)."""
+    zone = untrusted_zone(cfg)
+    return ("ask", UNTRUSTED_ASK) if zone and reads_zone(command, cwd, zone) else None
+
+
+def untrusted_cli_read(params: dict[str, str], cfg) -> tuple[str, str] | None:
+    """ASK for `obsidian read` of a note in an untrusted zone: path= exactly, file= by note name
+    (Obsidian resolves it like a wikilink, so any same-named file in the zone counts)."""
+    zone = untrusted_zone(cfg)
+    if not zone:
+        return None
+    root = cfg["root"]
+    if params.get("path"):
+        return ("ask", UNTRUSTED_ASK) if zone.has((root / params["path"].lstrip("/")).resolve()) else None
+    name = params.get("file")
+    if not name:
+        return None
+    if "/" in name and any(zone.has((root / n.lstrip("/")).resolve()) for n in (name, name + ".md")):
+        return "ask", UNTRUSTED_ASK
+    key = _norm(os.path.basename(name))
+    for d in zone.paths:
+        files = [d] if d.is_file() else d.rglob("*") if d.is_dir() else []
+        if any(_norm(f.name) == key or _norm(f.stem) == key for f in files):
+            return "ask", UNTRUSTED_ASK
+    return None
+
+
+def untrusted_file_decision(target: str, cfg) -> tuple[str, str] | None:
+    """ASK for the Read tool (or Grep on a path) inside an untrusted zone (symlinks resolved)."""
+    zone = untrusted_zone(cfg)
+    return ("ask", UNTRUSTED_ASK) if zone and zone.has(Path(og._expand(target)).resolve()) else None
 
 
 def file_decision(target: str) -> tuple[str, str] | None:

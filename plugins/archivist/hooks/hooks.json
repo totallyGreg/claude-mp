@@ -12,7 +12,7 @@
         ]
       },
       {
-        "matcher": "Write|Edit|NotebookEdit",
+        "matcher": "Write|Edit|NotebookEdit|Read|Grep",
         "hooks": [
           {
             "type": "command",

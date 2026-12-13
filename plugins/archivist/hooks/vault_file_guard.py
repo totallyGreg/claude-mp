@@ -12,6 +12,8 @@ Plugin agents can't carry their own hooks, so the role split is enforced here by
 - any other caller (main thread, other agents)           -> ask (vault notes go through the
                                                              archivist and `vault-write`)
 Any caller writing the zone config (~/.config/archivist/) -> deny: it is user-only (write_rules.py).
+Read, or Grep with output_mode content, on a path inside untrusted_zones -> ask, any caller (raw web
+clippings may carry prompt injection). Other reads: no decision.
 Files outside the vault, or no archivist config: no decision.
 """
 
@@ -20,13 +22,19 @@ import sys
 from pathlib import Path
 
 from obsidian_guard import load_vault_write
-from write_rules import file_decision
+from write_rules import file_decision, untrusted_file_decision
 
 ARCHITECT = "archivist:archivist-architect"
 
 
 def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
     tool_input = payload.get("tool_input") or {}
+    tool = payload.get("tool_name")
+    if tool in ("Read", "Grep"):
+        target = tool_input.get("file_path") or tool_input.get("path")
+        if not target or cfg is None or (tool == "Grep" and tool_input.get("output_mode") != "content"):
+            return None
+        return untrusted_file_decision(target, cfg)
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not target:
         return None

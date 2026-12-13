@@ -25,6 +25,7 @@ Config: $ARCHIVIST_LOCAL_MD, else ${XDG_CONFIG_HOME:-~/.config}/archivist/local.
 a `.local.md` inside the plugin cache; it says where to move one if it finds it.) Flat keys:
     vault_path, architect_write_zones, curator_write_zones, designated_output_zones,
     move_source_zones (folders a move-batch may take notes OUT of; never a write target),
+    untrusted_zones (raw web clippings: the guard hooks ask before an agent reads a note there),
     ignore_drift_keys (default: date modified)
 It lives outside the plugin cache so updates keep it, and outside the vault so a vault write
 can't widen its own zones. `vault-write config` shows what was loaded and what the vault says.
@@ -151,7 +152,8 @@ def load_config() -> dict:
     keys = [k.strip() for k in cfg.get("ignore_drift_keys", "").split(",") if k.strip()] or list(DEFAULT_IGNORE_KEYS)
     by_key = {k: [z.strip().rstrip("/") for z in cfg.get(k, "").split(",") if z.strip()] for k in ZONE_KEYS}
     move_sources = [z.strip().rstrip("/") for z in cfg.get("move_source_zones", "").split(",") if z.strip()]
-    return {"root": root.resolve(), "zones": zones, "by_key": by_key, "move_sources": move_sources,
+    untrusted = [z.strip().rstrip("/") for z in cfg.get("untrusted_zones", "").split(",") if z.strip()]
+    return {"root": root.resolve(), "zones": zones, "by_key": by_key, "move_sources": move_sources, "untrusted": untrusted,
             "ignore_keys": keys, "config": str(p)}
 
 
@@ -1119,7 +1121,7 @@ def cmd_config(args) -> dict:
     if daily:
         daily["in_zone"] = in_zone(daily["today"], cfg["zones"])
     out = {"ok": True, "action": "config", "config": cfg["config"], "vault": str(root), "vault_name": root.name, **cfg["by_key"],
-           "move_source_zones": cfg["move_sources"],
+           "move_source_zones": cfg["move_sources"], "untrusted_zones": cfg["untrusted"],
            "roles": {r: role_zones(cfg, r) for r in ROLE_ZONE_KEYS},
            "missing_zones": missing, "daily_notes": daily, "profile_drift": profile_drift(root)}
     return out
