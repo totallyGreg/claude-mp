@@ -7,6 +7,11 @@ Skill Initializer - Creates a new skill from template
 
 Usage:
     uv run scripts/init_skill.py <skill-name> [--template TYPE] [--path <path>] [--verbose]
+    uv run scripts/init_skill.py --augment <existing-skill-dir>
+
+Skillsmith wraps the host's skill creator. When the host offers one, create the
+skill with it, then run --augment to add the evals/ starters. Otherwise this
+script creates the skill itself (and the same evals/ starters).
 
 Template Types:
     minimal   - Simple skill with SKILL.md only (~50-100 lines)
@@ -21,6 +26,7 @@ Examples:
 """
 
 import argparse
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -376,6 +382,133 @@ def title_case_skill_name(skill_name):
     return " ".join(word.capitalize() for word in skill_name.split("-"))
 
 
+# --- evals/ starters (added to every skill, whichever tool scaffolded it) ---
+
+EVALS_DIR = "evals"
+PLACEHOLDER = "[TODO]"
+
+
+def starter_evals_json(skill_name):
+    """Starter evals/evals.json (agentskills format) with one placeholder case."""
+    return {
+        "skill_name": skill_name,
+        "evals": [
+            {
+                "id": 1,
+                "prompt": f"{PLACEHOLDER} a realistic user request that needs {skill_name}",
+                "expected_output": f"{PLACEHOLDER} what a correct result contains",
+                "files": [],
+                "assertions": [f"{PLACEHOLDER} one verifiable statement about the output"],
+            }
+        ],
+    }
+
+
+def starter_eval_queries():
+    """Starter evals/eval_queries.json. Aim for ~20 (8-10 each) before optimizing."""
+    return [
+        {"query": f"{PLACEHOLDER} realistic request that should trigger this skill", "should_trigger": True},
+        {"query": f"{PLACEHOLDER} near-miss request that shares keywords but should not trigger", "should_trigger": False},
+    ]
+
+
+def validate_evals_json(data):
+    """Return a list of problems with an evals.json structure (empty if valid)."""
+    problems = []
+    if not isinstance(data, dict):
+        return ["evals.json must be an object"]
+    if not isinstance(data.get("skill_name"), str) or not data["skill_name"]:
+        problems.append("skill_name must be a non-empty string")
+    cases = data.get("evals")
+    if not isinstance(cases, list) or not cases:
+        return problems + ["evals must be a non-empty array"]
+    for i, case in enumerate(cases):
+        if not isinstance(case, dict):
+            problems.append(f"evals[{i}] must be an object")
+            continue
+        if not isinstance(case.get("id"), int) or isinstance(case.get("id"), bool):
+            problems.append(f"evals[{i}].id must be an integer")
+        for key in ("prompt", "expected_output"):
+            if not isinstance(case.get(key), str) or not case[key]:
+                problems.append(f"evals[{i}].{key} must be a non-empty string")
+        if not isinstance(case.get("files", []), list):
+            problems.append(f"evals[{i}].files must be an array")
+        if not isinstance(case.get("assertions"), list) or not case["assertions"]:
+            problems.append(f"evals[{i}].assertions must be a non-empty array")
+    return problems
+
+
+def validate_eval_queries(data):
+    """Return a list of problems with an eval_queries.json structure (empty if valid)."""
+    if not isinstance(data, list) or not data:
+        return ["eval_queries.json must be a non-empty array"]
+    problems = []
+    for i, item in enumerate(data):
+        if not isinstance(item, dict):
+            problems.append(f"[{i}] must be an object")
+            continue
+        if not isinstance(item.get("query"), str) or not item["query"]:
+            problems.append(f"[{i}].query must be a non-empty string")
+        if not isinstance(item.get("should_trigger"), bool):
+            problems.append(f"[{i}].should_trigger must be a boolean")
+    return problems
+
+
+def add_eval_starters(skill_dir, skill_name=None):
+    """
+    Add evals/ starters to a skill directory. Never overwrites an existing file.
+
+    Returns:
+        (added, skipped): lists of paths relative to skill_dir
+
+    Raises:
+        ValueError: if a generated starter fails validation (programming error)
+    """
+    skill_dir = Path(skill_dir)
+    skill_name = skill_name or skill_dir.name
+    evals_json = starter_evals_json(skill_name)
+    queries = starter_eval_queries()
+    problems = validate_evals_json(evals_json) + validate_eval_queries(queries)
+    if problems:
+        raise ValueError("invalid starter content: " + "; ".join(problems))
+
+    files = {
+        "evals.json": json.dumps(evals_json, indent=2) + "\n",
+        "eval_queries.json": json.dumps(queries, indent=2) + "\n",
+        # One wrapper command name per line (e.g. ss-evaluate); empty if none.
+        "accept.txt": "",
+    }
+    added, skipped = [], []
+    (skill_dir / EVALS_DIR).mkdir(exist_ok=True)
+    for name, content in files.items():
+        target = skill_dir / EVALS_DIR / name
+        rel = f"{EVALS_DIR}/{name}"
+        if target.exists():
+            skipped.append(rel)
+            continue
+        target.write_text(content)
+        added.append(rel)
+    return added, skipped
+
+
+def augment_skill(skill_dir):
+    """Augment a skill made by a host tool: add the evals/ starters and nothing else."""
+    skill_dir = Path(skill_dir).resolve()
+    if not (skill_dir / "SKILL.md").is_file():
+        print(f"Error: no SKILL.md in {skill_dir}; not a skill directory")
+        return None
+    added, skipped = add_eval_starters(skill_dir)
+    for rel in added:
+        print(f"Added   {rel}")
+    for rel in skipped:
+        print(f"Skipped {rel} (already exists)")
+    print("\nNext steps:")
+    print("1. Fill in the [TODO] placeholders in evals/ (aim for ~20 trigger queries)")
+    print("2. Add provenance frontmatter (last_verified, sources) to references derived from external sources")
+    print("3. First structural score: uv run scripts/evaluate_skill.py <skill-dir>")
+    return skill_dir
+
+
 def init_skill(skill_name, skills_dir, template_type=TEMPLATE_STANDARD):
     """
     Initialize a new skill directory with template SKILL.md.
@@ -503,6 +636,14 @@ def init_skill(skill_name, skills_dir, template_type=TEMPLATE_STANDARD):
         print(f"❌ Error creating resource directories: {e}")
         return None
 
+    try:
+        added, _ = add_eval_starters(skill_dir, skill_name)
+        for rel in added:
+            print(f"✅ Created {rel}")
+    except Exception as e:
+        print(f"❌ Error creating evals/ starters: {e}")
+        return None
+
     # Print next steps based on template type
     print(f"\n✅ Skill '{skill_name}' initialized successfully at {skill_dir}")
     print("\nNext steps:")
@@ -514,6 +655,7 @@ def init_skill(skill_name, skills_dir, template_type=TEMPLATE_STANDARD):
         print("3. Customize or delete the example files in resource directories")
         print("4. Run the validator when ready: uv run scripts/evaluate_skill.py <path> --quick")
         print("5. Update README.md metrics: uv run scripts/evaluate_skill.py <path> --update-readme")
+    print("Also: fill in the [TODO] placeholders in evals/ (aim for ~20 trigger queries)")
 
     return skill_dir
 
@@ -549,10 +691,20 @@ Examples:
 
   # With verbose output to see path resolution
   %(prog)s custom-skill --verbose
+
+  # Skill made by a host skill creator: add only the evals/ starters
+  %(prog)s --augment path/to/existing-skill
 """,
     )
 
-    parser.add_argument("skill_name", help="Name of the skill to create")
+    parser.add_argument("skill_name", nargs="?", help="Name of the skill to create")
+
+    parser.add_argument(
+        "--augment",
+        metavar="SKILL_DIR",
+        help="Add the evals/ starters to an existing skill (e.g. one made by a host skill creator). "
+        "Adds nothing else, never overwrites files.",
+    )
 
     parser.add_argument(
         "--template",
@@ -576,6 +728,13 @@ Examples:
     )
 
     args = parser.parse_args()
+
+    if args.augment:
+        if args.skill_name:
+            parser.error("--augment takes the skill directory; omit <skill-name>")
+        sys.exit(0 if augment_skill(args.augment) else 1)
+    if not args.skill_name:
+        parser.error("skill_name is required (or use --augment <skill-dir>)")
 
     # Determine repository root with auto-detection
     repo_root = get_repo_root(args.path, verbose=args.verbose)

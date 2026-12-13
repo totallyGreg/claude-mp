@@ -216,6 +216,7 @@ osascript -l JavaScript scripts/perspective-config.js \
 ### Project Filters
 | Rule Key | Values | Description |
 |----------|--------|-------------|
+| `actionWithinFocus` | `["projectOrFolderId", ...]` | Contained within these projects/folders (UI: "Contained within"). Verified 2026-12-12 on a live perspective |
 | `projectHasNoAvailableActions` | `true` | Active projects with no next actions |
 
 ### Aggregation
@@ -226,6 +227,30 @@ osascript -l JavaScript scripts/perspective-config.js \
 | `"none"` | No rules should match (NOT) |
 
 ---
+
+## Attache's working perspective (house)
+
+`Attache: Current` (id `bCgwWfoz1x_`) is a perspective Attache owns and re-points to the project it is working on. The user created it once by hand: OmniFocus can't create a perspective object from a script.
+
+```bash
+ofo perspective-configure --id bCgwWfoz1x_ --aggregation all \
+  --rules '[{"actionAvailability":"remaining"},{"actionWithinFocus":["<project-id>"]}]'
+open "omnifocus:///perspective/bCgwWfoz1x_"     # display by link, not by script
+```
+
+- `remaining` (not "changed recently") is deliberate: unfinished work stays visible after days of inactivity, so Attache can pick it up. For "what moved", open the built-in Changed perspective.
+- `actionWithinFocus` takes several IDs: a project plus linked side tasks' projects.
+- Re-point at a round boundary, not mid-round. Opening a perspective takes focus.
+- Presentation (grouping and sort) is not scriptable. `Perspective.Custom` exposes `archivedFilterRules`, `archivedTopLevelFilterAggregation`, `iconColor`, `fileWrapper()` and `writeFileRepresentationIntoDirectory()`, nothing more (bundled API reference, OmniFocus 4.10.2). The user sets the presentation once in the UI.
+- Drag-reordering changes a sequential project's real order only when the perspective's Structure is **Organized**, with Organize **Entire Projects** and Sort projects by **Projects Order** (verified 2026-12-12 on `Attache: Current`). In a flexible/flat layout a drag does not persist. Re-read the order with ofo after any reprioritizing. Order means priority only in sequential projects.
+
+### Source of truth for the Omni Automation API
+
+The installed app ships its own API reference, matched to its version, so check it before guessing:
+- In-app: Automation menu → API Reference.
+- On disk, read-only and greppable: `<OmniFocus.app>/Contents/Frameworks/OmniFocusModel.framework/Versions/A/Resources/OmniFocusModel-Interfaces.strings` (a plist of `Class.member` → doc, 463 entries in 4.10.2) and `OJSReleaseNotes.md` (what changed per version).
+- Example: `plutil -convert json -o - <path>/OmniFocusModel-Interfaces.strings | jq -r 'to_entries[] | select(.key|test("moveTasks")) | "\(.key): \(.value)"'`
+- Verified with it: `moveTasks()` exists (positions `before` / `after` / `beginning` / `ending`), so a task-reorder ofo verb can be built in TypeScript; inline JXA isn't needed.
 
 ## Custom Perspective Design
 

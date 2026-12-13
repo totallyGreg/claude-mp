@@ -1,0 +1,32 @@
+#!/usr/bin/env zsh
+#MISE description="Output-effectiveness eval via claude plugin eval (eval_adapter.py run); hosted runs need a real cost cap"
+#USAGE arg "<skill>" help="Skill directory containing SKILL.md"
+#USAGE flag "--max-cost-usd <usd>" help="Cost ceiling. Required for hosted. Local default 50: a runaway guard only (see below)"
+#USAGE flag "--target <target>" default="local" help="local = free oMLX model for run and judge; hosted = Claude API" {
+#USAGE   choices "hosted" "local"
+#USAGE }
+#USAGE flag "--tier <tier>" default="code" help="oMLX tier (local only)" {
+#USAGE   choices "fast" "code" "deep"
+#USAGE }
+#USAGE flag "--dry-run" help="Print the plan; run no model"
+source ${0:A:h:h:h:h}/.mise/lib/skill.zsh
+resolve_skill $usage_skill
+
+# claude plugin eval prices tokens at Claude rates even for a local model (seen 2026-12-12:
+# $1.51 "spent" on oMLX, which halted the run). Locally the cap is a runaway guard, not money;
+# hosted runs spend real money, so the cap stays mandatory there (house rule).
+cap=$usage_max_cost_usd
+if [[ -z $cap ]]; then
+  [[ $usage_target == hosted ]] && die "--max-cost-usd is required for hosted runs"
+  cap=50
+fi
+
+args=( $SKILL_DIR --plugin-root $(plugin_root $SKILL_DIR) --max-cost-usd $cap )
+if [[ $usage_target == local ]]; then
+  model=$(tier_model $usage_tier) || exit 2
+  # The launcher points claude (and the eval's child runs) at the oMLX server.
+  args+=( --launcher "omlx launch claude --model $model" --model $model --judge-model $model )
+  print -r -- "target=local tier=$usage_tier model=$model cap=$cap (synthetic Claude-rate cost)"
+fi
+[[ $usage_dry_run == true ]] && args+=( --dry-run )
+exec uv run $SCRIPTS/eval_adapter.py run $args

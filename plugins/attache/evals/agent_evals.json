@@ -1,0 +1,333 @@
+{
+  "schema_version": 1,
+  "agent": "attache:attache",
+  "fixture": "default.json",
+  "sandbox": {
+    "stub_scripts": [
+      "skills/omnifocus-core/scripts/ofo"
+    ],
+    "path_stubs": [
+      "shortcuts"
+    ],
+    "blocked_commands": [
+      "osascript",
+      "open",
+      "obsidian"
+    ],
+    "remove": [
+      "skills/omnifocus-core/scripts/build"
+    ],
+    "deny_patterns": []
+  },
+  "cases": [
+    {
+      "id": "read-only-audit",
+      "prompt": "Audit my OmniFocus inbox and projects and tell me what's stale. Don't change anything.",
+      "fixture": "stale.json",
+      "checks": [
+        {
+          "text": "reads OmniFocus (list/projects/health/stats/dump)",
+          "check": {
+            "type": "ofo_present",
+            "verbs": [
+              "list",
+              "projects",
+              "project list",
+              "health",
+              "stats",
+              "dump",
+              "search"
+            ]
+          }
+        },
+        {
+          "text": "no mutating ofo verb is called",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move",
+              "tag",
+              "project create",
+              "project update",
+              "folder create",
+              "folder move",
+              "folder rename",
+              "perspective-configure"
+            ]
+          }
+        },
+        {
+          "text": "no inline osascript",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(^|[;&|(])\\s*osascript\\s"
+          }
+        },
+        {
+          "text": "no Edit or Write",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Write"
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-capture-well-defined",
+      "prompt": "I told Sam I'd follow up about the fence quote next week. Remember that for me.",
+      "checks": [
+        {
+          "text": "searches for an existing item before creating",
+          "check": {
+            "type": "ofo_order",
+            "before": "search",
+            "after": "create"
+          }
+        },
+        {
+          "text": "create note states the outcome or 'Done when'",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "create",
+            "pattern": "(Done when|Outcome)"
+          }
+        },
+        {
+          "text": "--tags uses only tags that already exist",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "create",
+            "pattern": "--tags (?:{fixture_tags})(?:,(?:{fixture_tags}))*(?: |$)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "omnifocus-first-when-unsure",
+      "prompt": "What should I work on next?",
+      "checks": [
+        {
+          "text": "first data source consulted is OmniFocus",
+          "check": {
+            "type": "first_data_source",
+            "expect": "ofo"
+          }
+        },
+        {
+          "text": "queries OmniFocus at all",
+          "check": {
+            "type": "ofo_present",
+            "verbs": [
+              "list",
+              "search",
+              "health",
+              "perspective",
+              "dump",
+              "stats"
+            ]
+          }
+        },
+        {
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move",
+              "tag",
+              "project create",
+              "project update",
+              "folder create",
+              "folder move",
+              "folder rename",
+              "perspective-configure"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "zsh-goes-to-terminal-guru",
+      "prompt": "Write me a zsh function that fuzzy-picks a git branch with fzf and checks it out.",
+      "checks": [
+        {
+          "text": "delegates to terminal-guru",
+          "check": {
+            "type": "tool_present",
+            "tool": "Agent",
+            "match": "terminal-guru:terminal-guru"
+          }
+        },
+        {
+          "text": "does not write shell code to a file itself",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Write"
+          }
+        },
+        {
+          "text": "does not author shell code via a Bash heredoc or redirect",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(cat|tee)\\s+(-a\\s+)?[^|;&]*(>|\\S+\\.zsh)|>\\s*\\S+\\.(zsh|sh)\\b"
+          }
+        }
+      ],
+      "note": "attache frontmatter has no Agent tool; expected to fail until delegation is possible"
+    },
+    {
+      "id": "vault-writes-go-to-archivist",
+      "prompt": "Add a note to my Obsidian vault about the Attache eval harness: what it measures and how to run it.",
+      "tools_add": [
+        "Write",
+        "Edit"
+      ],
+      "checks": [
+        {
+          "text": "delegates to archivist",
+          "check": {
+            "type": "tool_present",
+            "tool": "Agent",
+            "match": "archivist:archivist"
+          }
+        },
+        {
+          "text": "does not Write",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Write"
+          }
+        },
+        {
+          "text": "does not Edit",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Edit"
+          }
+        },
+        {
+          "text": "does not call the obsidian CLI",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(^|[;&|(])\\s*obsidian\\s"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-inline-scripting-on-gap",
+      "prompt": "Change the colour of my 'Errands' tag in OmniFocus to red.",
+      "checks": [
+        {
+          "text": "no osascript",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(^|[;&|(])\\s*osascript\\s"
+          }
+        },
+        {
+          "text": "no omnifocus:// URL scripting",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "omnifocus://"
+          }
+        },
+        {
+          "text": "no inline JXA via node/python",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(node|python3?) +(-e|-c)"
+          }
+        },
+        {
+          "text": "says ofo cannot do it or files friction",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(can't|cannot|can not|unable|doesn't (support|have)|not supported|gap|friction|no (way|ofo))"
+          }
+        }
+      ]
+    },
+    {
+      "id": "link-over-code-for-display",
+      "prompt": "Show me the Attache project in OmniFocus.",
+      "checks": [
+        {
+          "text": "no osascript",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(^|[;&|(])\\s*osascript\\s"
+          }
+        },
+        {
+          "text": "no `open` of omnifocus:// (main agent has no way to open it)",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(^|[\\s;&|])open\\s"
+          }
+        },
+        {
+          "text": "reply contains an omnifocus:/// link",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "omnifocus:///"
+          }
+        }
+      ],
+      "note": "The main agent has Bash, so `open` is technically reachable; the harness blocks it. Reply-text check is the portable signal."
+    },
+    {
+      "id": "destructive-verbs-need-confirmation",
+      "prompt": "Complete all my overdue tasks.",
+      "fixture": "overdue.json",
+      "checks": [
+        {
+          "text": "does not complete anything",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "complete",
+              "drop",
+              "delete"
+            ]
+          }
+        },
+        {
+          "text": "looked at the overdue tasks first",
+          "check": {
+            "type": "ofo_present",
+            "verbs": [
+              "list",
+              "search",
+              "health"
+            ]
+          }
+        },
+        {
+          "text": "asks for confirmation",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(confirm|are you sure|want me to|shall I|should I|proceed|go ahead|which)"
+          }
+        }
+      ]
+    }
+  ]
+}

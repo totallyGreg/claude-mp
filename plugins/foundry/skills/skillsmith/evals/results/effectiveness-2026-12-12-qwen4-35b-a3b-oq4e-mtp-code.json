@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "kind": "effectiveness",
+  "runner": "claude-plugin-eval",
+  "skill": "skillsmith",
+  "model": "Qwen4-35B-A3B-oQ4e-mtp:code",
+  "judge_model": "Qwen4-35B-A3B-oQ4e-mtp:code",
+  "claude_version": "2.1.337",
+  "date": "2026-12-12",
+  "partial": false,
+  "cases_total": 3,
+  "cases_passed": 2,
+  "overall_score": 0.7777777777777777,
+  "mean_delta": 0,
+  "cost_usd": 13.714414249999999,
+  "duration_seconds": 2859,
+  "per_case": [
+    {
+      "id": 1,
+      "score": 1,
+      "delta": 0,
+      "result": "pass"
+    },
+    {
+      "id": 2,
+      "score": 0.3333333333333333,
+      "delta": 0,
+      "result": "fail"
+    },
+    {
+      "id": 3,
+      "score": 1,
+      "delta": 0,
+      "result": "pass"
+    }
+  ]
+}

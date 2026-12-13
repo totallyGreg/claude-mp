@@ -727,7 +727,7 @@ This section maps the official plugin-dev validation checklist to skillsmith's a
 | No duplicate information | [HYBRID] | `update_references.py --detect-duplicates` |
 | References load when needed | [MANUAL] | Requires runtime testing |
 
-For a complete three-area testing methodology (triggering tests with 90% target, functional tests, and performance tests), see `references/testing_guide.md`.
+For structural and functional checks, see `references/testing_guide.md`. For trigger and output effectiveness, see `references/evaluating_effectiveness.md`.
 
 ---
 

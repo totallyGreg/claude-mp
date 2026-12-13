@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "kind": "trigger",
+  "skill": "skillsmith",
+  "accepted_names": [
+    "skillsmith",
+    "ss-evaluate",
+    "ss-improve",
+    "ss-init",
+    "ss-observe",
+    "ss-package",
+    "ss-refresh",
+    "ss-research",
+    "ss-validate"
+  ],
+  "model": "Qwen4-35B-A3B-oQ4e-mtp:code",
+  "launcher": "omlx launch claude --model Qwen4-35B-A3B-oQ4e-mtp:code",
+  "runs_per_query": 1,
+  "threshold": 0.5,
+  "date": "2026-12-12",
+  "train": {
+    "pass_rate": 0.8333,
+    "passed": 10,
+    "total": 12
+  },
+  "validation": {
+    "pass_rate": 0.75,
+    "passed": 6,
+    "total": 8
+  },
+  "precision": 1.0,
+  "recall": 0.6,
+  "false_positive_rate": 0.0,
+  "queries": [
+    {
+      "query": "can you check whether my skill at ~/Projects/my-plugins/plugins/notes/skills/note-taker is any good? i want a quality score and a list of what to fix",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:ss-evaluate": 1
+      }
+    },
+    {
+      "query": "init a new skill called pdf-merger for my plugin, i havent made the folder yet",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "plugin-authoring": 1
+      }
+    },
+    {
+      "query": "my skill isnt working, claude never picks it up when i ask about changelogs. help me iterate on it",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "(none)": 1
+      }
+    },
+    {
+      "query": "run the validation on plugins/foundry/skills/skillsmith/SKILL.md and tell me if it passes the agentskills spec",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:skillsmith": 1
+      }
+    },
+    {
+      "query": "Our SKILL.md is 900 lines and the model keeps ignoring the end of it. How do I restructure it with references/ files so it loads progressively?",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:skillsmith": 1
+      }
+    },
+    {
+      "query": "ss-improve on the gtd-coach skill pls",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:ss-improve": 1
+      }
+    },
+    {
+      "query": "I wrote a skill for generating release notes last week. Before I ship it, can you measure how well it triggers and whether the description is too vague?",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "foundry:as-evaluate": 1
+      }
+    },
+    {
+      "query": "package my skill dir ./skills/csv-wrangler into a zip i can upload",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:ss-package": 1
+      }
+    },
+    {
+      "query": "need to optimise the skll descrption so it fires on more prompts, its under 1024 chars already",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 1,
+      "runs": 1,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:skillsmith": 1
+      }
+    },
+    {
+      "query": "check that the references in my skill are still fresh, some of the docs links were from 2024",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "rex": 1
+      }
+    },
+    {
+      "query": "my agent isn't triggering when I ask about deployments, can you evaluate the agent description in agents/deployer.md and score it?",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "claude-api": 1
+      }
+    },
+    {
+      "query": "bump the version of the foundry plugin to 2.4.0 and make sure plugin.json and the marketplace entry agree before I commit",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:marketplace-manager": 1
+      }
+    },
+    {
+      "query": "which plugins in this marketplace changed since main and need a version bump?",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "foundry:mp-status": 1
+      }
+    },
+    {
+      "query": "scaffold a new plugin called release-helper with a plugin.json and a hooks folder",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "plugin-authoring": 1
+      }
+    },
+    {
+      "query": "write me a python script that walks a directory of markdown files and extracts every YAML frontmatter block into a csv",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "(none)": 1
+      }
+    },
+    {
+      "query": "why does my pytest fixture in tests/conftest.py get called twice? the skill tests in tests/ are flaky",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "refocusing": 1
+      }
+    },
+    {
+      "query": "use the gtd skill to process my omnifocus inbox",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "attache:ofo-inbox": 1
+      }
+    },
+    {
+      "query": "explain what an agent skill is in claude code vs a slash command, just conceptually",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "claude-api": 1
+      }
+    },
+    {
+      "query": "add a PreToolUse hook to my plugin that blocks rm -rf, here's the hooks.json",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "plugin-authoring": 1
+      }
+    },
+    {
+      "query": "refactor evaluate_skill.py in my fork so the metrics functions are pure and add type hints, dont change behaviour",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 1,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "rex": 1
+      }
+    }
+  ]
+}

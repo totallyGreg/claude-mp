@@ -1,0 +1,8 @@
+#!/usr/bin/env zsh
+#MISE description="Score a skill's structure and quality (evaluate_skill.py)"
+#USAGE arg "<skill>" help="Skill directory containing SKILL.md"
+#USAGE arg "[args]..." var=#true help="Extra evaluate_skill.py flags (put after --), e.g. --explain --quick"
+source ${0:A:h:h:h}/.mise/lib/skill.zsh
+resolve_skill $usage_skill
+extra=( ${(Q)${(z)usage_args}} )
+exec uv run $SCRIPTS/evaluate_skill.py $SKILL_DIR $extra

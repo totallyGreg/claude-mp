@@ -1,6 +1,6 @@
 ---
 name: as-improve
-description: Guided agent improvement loop — evaluate, explain, fix, re-evaluate, update README, check version bumps
+description: Guided improvement loop for a subagent definition (agents/*.md), not a skill (use /ss-improve) — evaluate, explain, fix, re-evaluate, update README, check version bumps
 argument-hint: [agent-path] [optional context lines...]
 ---
 

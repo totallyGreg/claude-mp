@@ -1,0 +1,24 @@
+#!/usr/bin/env zsh
+#MISE description="Agent behaviour eval: run an agent as the main session against stubbed CLIs and score typed checks (agent_eval.py)"
+#USAGE arg "<agent>" help="plugin:agent, e.g. attache:attache"
+#USAGE flag "--tier <tier>" default="code" help="oMLX tier; model is read from ~/.omlx/settings.json at run time (local only: hosted runs are not offered)" {
+#USAGE   choices "fast" "code" "deep"
+#USAGE }
+#USAGE flag "--concurrency <n>" default="2" help="Parallel case runs (oMLX allows 8 concurrent requests; 1 = serial)"
+#USAGE flag "--case <id>" var=#true help="Run only this case id (repeatable)"
+#USAGE flag "--timeout <seconds>" default="300" help="Kill a case run after this many seconds"
+#USAGE flag "--dry-run" help="Print the plan; run no model, copy nothing"
+source ${0:A:h:h:h}/.mise/lib/agent.zsh
+resolve_agent $usage_agent
+
+args=( $AGENT_SPEC --plugin-dir $AGENT_PLUGIN_DIR --concurrency ${usage_concurrency:-2} --timeout ${usage_timeout:-300} )
+# `var=#true` hands repeated values over as one shell-quoted string; split it back into words.
+for id in ${(Q)${(z)usage_case}}; do args+=( --case $id ); done
+[[ $usage_dry_run == true ]] && args+=( --dry-run )
+
+model=$(tier_model ${usage_tier:-code}) || exit 2
+args+=( --launcher "omlx launch claude --model $model" --model $tier_slot[${usage_tier:-code}] )
+print -r -- "agent=$AGENT_SPEC tier=${usage_tier:-code} concurrency=${usage_concurrency:-2} timeout=${usage_timeout:-300}s"
+print -r -- "launcher: omlx launch claude --model $model (local; real OmniFocus is never touched: stubs + isolated config)"
+uv run $AGENT_SCRIPTS/agent_eval.py $args || exit $?
+[[ $usage_dry_run == true ]] || print -r -- "results dir: $AGENT_PLUGIN_DIR/evals/results/ (newest agent-*.json)"

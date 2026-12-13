@@ -1,3 +1,20 @@
+---
+last_verified: 2026-12-12
+sources:
+  - type: web
+    url: "https://code.claude.com/docs/en/sub-agents"
+    description: "Subagents: frontmatter fields, tool restrictions, nesting, --agent and agent setting"
+    scope: claude-code
+  - type: web
+    url: "https://code.claude.com/docs/en/plugins/components"
+    description: "Plugin components: agents, supported and ignored frontmatter fields in plugin agents"
+    scope: claude-code
+  - type: web
+    url: "https://code.claude.com/docs/en/hooks"
+    description: "Hooks reference: agent_id/agent_type input fields, PreToolUse decisions"
+    scope: claude-code
+---
+
 # Agent Quality Rubric
 
 Scoring rubric for `evaluate_agent.py`. Three dimensions, weighted to 100.
@@ -70,7 +87,9 @@ Dimension weights (Trigger 35%, Prompt 35%, Coherence 30%) produce intuitive ran
 | **Flat** | `agents/name.md` | Single markdown file with YAML frontmatter |
 | **Directory** | `agents/name/AGENT.md` | AGENT.md inside a subdirectory |
 
-Both patterns share the same YAML frontmatter format with `name`, `description`, `model`, `color`, `tools` fields.
+Both patterns share the same YAML frontmatter format. The docs require `name` and `description`; `tools`, `model`, `color`, `effort`, `isolation`, `maxTurns`, `skills`, `memory`, `background`, and `disallowedTools` are optional.
+
+The docs describe only `.md` files under `agents/`, scanned recursively, where subfolders become part of the scoped name (`agents/review/security.md` in plugin `my-plugin` is `my-plugin:review:security`). They do not describe the `agents/name/AGENT.md` directory pattern; with it the agent name may come from the frontmatter `name` but the scoped name would include the `name/` subfolder. Prefer the flat pattern for new agents.
 
 ## Context-Aware Evaluation
 
@@ -80,4 +99,7 @@ Both patterns share the same YAML frontmatter format with `name`, `description`,
 
 ## Warnings (unscored)
 
-- **Ignored plugin-agent fields**: inside a plugin, Claude Code ignores `hooks`, `mcpServers`, and `permissionMode` in agent frontmatter ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)). The evaluator warns when one is set; enforce the boundary with `tools`/`disallowedTools` or the plugin's `hooks/hooks.json` instead.
+- **Ignored plugin-agent fields**: inside a plugin, Claude Code ignores `hooks`, `mcpServers`, `permissionMode`, and `initialPrompt` in agent frontmatter ([plugin components](https://code.claude.com/docs/en/plugins/components#agents), [sub-agents docs](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)). The evaluator warns for `hooks`, `mcpServers`, and `permissionMode`; check `initialPrompt` by hand. Enforce the boundary with `tools`/`disallowedTools` or the plugin's `hooks/hooks.json` instead.
+- **Supported plugin-agent fields**: `name`, `description`, `model`, `effort`, `maxTurns`, `autoCompactWindow`, `tools`, `disallowedTools`, `skills`, `memory`, `background`, `omitClaudeMd`, `isolation` (only `worktree`), `color` (`red`, `blue`, `green`, `yellow`, `purple`, `orange`, `pink`, `cyan`), and `experimental.cacheTtl`.
+- **`<example>` blocks**: the scored `<example>`/`<commentary>` convention in descriptions is a house convention, not a documented field format. The docs only say `description` states when Claude should delegate.
+- **Runtime limits**: see "Subagent Runtime Limits" in `agent-improvement-guide.md` before scoring prompts that tell an agent to ask the user or delegate.

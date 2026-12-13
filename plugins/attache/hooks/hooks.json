@@ -1,6 +1,18 @@
 {
-  "description": "Sync Claude Code task completions to OmniFocus AI Agent projects",
+  "description": "Guard OmniFocus changes (ofo only, confirm hard-to-undo verbs); sync Claude Code task completions to OmniFocus AI Agent projects",
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/omnifocus_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "TaskUpdate",

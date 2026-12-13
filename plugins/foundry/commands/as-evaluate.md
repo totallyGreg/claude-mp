@@ -1,6 +1,6 @@
 ---
 name: as-evaluate
-description: Full evaluation of an agent with quality metrics
+description: Full evaluation of a subagent definition (agents/*.md) with quality metrics. For a skill (SKILL.md folder) use /ss-evaluate
 argument-hint: <agent-path> [--quick|--explain|--format json]
 ---
 

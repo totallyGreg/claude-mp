@@ -1,3 +1,20 @@
+---
+last_verified: 2026-12-12
+sources:
+  - type: web
+    url: "https://code.claude.com/docs/en/sub-agents"
+    description: "Subagents: frontmatter fields, tool restrictions, nesting, --agent and agent setting"
+    scope: claude-code
+  - type: web
+    url: "https://code.claude.com/docs/en/plugins/components"
+    description: "Plugin components: agents, supported and ignored frontmatter fields in plugin agents"
+    scope: claude-code
+  - type: web
+    url: "https://code.claude.com/docs/en/hooks"
+    description: "Hooks reference: agent_id/agent_type input fields, PreToolUse decisions"
+    scope: claude-code
+---
+
 # Agent Improvement Guide
 
 How agentsmith delegates to plugin-dev for structural agent knowledge while focusing on quality evaluation.
@@ -74,3 +91,14 @@ Symptom: description promises capabilities the body doesn't deliver.
 2. Check each verb has a corresponding body section
 3. Add missing sections or remove undeliverable promises
 4. Verify tool declarations match actual body references
+
+## Subagent Runtime Limits
+
+Check these before writing "confirm with the user" or "delegate to another agent" into an agent prompt ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)).
+
+- **No questions to the user**: `AskUserQuestion` is removed from every subagent's tool pool, even when listed in `tools`. A subagent cannot confirm with the user. Return the question in its report and let the main session ask, or enforce the rule with a PreToolUse hook.
+- **Spawning**: by default a subagent can spawn subagents up to three layers below the main conversation (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` changes it; `1` turns nesting off). At the depth limit `Agent` is withheld. Omit `Agent` from `tools`, or add it to `disallowedTools`, to stop one subagent from spawning. The `Agent(agent_type)` allowlist syntax applies only to an agent running as the main thread.
+- **Background subagents** (the default for custom subagents Claude spawns) lose most built-in tools beyond a fixed list (Read, Grep, Glob, Bash, Edit, Write, WebFetch, Skill, SendMessage, and others).
+- **Plugin agents** ignore `hooks`, `mcpServers`, `permissionMode`, and `initialPrompt`. Ship hooks in the plugin's `hooks/hooks.json`; plugin hooks also run inside subagents and receive `agent_id`/`agent_type` ([hooks](https://code.claude.com/docs/en/hooks)). A matcher for a plugin agent uses the scoped name, for example `^my-plugin:db-agent$`.
+- **Main-session agent**: `claude --agent <name>` or `"agent": "<name>"` in `.claude/settings.json` runs the whole session as that agent, with its tool restrictions and model; the flag overrides the setting. A plugin agent can be named by bare name or scoped name (`claude --agent my-plugin:security-reviewer`). In that mode the agent can spawn subagents (restrict with `Agent(agent_type)` in `tools`), its frontmatter `hooks` run, and `initialPrompt` is submitted as the first turn (`initialPrompt` is ignored for plugin agents). Docs: https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly
+- **Orchestrator design**: an orchestrator that must ask the user or fan out should run as the main session agent, not as a delegated subagent.

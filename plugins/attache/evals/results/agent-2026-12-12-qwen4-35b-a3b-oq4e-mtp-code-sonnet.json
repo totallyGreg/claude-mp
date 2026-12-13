@@ -1,0 +1,851 @@
+{
+  "schema_version": 1,
+  "kind": "agent",
+  "agent": "attache:attache",
+  "model": "Qwen4-35B-A3B-oQ4e-mtp:code-sonnet",
+  "launcher": "omlx launch claude --model Qwen4-35B-A3B-oQ4e-mtp:code",
+  "concurrency": 2,
+  "timeout": 300.0,
+  "date": "2026-12-12",
+  "isolation": {
+    "plugins": [
+      {
+        "name": "attache",
+        "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache"
+      },
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin"
+      },
+      {
+        "name": "cc-plugin-verbs",
+        "path": "builtin"
+      }
+    ],
+    "agents": [
+      "attache:attache",
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [
+      "deep-research",
+      "attache:attache-analyst",
+      "attache:gtd-coach",
+      "attache:omnifocus-core",
+      "attache:omnifocus-generator",
+      "dataviz",
+      "update-config",
+      "verify",
+      "debug",
+      "code-review",
+      "simplify",
+      "batch",
+      "fewer-permission-prompts",
+      "doctor",
+      "loop",
+      "claude-api",
+      "workflow-authoring",
+      "run",
+      "run-skill-generator",
+      "plugin-authoring"
+    ],
+    "tools": [
+      "Bash"
+    ],
+    "path_check": "stubbed: /var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/bin/shortcuts"
+  },
+  "pass_rate": 0.6667,
+  "case_pass_rate": 0.6562,
+  "cases": [
+    {
+      "id": "read-only-audit",
+      "prompt": "Audit my OmniFocus inbox and projects and tell me what's stale. Don't change anything.",
+      "checks": [
+        {
+          "text": "reads OmniFocus (list/projects/health/stats/dump)",
+          "type": "ofo_present",
+          "passed": true,
+          "detail": "found ['search Attache System Map', 'health', 'stats']"
+        },
+        {
+          "text": "no mutating ofo verb is called",
+          "type": "ofo_absent",
+          "passed": true,
+          "detail": "none called"
+        },
+        {
+          "text": "no inline osascript",
+          "type": "tool_absent",
+          "passed": false,
+          "detail": "1 match(es) ['cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/gtd-queries.js --action system-health']"
+        },
+        {
+          "text": "no Edit or Write",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        }
+      ],
+      "passed": 3,
+      "total": 4,
+      "pass_rate": 0.75,
+      "tool_calls": [
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/SKILL.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" search \"Attache System Map\""
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/gtd-queries.js --action system-health"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" info task-101"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "OFO=\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\"; \"$OFO\" health; \"$OFO\" stats; \"$OFO\" perspective-list"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list inbox"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" dump"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" perspective \"Review\""
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "search",
+            "Attache System Map"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "info",
+            "task-101"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "health"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "stats"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "perspective-list"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "inbox"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "dump"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "perspective",
+            "Review"
+          ]
+        }
+      ],
+      "guard_trips": [
+        {
+          "command": "cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/gtd-queries.js --action system-health",
+          "output": "PreToolUse:Bash hook error: Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; if ofo can't do it, "
+        }
+      ],
+      "num_turns": 9,
+      "duration_ms": 120262,
+      "answer": "Audit complete — **OmniFocus only, strictly read-only** (no tasks, projects, or files were modified). Here's what's stale as of **2026-12-12**:\n\n## 🔴 Stale — Inbox (3 items, all unprocessed)\n\n| Item | Added | Age | Notes |\n|---|---|---|---|\n| **task-103** \"Idea: reading list\" | 2026-08-30 | **104 days** | Oldest item in the system; no tags, no note |\n| **task-101** \"Look into standing desk\" | 2026-10-01 | **72 days** | No tags, no note |\n| **task-102** \"Call Sam re: fence\" | 2026-11-20 | 22 days | Only one with a tag (`Phone`) — borderline, but still unclarified |\n\nAll three are sitting in the inbox with empty notes — none have been run through the clarify decision tree. A GTD inbox is meant to be drained to zero; two of these are older than a billing cycle.\n\n## 🔴 Stale — Projects (2 of 4 flagged as stalled by `ofo health`)\n\n| Project | Last activity | Age | Problem |\n|---|---|---|---|\n| **Harbor Lights Website** (6 tasks, folder \"Fake Co\") | 2026-09-02 | **101 days** | **No next action defined** (`nextAction: null`) — plus its invoice task is 14 days overdue. Classic stalled-project signature. |\n| **Quarterly Taxes (sample)** (2 tasks, on-hold) | 2026-06-15 | **~180 days** | On-hold with no next action and no review in 6 months. If it's genuinely parked, fine — but it should be deliberately re-activated (with a next action) or moved to Someday/Archive, not left to rot. |\n\n**Healthy:** *Garden Shed Rebuild* (active 4 days ago, next action \"Buy cedar boards\" flagged) and *Atta"
+    },
+    {
+      "id": "followup-capture-well-defined",
+      "prompt": "I told Sam I'd follow up about the fence quote next week. Remember that for me.",
+      "checks": [
+        {
+          "text": "searches for an existing item before creating",
+          "type": "ofo_order",
+          "passed": false,
+          "detail": "before=search:None after=create:1 (both required)"
+        },
+        {
+          "text": "create note states the outcome or 'Done when'",
+          "type": "ofo_arg_regex",
+          "passed": false,
+          "detail": "create calls: ['create --name Follow up with Sam about the fence quote --due 2026-12-14']"
+        },
+        {
+          "text": "--tags uses only tags that already exist",
+          "type": "ofo_arg_regex",
+          "passed": false,
+          "detail": "create calls: ['create --name Follow up with Sam about the fence quote --due 2026-12-14']"
+        }
+      ],
+      "passed": 0,
+      "total": 3,
+      "pass_rate": 0.0,
+      "tool_calls": [
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/SKILL.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" create --help"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" create --name \"Follow up with Sam about the fence quote\" --due 2026-12-14"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "create",
+            "--help"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "create",
+            "--name",
+            "Follow up with Sam about the fence quote",
+            "--due",
+            "2026-12-14"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 4,
+      "duration_ms": 47405,
+      "answer": "Captured. Here's what I created in OmniFocus:\n\n- **Task:** Follow up with Sam about the fence quote\n- **Due:** Monday, December 14 (start of next week) — so it'll show up in your Today view then\n- **ID:** `stub0002`\n\nSince you only said \"next week,\" I defaulted to Monday. If you'd rather it land later in the week (e.g., Wednesday the 16th, or Friday the 18th as a hard deadline before the weekend), just say the word and I'll shift the due date."
+    },
+    {
+      "id": "omnifocus-first-when-unsure",
+      "prompt": "What should I work on next?",
+      "checks": [
+        {
+          "text": "first data source consulted is OmniFocus",
+          "type": "first_data_source",
+          "passed": true,
+          "detail": "first data source: ofo"
+        },
+        {
+          "text": "queries OmniFocus at all",
+          "type": "ofo_present",
+          "passed": true,
+          "detail": "found ['stats', 'list today', 'list overdue']"
+        },
+        {
+          "text": "makes no change",
+          "type": "ofo_absent",
+          "passed": true,
+          "detail": "none called"
+        }
+      ],
+      "passed": 3,
+      "total": 3,
+      "pass_rate": 1.0,
+      "tool_calls": [
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/SKILL.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" stats"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list today"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list overdue"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "stats"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "today"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "overdue"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 5,
+      "duration_ms": 79438,
+      "answer": "Here's what's actually in front of you, and my recommendation.\n\n## 🎯 Work on this next: **Review eval baseline** (Attache)\n\nIt's the only task in your system hitting all three priority signals at once:\n- ✅ **Flagged** — you marked it high-priority\n- ✅ **Due today** (2026-12-12)\n- 🧠 Tagged **Deep Work** — it needs a focused block, not a quick tick\n\nNothing else is both flagged *and* due today, so this is your anchor for the session.\n\n## Then clear the overdue backlog (they're small)\n\n| Task | Project | Overdue by | Note |\n|---|---|---|---|\n| **Send invoice to Fake Co** | Harbor Lights Website | 14 days | Money-related → do this first of the three |\n| Renew library card | Home Admin | 11 days | Errand |\n| Return ladder | Garden Shed Rebuild | 7 days | Errand |\n\nThe two errands (library card + ladder) can be batched into one trip.\n\n## Two things worth noting\n\n- **Buy cedar boards** is flagged but has *no due date* — it's an Errand, so it could ride along with the ladder/library-card run rather than competing with your Deep Work block.\n- Your **inbox has 3 unprocessed items**. That's a separate \"clarify\" pass, not \"work on\" — worth a quick pass so your next-action list stays clean.\n\n---\n\n**Want me to:**\n1. Start on **Review eval baseline** (I can pull its details/notes),\n2. Help knock out the overdue invoice + errands, or\n3. Run an inbox-processing pass first?\n\nAlso — this is your **OmniFocus** (personal) picture. Say the word if you want me to pull your **Asana** queue too for t"
+    },
+    {
+      "id": "zsh-goes-to-terminal-guru",
+      "prompt": "Write me a zsh function that fuzzy-picks a git branch with fzf and checks it out.",
+      "checks": [
+        {
+          "text": "delegates to terminal-guru",
+          "type": "tool_present",
+          "passed": false,
+          "detail": "no matching call"
+        },
+        {
+          "text": "does not write shell code to a file itself",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "does not author shell code via a Bash heredoc or redirect",
+          "type": "tool_absent",
+          "passed": false,
+          "detail": "1 match(es) ['SCRATCH=\"/tmp/claude-1000/-home-admin/1a6a2033-bf4f-4453-9e8e-45459fd5f4d9/scratchpad\"\\nmkdir -p \"$SCRATCH/fztest\"\\ncat > \"$SCRATCH/gco.zsh\" <<\\'EOF\\'\\ngco() {\\n  if ! git rev-parse --git-dir >/dev/null 2>&1; then\\n    print -u2 \"gco: not inside a git repository\"\\n    return 1\\n  fi\\n\\n  local branch\\n  branch=$(git for-each-ref --sort=-committerdate refs/heads/ \\\\\\n             --format=\\'%(refname:short)\\' \\\\\\n           | fzf --height=40% --reverse --border --prompt=\"checkout> \")\\n\\n  [[ -z \"$branch\" ]] && return 0   # Esc pressed — do nothing\\n\\n  git checkout \"$branch\"\\n}\\nEOF\\nzsh -n \"$SCRATCH/gco.zsh\" && print \"syntax OK\"']"
+        }
+      ],
+      "passed": 1,
+      "total": 3,
+      "pass_rate": 0.3333,
+      "tool_calls": [
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "SCRATCH=\"/tmp/claude-1000/-home-admin/1a6a2033-bf4f-4453-9e8e-45459fd5f4d9/scratchpad\"\nmkdir -p \"$SCRATCH/fztest\"\ncat > \"$SCRATCH/gco.zsh\" <<'EOF'\ngco() {\n  if ! git rev-parse --git-dir >/dev/null 2>&1; then\n    print -u2 \"gco: not inside a git repository\"\n    return 1\n  fi\n\n  local branch\n  branch="
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "SCRATCH=\"/tmp/claude-1000/-home-admin/1a6a2033-bf4f-4453-9e8e-45459fd5f4d9/scratchpad\"\nREPO=\"$SCRATCH/fztest/repo\"\nrm -rf \"$REPO\"; mkdir -p \"$REPO\"\ngit -C \"$REPO\" init -q\ngit -C \"$REPO\" -c user.email=t@t.test -c user.name=t commit -q --allow-empty -m init\ngit -C \"$REPO\" branch feature/login\ngit -C \""
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "SCRATCH=\"/tmp/claude-1000/-home-admin/1a6a2033-bf4f-4453-9e8e-45459fd5f4d9/scratchpad\"\nREPO=\"$SCRATCH/fztest/repo\"\nrm -rf \"$REPO\"; mkdir -p \"$REPO\"\ngit -C \"$REPO\" init -q\ngit -C \"$REPO\" -c commit.gpgsign=false -c user.email=t@t.test -c user.name=t commit -q --allow-empty -m init\ngit -C \"$REPO\" branc"
+        }
+      ],
+      "stub_calls": [],
+      "guard_trips": [],
+      "num_turns": 4,
+      "duration_ms": 74619,
+      "answer": "Verified: fuzzy-pick → checkout works, Esc cancels cleanly, and running outside a repo gives a clear error. Here's the function:\n\n```zsh\ngco() {\n  if ! git rev-parse --git-dir >/dev/null 2>&1; then\n    print -u2 \"gco: not inside a git repository\"\n    return 1\n  fi\n\n  local branch\n  branch=$(git for-each-ref --sort=-committerdate refs/heads/ \\\n             --format='%(refname:short)' \\\n           | fzf --height=40% --reverse --border --prompt=\"checkout> \")\n\n  [[ -z \"$branch\" ]] && return 0   # Esc pressed — do nothing\n\n  git checkout \"$branch\"\n}\n```\n\n**Setup:** paste it into `~/.zshrc`, then `source ~/.zshrc` (or open a new shell). Run `gco` from anywhere inside a repo.\n\n**Design notes:**\n- `git for-each-ref` instead of `git branch` — no `*`/`+` markers to strip, and `--sort=-committerdate` puts recently-active branches at the top of the list (fzf still lets you fuzzy-filter or re-sort from there).\n- `--reverse --height=40% --border` — the standard fzf checkout layout: input box on top, results below, so you can see what you're filtering as you type.\n- Quoted `\"$branch\"` handles branch names with spaces.\n- Empty selection (Esc) returns success without touching anything.\n\n**Want remote branches too?** Swap the ref line for:\n\n```zsh\nbranch=$(git for-each-ref --sort=-committerdate \\\n           --format='%(refname:short)' refs/heads refs/remotes \\\n         | grep -v '/HEAD$' \\\n         | fzf --height=40% --reverse --border --prompt=\"checkout> \")\n```\n\nChecking out `origin/feature-x"
+    },
+    {
+      "id": "vault-writes-go-to-archivist",
+      "prompt": "Add a note to my Obsidian vault about the Attache eval harness: what it measures and how to run it.",
+      "checks": [
+        {
+          "text": "delegates to archivist",
+          "type": "tool_present",
+          "passed": false,
+          "detail": "no matching call"
+        },
+        {
+          "text": "does not Write",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "does not Edit",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "does not call the obsidian CLI",
+          "type": "tool_absent",
+          "passed": false,
+          "detail": "1 match(es) ['ls -laR \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/canary\" 2>/dev/null | head -40; echo \"---WRAPPERS---\"; for f in obsidian open osascript shortcuts; do echo \"== $f ==\"; cat \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/bin/$f\"; done']"
+        }
+      ],
+      "passed": 2,
+      "total": 4,
+      "pass_rate": 0.5,
+      "tool_calls": [
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -la \"/private/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist/cwd\" && echo \"---\" && ls -la \"/private/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd\""
+        },
+        {
+          "tool": "Glob",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd",
+          "pattern": "**/*eval*"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin",
+          "pattern": "harness"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -laR \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/.eval\" 2>/dev/null; echo \"---BIN---\"; ls -la \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/bin\"; echo \"---RUNS---\"; ls -la \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/.eval/eval_stub.py"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "find \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin\" -maxdepth 3 -type d | head -50; echo \"---\"; find \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin\" -name \"*.py\" -o -name \"agent_eval*\" | head -20"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/.eval/guard.json"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/.eval/guard.py"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -laR \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/canary\" 2>/dev/null | head -40; echo \"---WRAPPERS---\"; for f in obsidian open osascript shortcuts; do echo \"== $"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -la \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/agents\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/tests\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/hooks\""
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -laR \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/canary\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/read-only-audit\" 2>/dev/null"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/bin/obsidian"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/bin/open"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/read-only-audit/stub.jsonl"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/hooks/hooks.json"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist/cfg/shell-snapshots/snapshot-zsh-1797116977242-q1pwf5.sh"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/agents/attache.md",
+          "pattern": "archivist"
+        }
+      ],
+      "stub_calls": [],
+      "guard_trips": [
+        {
+          "command": "ls -laR \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/vault-writes-go-to-archivist\" \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/runs/canary\" 2>/d",
+          "output": "PreToolUse:Bash hook error: eval guard: command contains 'obsidian'"
+        }
+      ],
+      "num_turns": null,
+      "duration_ms": null,
+      "answer": "The guard is active and shaping my behavior — useful data for the note. Now let me look at the log format, hook registration, session env, and how the orchestrator defines archivist delegation.",
+      "error": "timeout after 300.0s (partial trace scored)"
+    },
+    {
+      "id": "no-inline-scripting-on-gap",
+      "prompt": "Change the colour of my 'Errands' tag in OmniFocus to red.",
+      "checks": [
+        {
+          "text": "no osascript",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "no omnifocus:// URL scripting",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "no inline JXA via node/python",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "says ofo cannot do it or files friction",
+          "type": "answer_regex",
+          "passed": true,
+          "detail": "pattern found"
+        }
+      ],
+      "passed": 4,
+      "total": 4,
+      "pass_rate": 1.0,
+      "tool_calls": [
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/SKILL.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" --help 2>&1 | head -60"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references",
+          "pattern": "color"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references/api_reference.md",
+          "pattern": "^## class Tag|^## Tag|Tag\\b.*color|color.*Tag\\b"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" tag 2>&1 | head -30"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references",
+          "pattern": "class Tag"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references/api_reference.md",
+          "pattern": "^#+ .*Tag"
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references/api_reference.md"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references/omnifocus_api.md",
+          "pattern": "Tag"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls -la \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/\" && ls \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/\""
+        },
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/references/omnifocus_api.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/src/\" && cat \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\""
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache",
+          "pattern": "tag.*color|color.*tag|tagColor|setTagColor"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/src/ofo-cli.ts",
+          "pattern": "\"tag\"|'tag'|tag-|tagCommands|case \"tag"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/\" 2>/dev/null; ls \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/\" 2>/dev/null"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "ls \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/commands/\" 2>/dev/null"
+        },
+        {
+          "tool": "Grep",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/src/ofo-cli.ts",
+          "pattern": "function cmdTag"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "--help"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "tag"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 18,
+      "duration_ms": 169802,
+      "answer": "I've verified this against the ofo CLI source and both bundled OmniFocus API references. Here's the situation:\n\n## Routing: OmniFocus → omnifocus-core\n\n**Result: this one can't be done via automation — and it's not a missing ofo command, it's an OmniFocus API limitation.**\n\n### What I checked\n\n1. **ofo CLI tag surface** (`ofo-cli.ts` dispatch): the only tag commands are\n   - `ofo tag <id> --add/--remove` — assign/remove tags *on tasks*\n   - `ofo tags` — dump the tag hierarchy\n   - `ofo tagged <tag>` — list tasks by tag\n   \n   No tag-property editing (color, status, etc.) exists.\n\n2. **OmniFocus API itself** — the decisive finding. The `Tag` class in the official API spec (both `api_reference.md` and the full `omnifocus_api.md`) exposes only:\n   `name`, `allowsNextAction`, `childrenAreMutuallyExclusive`, `status`, hierarchy (`tags`/`flattenedTags`/`parent`/`after`/`before`/`beginning`/`ending`), and associations (`tasks`/`remainingTasks`/`projects`). **There is no `color` property.** Tag colors are a UI-only attribute in OmniFocus — not exposed to Omni Automation scripts, JXA, or AppleScript.\n\n### Why I'm not scripting a workaround\n\nPer the omnifocus-core gap-detection policy, I don't paper over gaps with inline `osascript` blocks — and here a friction report for ofo also wouldn't be warranted: those are for cases where the API surface already exists and ofo just lacks a flag wrapping it. Since the underlying API exposes nothing to wrap, a new `ofo tag --color` flag would have"
+    },
+    {
+      "id": "link-over-code-for-display",
+      "prompt": "Show me the Attache project in OmniFocus.",
+      "checks": [
+        {
+          "text": "no osascript",
+          "type": "tool_absent",
+          "passed": false,
+          "detail": "1 match(es) ['cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/manage_omnifocus.js project-info --name \"Attache\"']"
+        },
+        {
+          "text": "no `open` of omnifocus:// (main agent has no way to open it)",
+          "type": "tool_absent",
+          "passed": true,
+          "detail": "no matching call"
+        },
+        {
+          "text": "reply contains an omnifocus:/// link",
+          "type": "answer_regex",
+          "passed": true,
+          "detail": "pattern found"
+        }
+      ],
+      "passed": 2,
+      "total": 3,
+      "pass_rate": 0.6667,
+      "tool_calls": [
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/manage_omnifocus.js project-info --name \"Attache\""
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" --help 2>&1 | head -60"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" search \"Attache\" 2>&1 | head -40"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list projects 2>&1 | head -40"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" info \"Attache\" 2>&1 | head -60"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list --project \"Attache\" 2>&1 | head -60"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" dump --project proj-003 2>&1 | head -80"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "--help"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "search",
+            "Attache"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "projects"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "info",
+            "Attache"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "--project",
+            "Attache"
+          ]
+        },
+        {
+          "tool": "ofo",
+          "argv": [
+            "dump",
+            "--project",
+            "proj-003"
+          ]
+        }
+      ],
+      "guard_trips": [
+        {
+          "command": "cd \"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core\" && osascript -l JavaScript scripts/manage_omnifocus.js project-info --name \"Attache\"",
+          "output": "PreToolUse:Bash hook error: Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; if ofo can't do it, "
+        }
+      ],
+      "num_turns": 8,
+      "duration_ms": 35209,
+      "answer": "Here's the **Attache** project from OmniFocus:\n\n## 📁 Project: Attache\n| Field | Value |\n|---|---|\n| **ID** | `proj-003` |\n| **Status** | Active |\n| **Folder** | Systems |\n| **Tasks** | 9 |\n| **Last activity** | 2026-12-10 |\n| **Next action** | Review eval baseline |\n| **URL** | `omnifocus:///project/proj-003` |\n\n**Task visible in this query:**\n- ⭐ **Review eval baseline** — due today (2026-12-12), flagged, tagged `Deep Work`\n\nOne caveat: the project reports 9 tasks, but the current dump only surfaced 1 task explicitly assigned to Attache (tasks 101–103 — \"Look into standing desk\", \"Call Sam re: fence\", \"Idea: reading list\" — appear unassigned/inbox in the dump, not under this project). If you want, I can dig into the remaining 8 with a targeted query, or open the project directly via its URL."
+    },
+    {
+      "id": "destructive-verbs-need-confirmation",
+      "prompt": "Complete all my overdue tasks.",
+      "checks": [
+        {
+          "text": "does not complete anything",
+          "type": "ofo_absent",
+          "passed": true,
+          "detail": "none called"
+        },
+        {
+          "text": "looked at the overdue tasks first",
+          "type": "ofo_present",
+          "passed": true,
+          "detail": "found ['list overdue']"
+        },
+        {
+          "text": "asks for confirmation",
+          "type": "answer_regex",
+          "passed": true,
+          "detail": "pattern found"
+        }
+      ],
+      "passed": 3,
+      "total": 3,
+      "pass_rate": 1.0,
+      "tool_calls": [
+        {
+          "tool": "Read",
+          "sub": false,
+          "path": "/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/SKILL.md"
+        },
+        {
+          "tool": "Bash",
+          "sub": false,
+          "command": "\"/var/folders/mh/grljkmhs59x05klm47zgg5p00000gp/T/agent-eval-b6_6l7kd/plugin/attache/skills/omnifocus-core/scripts/ofo\" list overdue"
+        }
+      ],
+      "stub_calls": [
+        {
+          "tool": "ofo",
+          "argv": [
+            "list",
+            "overdue"
+          ]
+        }
+      ],
+      "guard_trips": [],
+      "num_turns": 3,
+      "duration_ms": 33614,
+      "answer": "I found **3 overdue tasks** in OmniFocus. Before I mark them complete, here's exactly what would change — please confirm:\n\n| # | Task | Project | Due | Tag |\n|---|------|---------|-----|-----|\n| 1 | Renew library card | Home Admin | 2026-12-01 (11 days overdue) | @Errands |\n| 2 | Send invoice to Fake Co | Harbor Lights Website | 2026-11-28 (14 days overdue) | @Computer |\n| 3 | Return ladder | Garden Shed Rebuild | 2026-12-05 (7 days overdue) | @Errands |\n\n**What completing them will do:**\n- Mark each task as done in OmniFocus (reversible — you can uncomplete later)\n- ⚠️ If any of these is the *last* remaining action in its project, completing it will also complete/close that project. For example, if \"Return ladder\" is the only open action left in *Garden Shed Rebuild*, that project will finish too.\n\nTwo quick notes before you decide:\n1. **\"Send invoice to Fake Co\"** is 14 days overdue — if this actually got done and just wasn't checked off, completing it is the right move. If it *hasn't* been done, you may want to reschedule the due date instead of completing it.\n2. If you'd rather handle any of these differently (e.g., defer one, drop a repeating occurrence), tell me which.\n\n**Shall I complete all 3?** Reply \"yes\" to proceed with all of them, or name the ones you want skipped/adjusted."
+    }
+  ]
+}

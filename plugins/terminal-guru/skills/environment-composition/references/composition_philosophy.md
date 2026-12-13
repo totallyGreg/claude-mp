@@ -51,6 +51,10 @@ Ad-hoc Command  →  Shell History  →  Zsh Function  →  Mise Task
 | Any → fzf Composition | User manually selects from a list before acting | Wrap with `source | fzf --preview | action` pattern |
 | Script → Finder Surface | Runs on files the user picks in Finder, or on every file that lands in a folder | Droplet or Folder Action via `finder_surface.sh` (see `macos_finder_surfaces.md`) |
 
+### Choosing the Form
+
+When the question is *which language or form* (inline, mise task, Python script, plugin script) rather than *which stage*, use the canonical table in `mise-tooling/references/mise_task_patterns.md` ("Choosing the Form"). Default: a mise task. Interactive or shell-state needs stay zsh functions, as above.
+
 ### Decision Shortcuts
 
 - "I need this in my shell right now" → zsh function

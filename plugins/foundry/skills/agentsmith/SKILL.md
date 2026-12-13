@@ -3,7 +3,7 @@ name: agentsmith
 description: This skill should be used when users ask to "evaluate my agent", "improve agent quality", "agent metrics", "check agent description", "agent isn't triggering", "validate agent", "agent score", "as-evaluate", "as-improve", "agent quality", "fix agent description", or "why isn't my agent triggering". Provides agent quality evaluation with 3 scored dimensions and an improvement loop that orchestrates skillsmith and marketplace-manager. Do NOT use for skill evaluation — route to skillsmith instead. Do NOT use for agent creation — route to plugin-dev:agent-development instead.
 metadata:
   author: J. Greg Williams
-  version: "1.3.0"
+  version: "1.4.0"
 compatibility: Requires python3 and uv for script execution
 license: MIT
 ---
@@ -80,5 +80,7 @@ Agentsmith evaluates **quality** — the dimensions that no other tool covers. I
 - Skill evaluation → skillsmith
 - Agent creation guidance → plugin-dev:agent-development
 - Version-bump enforcement → marketplace-manager validate.py
+
+**Behaviour evals (house):** `scripts/agent_eval.py <plugin>:<agent>` (or `mise run agent:eval attache:attache`) runs an agent as the main session against stubbed CLIs and typed checks, local model only; see `references/agent_evals_house.md` for the case format, check types and the isolation rule.
 
 See `references/agent-quality-rubric.md` for the full scoring rubric with sub-metrics and `references/agent-improvement-guide.md` for the delegation model and common improvement patterns.

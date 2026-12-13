@@ -1,6 +1,6 @@
 ---
 name: ss-improve
-description: Guided skill improvement loop — evaluate, explain, fix, re-evaluate, update README, check version bumps
+description: Guided improvement loop for a skill (SKILL.md folder), not a subagent (use /as-improve) — evaluate, explain, fix, re-evaluate, update README, check version bumps
 argument-hint: [skill-path] [optional context lines...]
 ---
 

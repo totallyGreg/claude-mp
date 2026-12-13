@@ -1,0 +1,46 @@
+#!/usr/bin/env zsh
+#MISE description="Trigger-accuracy sweep: does the skill's description fire on the right prompts? (trigger_eval.py)"
+#USAGE arg "<skill>" help="Skill directory containing SKILL.md"
+#USAGE flag "--target <target>" default="local" help="local = free oMLX model; hosted = Claude API" {
+#USAGE   choices "hosted" "local"
+#USAGE }
+#USAGE flag "--tier <tier>" default="code" help="oMLX tier (local only); model is read from ~/.omlx/settings.json at run time" {
+#USAGE   choices "fast" "code" "deep"
+#USAGE }
+#USAGE flag "--runs <n>" help="Runs per query (trigger_eval default if unset)"
+#USAGE flag "--max-queries <n>" help="Cap the number of queries"
+#USAGE flag "--concurrency <n>" default="4" help="Parallel runs (oMLX allows 8 concurrent requests; 1 = serial)"
+#USAGE flag "--model <model>" help="Claude --model slot or id (default: tier slot for local, claude default for hosted)"
+#USAGE flag "--plugin-dir <dir>" help="Plugin to load (default: the skill's plugin root)"
+#USAGE flag "--dry-run" help="Print the plan; run no model"
+source ${0:A:h:h:h:h}/.mise/lib/skill.zsh
+resolve_skill $usage_skill
+
+args=( $SKILL_DIR --plugin-dir ${usage_plugin_dir:-$(plugin_root $SKILL_DIR)} )
+[[ -n $usage_runs ]] && args+=( --runs $usage_runs )
+[[ -n $usage_max_queries ]] && args+=( --max-queries $usage_max_queries )
+args+=( --concurrency ${usage_concurrency:-4} )
+[[ $usage_dry_run == true ]] && args+=( --dry-run )
+
+# Names that count as a trigger besides the skill itself: the plugin's slash
+# commands that wrap it. evals/accept.txt (one name per line) wins when present;
+# otherwise a command qualifies if its body references skills/<skill>/ (how the
+# ss-* commands call the skill's scripts). A heuristic: add accept.txt if wrong.
+plugin=${args[(i)--plugin-dir]}; plugin=${args[plugin+1]}
+if [[ -f $SKILL_DIR/evals/accept.txt ]]; then
+  accept=( ${(f)"$(<$SKILL_DIR/evals/accept.txt)"} )
+else
+  accept=( ${${(f)"$(grep -l -F "skills/$SKILL_NAME/" $plugin/commands/*.md(N) 2>/dev/null)"}:t:r} )
+fi
+for n in ${accept:#} ; do args+=( --accept $n ); done
+
+if [[ $usage_target == local ]]; then
+  model=$(tier_model $usage_tier) || exit 2
+  args+=( --launcher "omlx launch claude --model $model" --model ${usage_model:-$tier_slot[$usage_tier]} )
+else
+  [[ -n $usage_model ]] && args+=( --model $usage_model )
+fi
+print -r -- "target=$usage_target tier=$usage_tier concurrency=${usage_concurrency:-4} accept=(${(j:, :)accept})"
+[[ $usage_target == local ]] && print -r -- "launcher: omlx launch claude --model $model"
+uv run $SCRIPTS/trigger_eval.py $args || exit $?
+[[ $usage_dry_run == true ]] || print -r -- "results dir: $SKILL_DIR/evals/results/ (newest trigger-*.json)"

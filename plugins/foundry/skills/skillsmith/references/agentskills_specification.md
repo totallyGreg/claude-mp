@@ -3,10 +3,12 @@ last_verified: 2026-10-18
 sources:
   - type: github
     repo: "agentskills/agentskills"
+    scope: portable
     paths: ["docs/specification.mdx"]
     description: "Official AgentSkills specification source"
   - type: web
     url: "https://agentskills.io/specification"
+    scope: portable
     description: "AgentSkills specification web page"
 ---
 
