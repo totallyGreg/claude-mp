@@ -20,7 +20,7 @@ metadata:
   progressive: 100
   overall: 100
   last_evaluated: 2026-03-26
-  version: "5.2.1"
+  version: "5.3.0"
   author: J. Greg Williams
 compatibility: Requires git repository with .claude-plugin/marketplace.json
 
@@ -46,6 +46,10 @@ Claude Code updates an installed plugin only when its computed version changes, 
 - New plugins and skills pass if they declare a version
 
 Bump in the first commit that touches a plugin; later commits on the branch pass. Merging main into the branch moves the base, so parallel releases force a fresh bump instead of colliding silently.
+
+### Main-session agents
+
+An agent whose description contains `claude --agent` must have no `tools:` allowlist, or include `ToolSearch` in it. Without ToolSearch, tool search is off and a gateway that requires a deferred tool rejects every request. Prefer `disallowedTools` over an allowlist.
 
 ### Renames
 
