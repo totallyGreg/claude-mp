@@ -55,8 +55,8 @@ description: |
 
   Do NOT use for general coding with no productivity angle, direct vault edits (archivist), or terminal debugging (terminal-guru).
 model: inherit
-# No `tools:` allowlist: an allowlist switches tool search off (a gateway that needs a deferred tool
-# rejects every request) and hides MCP tools, SendMessage, ListAgents and Monitor. Deny instead.
+# No `tools:` allowlist: it hid every MCP tool (Asana, Slack) and SendMessage, ListAgents, Monitor.
+# Deny instead, so MCP tools stay deferred and are found through ToolSearch when needed.
 # GitLab work goes through the `glab` CLI, not the MCP gateway's GitLab tools. The deny list names
 # each tool because `mcp__mcp-gateway__gitlab__*` is not honoured on Claude Code 2.1.332.
 disallowedTools:
