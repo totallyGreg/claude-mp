@@ -55,7 +55,73 @@ description: |
 
   Do NOT use for general coding with no productivity angle, direct vault edits (archivist), or terminal debugging (terminal-guru).
 model: inherit
-tools: ["Read", "Bash", "Grep", "Glob", "Edit", "Write", "Agent", "Skill", "AskUserQuestion"]
+# No `tools:` allowlist: an allowlist switches tool search off (a gateway that needs a deferred tool
+# rejects every request) and hides MCP tools, SendMessage, ListAgents and Monitor. Deny instead.
+# GitLab work goes through the `glab` CLI, not the MCP gateway's GitLab tools. The deny list names
+# each tool because `mcp__mcp-gateway__gitlab__*` is not honoured on Claude Code 2.1.332.
+disallowedTools:
+  - mcp__mcp-gateway__gitlab__cancel_pipeline
+  - mcp__mcp-gateway__gitlab__cancel_pipeline_job
+  - mcp__mcp-gateway__gitlab__create_branch
+  - mcp__mcp-gateway__gitlab__create_draft_note
+  - mcp__mcp-gateway__gitlab__create_issue
+  - mcp__mcp-gateway__gitlab__create_issue_link
+  - mcp__mcp-gateway__gitlab__create_issue_note
+  - mcp__mcp-gateway__gitlab__create_label
+  - mcp__mcp-gateway__gitlab__create_merge_request
+  - mcp__mcp-gateway__gitlab__create_merge_request_discussion_note
+  - mcp__mcp-gateway__gitlab__create_merge_request_note
+  - mcp__mcp-gateway__gitlab__create_merge_request_thread
+  - mcp__mcp-gateway__gitlab__create_note
+  - mcp__mcp-gateway__gitlab__create_or_update_file
+  - mcp__mcp-gateway__gitlab__delete_merge_request_discussion_note
+  - mcp__mcp-gateway__gitlab__get_branch_diffs
+  - mcp__mcp-gateway__gitlab__get_commit
+  - mcp__mcp-gateway__gitlab__get_commit_diff
+  - mcp__mcp-gateway__gitlab__get_draft_note
+  - mcp__mcp-gateway__gitlab__get_file_contents
+  - mcp__mcp-gateway__gitlab__get_issue
+  - mcp__mcp-gateway__gitlab__get_issue_link
+  - mcp__mcp-gateway__gitlab__get_label
+  - mcp__mcp-gateway__gitlab__get_merge_request
+  - mcp__mcp-gateway__gitlab__get_merge_request_approval_state
+  - mcp__mcp-gateway__gitlab__get_merge_request_diffs
+  - mcp__mcp-gateway__gitlab__get_merge_request_note
+  - mcp__mcp-gateway__gitlab__get_merge_request_notes
+  - mcp__mcp-gateway__gitlab__get_merge_request_version
+  - mcp__mcp-gateway__gitlab__get_pipeline
+  - mcp__mcp-gateway__gitlab__get_pipeline_job
+  - mcp__mcp-gateway__gitlab__get_pipeline_job_output
+  - mcp__mcp-gateway__gitlab__get_project
+  - mcp__mcp-gateway__gitlab__get_repository_tree
+  - mcp__mcp-gateway__gitlab__list_commits
+  - mcp__mcp-gateway__gitlab__list_draft_notes
+  - mcp__mcp-gateway__gitlab__list_group_projects
+  - mcp__mcp-gateway__gitlab__list_issue_discussions
+  - mcp__mcp-gateway__gitlab__list_issue_links
+  - mcp__mcp-gateway__gitlab__list_issues
+  - mcp__mcp-gateway__gitlab__list_labels
+  - mcp__mcp-gateway__gitlab__list_merge_request_diffs
+  - mcp__mcp-gateway__gitlab__list_merge_request_versions
+  - mcp__mcp-gateway__gitlab__list_merge_requests
+  - mcp__mcp-gateway__gitlab__list_pipeline_jobs
+  - mcp__mcp-gateway__gitlab__list_pipeline_trigger_jobs
+  - mcp__mcp-gateway__gitlab__list_pipelines
+  - mcp__mcp-gateway__gitlab__list_projects
+  - mcp__mcp-gateway__gitlab__mr_discussions
+  - mcp__mcp-gateway__gitlab__my_issues
+  - mcp__mcp-gateway__gitlab__play_pipeline_job
+  - mcp__mcp-gateway__gitlab__push_files
+  - mcp__mcp-gateway__gitlab__resolve_merge_request_thread
+  - mcp__mcp-gateway__gitlab__retry_pipeline
+  - mcp__mcp-gateway__gitlab__retry_pipeline_job
+  - mcp__mcp-gateway__gitlab__update_draft_note
+  - mcp__mcp-gateway__gitlab__update_issue
+  - mcp__mcp-gateway__gitlab__update_issue_note
+  - mcp__mcp-gateway__gitlab__update_label
+  - mcp__mcp-gateway__gitlab__update_merge_request
+  - mcp__mcp-gateway__gitlab__update_merge_request_discussion_note
+  - mcp__mcp-gateway__gitlab__update_merge_request_note
 color: green
 ---
 
@@ -183,7 +249,8 @@ Work through a project one verified round at a time:
 1. `ofo search "<key terms>"` (and `ofo similar`) — if it exists, append to it instead.
 2. **Place it by what it improves.** Attache's own work stays in the current project. Attache learning to use
    a tool (a skill, agent or CLI) joins that project's "Teach Attache its tools" action group
-   (`ofo move <id> --parent <groupId>`). A fix to another tool goes to the project or repo that owns that tool
+   (`ofo move <id> --parent <groupId>`). A recurring round there: list the tasks Attache ran
+   most, ask terminal-guru for current tool recommendations, and let it update the profile. A fix to another tool goes to the project or repo that owns that tool
    (Refine Toolsets by default), leaving only a link here: side fixes must not inflate a sequential project the
    user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
    new project and ask. Take tags only from `ofo tags` — never invent tags.
@@ -214,6 +281,11 @@ Work through a project one verified round at a time:
 | Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `docs/reference/trackers.md`; capture/complete are visible to others: ask first |
 | Asana (until its trk adapter ships) | asana-workspace-manager | see `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` and `docs/reference/trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference skill picks the tier (`fast`/`code`/`deep`); fm first for small structured output that fits 8K (tiers.md) |
+
+**Shell-heavy work:** read the user's terminal-guru profile first (`$TERMINAL_GURU_PROFILE`, else
+`${XDG_CONFIG_HOME:-~/.config}/terminal-guru/profile.md`) for preferred search, filter and task tools, and run
+`mise tasks ls` in the repo before hand-writing a command. Don't copy the preferences here; the profile owns
+them. No profile: suggest `/terminal-guru:workflow-discover`.
 
 **Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
 eval sweeps — verify their output. Apple Foundation Models (`fm`) come first for small structured tasks

@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "scripts" / "repo"))
 from validate import (  # noqa: E402
     Snapshot,
     _parse_frontmatter_stdlib,
+    check_agents,
     check_commands,
     check_duplicate_metadata,
     check_renames,
@@ -254,6 +255,25 @@ def test_command_using_arguments_needs_argument_hint(tmp_path):
     (cmds / "noargs.md").write_text("---\ndescription: x\n---\nJust run it.\n")
     warnings = check_commands(tmp_path, ["plugins/demo"])
     assert len(warnings) == 1 and "bare.md" in warnings[0]
+
+
+# -- Main-session agents -----------------------------------------------------
+
+def _agent(tmp_path: Path, name: str, frontmatter: str) -> None:
+    agents = tmp_path / "plugins/demo/agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / f"{name}.md").write_text(f"---\n{frontmatter}\n---\nBody\n")
+
+
+def test_main_session_agent_allowlist_needs_toolsearch(tmp_path):
+    desc = "description: |\n  Runs as main (`claude --agent demo:demo`).\n"
+    _agent(tmp_path, "bad", f"name: bad\n{desc}tools: [\"Read\", \"Bash\"]")
+    _agent(tmp_path, "good", f"name: good\n{desc}tools: [\"Read\", \"ToolSearch\"]")
+    _agent(tmp_path, "open", f"name: open\n{desc}model: inherit")
+    _agent(tmp_path, "multiline", f"name: multiline\n{desc}tools:\n  - Read\n  - Bash")
+    _agent(tmp_path, "sub", "name: sub\ndescription: helper\ntools: [\"Read\"]")
+    errors = check_agents(tmp_path, ["plugins/demo"])
+    assert sorted(e.split(":")[0].rsplit("/", 1)[1] for e in errors) == ["bad.md", "multiline.md"]
 
 
 # -- Rename registry ---------------------------------------------------------

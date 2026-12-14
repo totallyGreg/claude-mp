@@ -22,6 +22,10 @@ Checks:
    -- a plugin, skill or agent name present at the base but gone now must be
    listed in .stale-names.json `names`, so old mentions get counted. --fix
    adds it, pairing it with the new name when the match is unambiguous
+8. Main-session agents -- an agent whose description says it runs as the main
+   session (`claude --agent`) must have no `tools:` allowlist or include
+   ToolSearch in it; without ToolSearch, tool search is off and gateways that
+   require a deferred tool reject every request
 
 The base is `git merge-base HEAD <ref>`, where <ref> defaults to the remote's
 default branch (origin/HEAD, falling back to origin/main).
@@ -432,6 +436,30 @@ def check_commands(repo_root: Path, plugin_dirs: list[str]) -> list[str]:
     return warnings
 
 
+_FRONTMATTER = re.compile(r"\A---\n(.*?)\n---", re.DOTALL)
+_TOOLS_BLOCK = re.compile(r"^tools:[^\n]*(?:\n[ \t]+[^\n]*|\n-[^\n]*)*", re.MULTILINE)
+
+
+def check_agents(repo_root: Path, plugin_dirs: list[str]) -> list[str]:
+    """Error when a main-session agent pins a tools allowlist without ToolSearch.
+
+    Works on the raw frontmatter so it behaves the same with or without pyyaml.
+    """
+    errors = []
+    for d in plugin_dirs:
+        for agent in sorted((repo_root / d / "agents").glob("*.md")):
+            m = _FRONTMATTER.match(agent.read_text(encoding="utf-8"))
+            if not m or "claude --agent" not in m[1]:
+                continue
+            tools = _TOOLS_BLOCK.search(m[1])
+            if tools and "ToolSearch" not in tools[0]:
+                errors.append(
+                    f"{agent.relative_to(repo_root)}: runs as the main session "
+                    f"(`claude --agent`) but its tools allowlist lacks ToolSearch -- "
+                    f"add it, or drop `tools:` and use disallowedTools")
+    return errors
+
+
 def fix_manifest(config: dict, missing: list[dict], path: Path) -> None:
     """Append missing plugins as minimal {name, source} entries."""
     config["plugins"].extend(missing)
@@ -534,6 +562,7 @@ def main() -> None:
     warnings += official_warnings
 
     warnings += check_commands(repo_root, plugin_dirs)
+    errors += check_agents(repo_root, plugin_dirs)
 
     if args.check_structure:
         warnings += check_structure(config)
