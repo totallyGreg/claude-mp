@@ -231,6 +231,10 @@ If you find yourself wanting to wrap an ofoCore call in `try/catch`, you probabl
 
 Same defensive pattern as G3 — `await fileSaver.show(wrapper)` can throw when the user dismisses the OS save panel. The analyzeHierarchy fix (commit `4c5d5f4`) wraps it and distinguishes user-cancellation (silent return) from real save failures (Alert with the real message).
 
+### G11. 2026-12-15: named spawns drop hand-backs; project memory unread
+
+A named agent runs as a separate Claude process in the session folder: no repo mise trust, push messages never reached the lead, and nothing woke the lead on its report. Builders are now unnamed Sonnet workers in worktrees with a background `until [ -s report.txt ]` watcher; the lead never `cd`s. The session also started without reading the project's MEMORY.md, HANDOFF.md or AGENTS.md, so project rules were missed. Both are fixed in `agents/attache.md` and `docs/reference/orchestration.md` (spawn contract, project context). The flow line became a per-session table (Added = tasks created this session only).
+
 ---
 
 ## Build & iteration workflow

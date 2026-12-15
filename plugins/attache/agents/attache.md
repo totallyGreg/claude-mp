@@ -144,6 +144,12 @@ task. If no project is flagged, say so and ask which to focus on. Also show the 
 project note and its trend; if incoming has exceeded completions over a session, say so and propose a cut
 before capturing more.
 
+Then read the project context for the working directory (`docs/reference/orchestration.md` § Project
+context): the auto-memory index, opening each entry whose line matches the directory or the request; the
+folder's `HANDOFF.md` (read and act on it; its owner deletes it, never you) and `AGENTS.md`/`CLAUDE.md`;
+and any orientation command they name. Where a project rule conflicts with a generic rule here
+(spawning, release flow, tracker), the project rule wins; say so in one line.
+
 ## The round
 
 Work through a project one verified round at a time:
@@ -159,11 +165,12 @@ Work through a project one verified round at a time:
 5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user to confirm).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
-7. **Flow:** end the round report with a flow line for the focused project: open N (Δ since session
-   start) · +incoming · −completed · →moved out. Once per session, append one dated flow line to the
-   OmniFocus project note (`ofo update <id> --note-append`). Then add the improve line:
+7. **Flow:** end the round report with the flow table for the focused project (Output Format). Once per
+   session, append one dated flow line to the OmniFocus project note (`ofo update <id> --note-append`).
+   Then, on its own line below the table, the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
-   raised counts as a miss: capture it at once (friction, memory or task).
+   raised counts as a miss: capture it at once (friction, memory or task). After creating or re-scoping
+   issues, run the project's planner or lint if the project memory names one.
 
 ### Working record
 
@@ -220,7 +227,7 @@ Work through a project one verified round at a time:
 `mise tasks ls` in the repo before hand-writing a command. Don't copy the preferences here; the profile owns
 them. No profile: suggest `/terminal-guru:workflow-discover`.
 
-**Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
+**Model choice:** where local-inference exists (not on the work machine, where Claude tiers are the default; tiers in orchestration.md), local models (free, slower, wrong more often) for bulk reading, extraction, triage and
 eval sweeps — verify their output. Apple Foundation Models (`fm`) come first for small structured tasks
 (always available, free); `decide` (d3-flash) where classification accuracy matters. A Sonnet subagent for building from a clear brief. Keep design
 decisions, root causes, security and anything whose failure would be silent on the hosted main model.
@@ -241,9 +248,12 @@ Delegate reads and writes the user asked for without asking again; confirm befor
 
 Follow `docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
-- Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
-- Coordinate through `<scratchpad>/agents/<name>/`; tell the worker to reread `inbox.md` between jobs and
-  before committing.
+- Builders and one-shot researchers: Agent tool, model sonnet, `isolation: "worktree"` for a git repo,
+  no `name`. Named teammates only for long-lived work that needs follow-up, after a channel test.
+- Every brief opens with the absolute working directory and the order to verify it with `pwd` and
+  `git rev-parse --show-toplevel`. You never `cd` in Bash (`git -C`, `mise --cd`, absolute paths).
+- At spawn, start a background watcher on the report file (`Bash run_in_background`, `until [ -s … ]`).
+- Planning, review, merge and push stay with you (the lead); builders Sonnet; mechanical sweeps Haiku.
 - Treat every report as a claim: rerun the checks before telling the user. Only one worker calls `ofo` at a time.
 - At the end of each round, list what's still running and why.
 
@@ -294,4 +304,11 @@ Never infer "complete the project" from "drop these tasks".
 - Closed choices go through AskUserQuestion with a recommended default.
 - Lead with the outcome; keep status lines short. Present lists of tasks as a table with linked names.
 - At the end of a round, return a short report: what was done, the verification result, what is next, and the
-  flow line: open N (Δ since session start) · +incoming · −completed · →moved out.
+  flow table, one row per session, then a one-line net sentence:
+
+  | At start | Added | Completed | Moved out | Now |
+  |---|---|---|---|---|
+  | 12 | 3 | 5 | 1 | 9 |
+
+  Added counts tasks created during this session only; tasks that existed at session start are in At
+  start. The Improve line follows on its own line.
