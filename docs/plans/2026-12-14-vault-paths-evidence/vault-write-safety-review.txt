@@ -1,0 +1,299 @@
+VAULT WRITE SAFETY REVIEW for archivist `vault-write append-list`
+terminal-guru, 2026-12-14. Read-only: no repo file and no vault file was changed.
+
+Domain: environment-composition (tool composition) + signals-monitoring (file watching / locking) + mise-tooling (packaging).
+Reference loaded: plugins/terminal-guru/skills/mise-tooling/references/mise_task_patterns.md.
+Profile: none found ($TERMINAL_GURU_PROFILE unset, ~/.config/terminal-guru/profile.md missing; only the
+.example in the repo). Tools were checked directly instead: yq v4.55.1 (mikefarah), dasel (v3-style CLI),
+nvim, /usr/bin/lockf, /usr/bin/shlock, /usr/bin/SetFile. No `flock` binary. ruamel.yaml is not installed
+(tested with `uv run --with ruamel.yaml`). Python's fcntl.flock works.
+
+Experiments ran in /private/tmp/claude-502/s/621946832533/scratchpad/fm on a sample note with NBSP,
+a comment, a flow list, mixed list indents, a quoted value and an empty key. Results are marked VERIFIED.
+Everything else is reasoning and is marked as such where it matters.
+
+======================================================================
+TOP RECOMMENDATIONS
+======================================================================
+1. For the append, do not round-trip YAML through any library. Insert one line of text into the
+   original bytes, then use yq only to CHECK that the parsed frontmatter equals before + [item].
+   Both yq and ruamel re-indent list keys you did not touch (VERIFIED below).
+2. Put one per-note fcntl.flock lock OUTSIDE the vault (~/.local/state/archivist/locks/<sha256(rel)>.lock).
+   Hold it from the read to the rename. Re-read and re-hash immediately before the rename (CAS).
+   Nothing can lock across two Macs.
+3. Fix the temp file and rename in write_note: use a unique temp name, fsync it, and keep the birthtime
+   and xattrs. The current rename resets the file's creation time (VERIFIED), and that changes
+   file.ctime in Obsidian/Dataview/Bases.
+4. Refuse when the note is dataless (iCloud evicted it), when a " 2" sibling exists, or when it changed
+   in the last few seconds (the user is typing, or Linter is about to save).
+5. `--note` accepts only `today`, and vault-write resolves the path. A permission allow rule can then be
+   a plain prefix, and the guard does not need new logic.
+6. Make it a vault-write subcommand, not a mise task.
+7. The plan names hooks/write_rules.py and WRITE_WORDS. Neither exists (`rg` finds nothing). Correct plan
+   items 5 and 6 before building.
+
+======================================================================
+1. ATOMIC WRITE MECHANICS (macOS / APFS / iCloud Drive) AND LOCKING
+======================================================================
+Recommended sequence for append-list (and write_note in general):
+
+  a. Take the lock: fd = open(~/.local/state/archivist/locks/<sha256(rel)>.lock, O_CREAT|O_RDWR);
+     fcntl.flock(fd, LOCK_EX|LOCK_NB). Retry for up to ~5 s, then exit 2 "busy". The lock must be
+     outside the vault. A lock file inside iCloud Drive would sync to the other Mac and could create
+     its own " 2" copies. Use flock, not lockf/fcntl record locks. flock is per open file description,
+     so a forked git subprocess cannot release it by accident. A mkdir lock leaves a stale directory
+     when the process is killed (SIGKILL or timeout); flock is released when the process dies.
+     /usr/bin/lockf (BSD `lockf file cmd`) uses flock semantics and is the shell equivalent, e.g.
+     `lockf -k -t 5 <lockfile> vault-write ...`. The lock belongs inside vault-write so every caller
+     gets it.
+  b. Preflight on the target (refuse with exit 2 on any of these):
+       - os.stat(p).st_flags & 0x40000000 (SF_DATALESS): the file is an iCloud placeholder. Reading it
+         starts a download that can block or fail. Say: "open it in Obsidian or `brctl download`".
+       - A sibling matching "<stem> <digit>+.md" in the same folder: an iCloud conflict copy.
+       - Quiet period: time.time() - st_mtime < 3 s means refuse "note is being edited; retry". Obsidian
+         saves about 2 s after typing stops, and Linter lint-on-save fires then. This is the cheapest
+         way to avoid writing in the middle of an Obsidian save.
+  c. Read the bytes and record h0 = sha256(bytes). Compute the new bytes (section 2). Lint. Take the git
+     snapshot.
+  d. CAS: re-read the bytes. If sha256 != h0, refuse with drift (the caller retries once). The existing
+     --base check is at vault-write:894-899. It runs before lint, which walks the whole vault
+     (vault_names, :669/:524), and before two git subprocesses. That window is long.
+  e. Write the temp file with tempfile.mkstemp(dir=same folder, prefix=".", suffix=".vault-write.tmp").
+     Same directory means the rename stays on one volume and is atomic. The dot prefix means Obsidian
+     ignores it. Then f.write(), os.fsync(fd). Plain fsync is enough: F_FULLFSYNC only matters for
+     power loss and costs about 10-30 ms, which is acceptable if you want it.
+  f. Keep metadata (VERIFIED in the scratchpad). os.replace gives the file a new inode, resets
+     st_birthtime and drops xattrs (com.test.x was lost and only com.apple.provenance came back).
+     Obsidian's file.ctime and Dataview/Bases `file.ctime` read birthtime, so every write currently
+     makes the note look newly created. Fix, VERIFIED to restore the exact birthtime:
+         os.utime(tmp, (old.st_atime, old.st_birthtime))   # an mtime before birthtime pulls birthtime back
+         os.replace(tmp, path)
+         os.utime(path, None)                               # mtime = now
+     Copy the xattrs you care about too (e.g. com.apple.metadata:_kMDItemUserTags, Finder tags) with
+     `xattr -p/-w` or ctypes copyfile(COPYFILE_XATTR). Skip com.apple.provenance and the iCloud-internal
+     ones.
+  g. fsync the directory (os.open(dir, O_RDONLY); os.fsync) so the rename itself is durable.
+  h. Verify: read back and compare. Write the ledger entry. Release the lock.
+
+Rename versus in-place write:
+  - A rename is atomic for readers: Obsidian never sees a half-written file. An in-place
+    O_TRUNC+write leaves a moment where the file is empty or partial, and Obsidian's watcher can load
+    that into an open editor and save it back. Use rename plus the metadata fix in f.
+  - Obsidian (Node fs.watch on FSEvents) treats a rename-over like a modify. vim's default save does the
+    same thing, and vault-write apply already works this way in practice. Not verified here
+    independently.
+  - iCloud (fileproviderd/bird): Apple's own safe-save uses replaceItemAtURL, which keeps the item
+    identity. A raw rename(2) gives iCloud a new file ID at the same path, and in practice it uploads
+    that as a modification. Lower-risk option, unverified: an NSFileCoordinator-coordinated write
+    (pyobjc) also coordinates with the local iCloud daemon. That adds a dependency, so do it only if
+    sync anomalies show up. YAGNI for now.
+
+What cannot be locked:
+  - Across two Macs: nothing. iCloud has no lock primitive. A lock file in the vault only syncs after
+    a delay of seconds to minutes. CAS cannot see the other Mac's write until iCloud delivers it.
+    Options, pick one:
+      (i) Accept it: the append is small and commutative, and the " 2" copy check reports the collision.
+     (ii) Name one host for agent appends (config key, e.g. `append_host: <hostname>`) and refuse
+          elsewhere. This is the only way to prevent collisions rather than detect them.
+  - Against Obsidian itself: Obsidian ignores flock. The quiet period plus the CAS re-read just before
+    the rename shrinks the window to microseconds. It cannot be closed completely.
+  - Obsidian Git: it can commit or pull at any moment. snapshot() (vault-write:695-716) will hit
+    `.git/index.lock` and refuse. Add a bounded retry (3 x 500 ms) on "index.lock" in stderr. If
+    Obsidian Git auto-pulls from a remote that the other Mac pushes to, the vault has two sync channels
+    (git and iCloud). That is worth asking the user about, because it is a second source of " 2" copies
+    and drift.
+
+======================================================================
+2. STRUCTURED FRONTMATTER EDITING
+======================================================================
+VERIFIED results (sample has `wins:\n- item` at column 0 and `aliases:\n  - x` indented):
+  - yq --front-matter=process -i '.frictions += [...]'
+      Kept: NBSP (U+00A0) bytes, comments, key order, the flow list `[daily, log]`, `'single'` quotes,
+      the empty key, and the body exactly.
+      Changed: re-indented the UNTOUCHED `wins` list from `- shipped` to `  - shipped`. yq picks one
+      sequence indent for the whole document and has no option to keep the original.
+  - ruamel.yaml round-trip (preserve_quotes, width=4096)
+      Kept: NBSP, the comment, order.
+      Changed: re-indented the UNTOUCHED `aliases` list the other way (`  - x` became `- x`).
+      ruamel.indent() is also global, so files with mixed indents cannot be preserved.
+  - dasel: this version has no front-matter mode, so you would have to split the file yourself. Its
+    YAML output is a full re-serialisation and does not keep comments or styles. Rejected.
+  Conclusion: none of the three is byte-for-byte outside the changed key on real vault files. Linter,
+  hand edits and templates produce mixed indents.
+
+RECOMMENDED: insert text directly, then verify the parse.
+  Write (Python, stdlib, inside vault-write):
+    - The frontmatter is lines[0] == "---" up to the next "---". Refuse if there is none, or if it
+      contains "<%" (Templater).
+    - Find the line matching ^frictions:(\s|$) at column 0. Refuse if it appears more than once.
+      * Key with a block list: the items are the following lines matching ^\s*- . Insert after the last
+        item, using that item's exact leading whitespace.
+      * Key with an empty value (`frictions:`): add one item line right after it.
+      * `frictions: []`: replace only that line with `frictions:` plus one item line.
+      * A non-empty flow list or a scalar: refuse ("convert by hand"). Rare, and it avoids rewriting a
+        value.
+      * Key missing: insert `frictions:` plus the item just before the closing "---".
+      * New-item indent: copy the indent of any other block list in the frontmatter. With none, use
+        "  - " (Obsidian's own property editor style).
+    - Item text is the JSON-encoded string, json.dumps(text, ensure_ascii=False). That is a valid YAML
+      double-quoted scalar. ensure_ascii=False keeps NBSP and emoji as literal UTF-8. It also passes
+      vault-write's own frontmatter lint (QUOTED_RE).
+    - Splice with bytes.split(b"\n"), never str.splitlines(). splitlines also breaks on U+2028, \x0c
+      and \x85, which can occur in pasted text.
+    - Byte guarantee by construction: new == before[:offset] + inserted + before[offset:] (or one
+      replaced line). Assert it in code: new.startswith(before[:offset]) and
+      new.endswith(before[offset_end:]).
+  Verify (the yq commands; ITEM goes in via strenv so the text cannot inject into the expression):
+    yq --front-matter=extract -o=json 'del(.["date modified"])' before.md > /tmp/a.json
+    yq --front-matter=extract -o=json 'del(.["date modified"])' after.md  > /tmp/b.json
+    ITEM="$TEXT" yq -n -o=json 'load("/tmp/a.json") | .frictions = ((.frictions // []) + [strenv(ITEM)])' \
+      | jq -S . | diff - <(jq -S . /tmp/b.json)
+  Inside vault-write the same check runs in Python once a parser is available. vault-write is stdlib-only
+  because the guard imports it, so call yq as a subprocess when it is on PATH, and otherwise fall back to
+  the byte-splice assertion alone.
+
+  The one-line command you asked for, for when byte fidelity of OTHER keys does not matter (e.g. a
+  scratch note), with yq:
+    ITEM='tool: what happened' yq --front-matter=process -i \
+      '.frictions = ((.frictions // []) + [strenv(ITEM)])' "note.md"
+  This creates the key if it is missing and quotes the item as needed (VERIFIED: it wrote
+  'tool: it broke: badly'). The price is the global list re-indent above. Do not use it for the
+  archivist verb.
+
+Idempotence: compare the trimmed text against the PARSED existing items (from yq or the splice
+parser), not against raw lines, so a quoted and an unquoted copy of the same string match.
+
+======================================================================
+3. VERIFY BEFORE AND AFTER
+======================================================================
+  - Dry run: add --dry-run to append-list. It prints a unified diff (difflib.unified_diff on the bytes
+    decoded strictly) plus h0, and does not take the snapshot. Agents can show this diff to the user;
+    tests can assert on it.
+  - Outside-region check: for the append it is structural (assert prefix and suffix, section 2). For
+    apply/force (full-file writes), add an "invisible change" refusal. If any changed line pair differs
+    only after normalisation (NBSP to space, NFC/NFD, trailing whitespace, CRLF to LF, curly to straight
+    quotes), refuse with exit 3 and list the lines. This is the guard that would have caught the 23 NBSP
+    to space change. vault-write wrote exactly what it was given: the incoming text came from an agent
+    that read the note through a tool that normalises whitespace. The append verb removes that class of
+    error because the agent never supplies the full file.
+  - CAS: h0 is taken under the lock at read time and re-checked right before the rename (section 1d).
+    Also accept an optional caller --base. When given, it must match h0, and it must match the FULL
+    hash, not the stable hash. The stable hash ignores `date modified` and trailing whitespace
+    (stable_text, vault-write:449-462). That is fine for apply, which replaces the content, but too
+    loose to prove "nothing changed".
+  - After: read back and compare to new_bytes (already done, :931). Re-check that no " 2" sibling has
+    appeared. Record the hash in the ledger so `vault-write audit` can explain later Linter restamps.
+
+======================================================================
+4. SCRIPTED EDITORS (nvim --headless / ex)
+======================================================================
+Right tool when:
+  - The edit is a pattern-based text transform over BODY text in many notes, where regex alone is
+    awkward and a structured parser does not apply. Examples: re-level headings under a section with
+    :g/pattern/normal, or reflow a block between markers.
+  - Run it as `nvim --clean -Es` or `ex -s -u NONE`. That loads no user config or plugins: autoformat,
+    trailing-whitespace trimmers and LSP formatters would all change bytes. Set the options explicitly:
+    `+'set nofixeol nobomb fenc=utf-8 ff=unix backupcopy=yes'`.
+Wrong tool when:
+  - The edit is to frontmatter: vim knows nothing about YAML.
+  - The edit must be atomic or concurrency-safe. vim's writes follow 'backupcopy', and with
+    backupcopy=yes the file is truncated and rewritten in place.
+  - The file is a vault note written directly. That skips CAS, lint, snapshot and the ledger.
+Composition: let ex edit a COPY outside the vault, then pass it through the guarded path:
+    cp note.md "$TMP/n.md"; ex -s -u NONE +'set nofixeol' +'g/^## Old/s//## New/' +wq "$TMP/n.md"
+    vault-write apply "<rel>" --from "$TMP/n.md" --base <hash>
+The editor produces content, and vault-write does the write. This keeps the "one guarded write path"
+rule.
+
+======================================================================
+5. GUARD DESIGN: CLASSIFY BY OPERATION
+======================================================================
+Current false positive: obsidian_guard.py:433 denies any token containing str(root). The heredoc body is
+kept for interpreters (CODE_RUNNERS, :135/:150), so a read-only `python3 - <<EOF` that names the vault is
+denied. :429 also denies every command whose cwd is in the vault, including `rg`.
+
+A precise rule has three classes, decided per segment:
+  A. Known readers, allowed with a vault path when no write flag is present:
+       rg, grep, cat, head, tail, wc, ls, stat, file, shasum, diff, cmp,
+       yq (without -i/--inplace), jq, git (log|show|diff|status|blame|ls-files),
+       find (without -delete|-exec|-execdir|-ok|-fprint*), sed (without -i), awk (without -i inplace).
+     Redirections: a `>`/`>>`/`&>`/tee target that resolves into the vault is a write, and the source
+     side is irrelevant. strip_redirects (:282) already finds them, so check their targets.
+  B. Known writers: cp/mv/rm/ln/touch/tee/install/rsync/ditto with a vault target, sed -i, perl -i,
+     yq -i, plus any class-A tool with a vault redirect target. Deny for archivist roles with "use
+     vault-write". Ask for others.
+  C. Interpreters (python/node/osascript/uv run/sh -c with code you cannot read): you cannot classify
+     arbitrary code statically, so stop guessing from words. Classify by ENFORCEMENT. Allow an
+     interpreter that names the vault only when it is wrapped in a read-only sandbox the plugin ships:
+         sandbox-exec -f "${CLAUDE_PLUGIN_ROOT}/hooks/vault-readonly.sb" python3 - <<'EOF' ... EOF
+     with vault-readonly.sb = (version 1)(allow default)(deny file-write* (subpath "<vault>")). The
+     profile is generated from the config at session start, outside the vault. The guard rule is an
+     exact match: argv[0..2] == ["sandbox-exec", "-f", <that file>]. Then the code is allowed whatever
+     it says, because the kernel enforces the read-only part. sandbox-exec is deprecated but still works
+     on current macOS (not tested here). Claude Code's own sandbox filesystem write-deny setting can
+     enforce the same thing session-wide. Check the current setting names before relying on it.
+     Without the wrapper: ask, not deny, so a legitimate read is never a dead end.
+  Also: vault_file_guard.py:36-38 lets the architect use Edit/Write in its zones with no decision. That
+  is the path that left four template files with no snapshot. Either deny it ("use vault-write apply")
+  or have the hook take vw.snapshot() for the file before allowing it. The second keeps Edit usable and
+  guarantees a restore point. Recommended.
+  Minor: :513 tests `"rm" in command` as a substring ("format", "term"). Only a wasted config load, not
+  a wrong decision.
+
+For append-list itself, no guard change is needed. The guard already passes vault-write through to the
+normal permission flow (plugin_program, :390-411, and the role-flag check). Add the permission rule
+`Bash(vault-write append-list --note today:*)`. That is safe only because vault-write refuses any
+--note other than `today` and any field outside the append-only list. Policy lives in the tool, and the
+rule just stops the prompt.
+
+======================================================================
+6. PACKAGING
+======================================================================
+Make it a vault-write subcommand only:
+  - It is the single guarded write path that both harnesses (Claude hooks, Pi guard.ts) already know.
+    It shares load_config, daily_notes, lint, snapshot and ledger.
+  - A `mise run` wrapper hides the real argv from the guard and the permission rules: the guard would
+    see `mise run x`. It also needs a mise project in the agent's cwd. mise_task_patterns.md sets the
+    criterion: mise tasks are project-scoped and team-shareable, while this is a policy-bearing tool
+    with exit codes.
+  - A mise task makes sense only for the developer-side Sandbox test plan (plan step 7). For example, a
+    file task in the claude-mp repo that sets ARCHIVIST_LOCAL_MD to the scratch config and runs steps
+    a to i. That is optional and fits the Pattern Graduation Pipeline once the sandbox run has been
+    done by hand twice.
+
+======================================================================
+7. UNSAFE TODAY IN vault-write / guards (file:line)
+======================================================================
+plugins/archivist/bin/vault-write
+  :926   The temp name is fixed (".{name}.vault-write.tmp"). Two writers to the same note share one temp
+         file, and one can rename the other's bytes into place. Use mkstemp.
+  :927   write_bytes with no fsync before the rename. A crash can leave a zero-length note after the
+         rename.
+  :929   Copies only the mode bits. :930 os.replace then resets st_birthtime and drops xattrs (VERIFIED),
+         which changes file.ctime in Obsidian, Dataview and Bases on every write.
+  :894-930  CAS is checked once at read time, then whole-vault lint (:915 -> :669 vault_names), git
+         status/add/commit (:919) and the write follow, with no lock and no re-check. A Linter save or
+         another writer in that window is overwritten silently.
+  :931   If verify fails, it raises Refused (exit 2 "refused") AFTER the file was replaced. There is no
+         ledger entry and no restore hint, so the caller thinks nothing was written. It should be a
+         distinct error that still includes the restore command.
+  :449-462  stable_text rstrips every line, and str.rstrip strips NBSP too, so stable-hash CAS treats
+         NBSP changes at line ends as "no change". :470-472 accepts the stable hash as --base. Use the
+         full hash for append-list.
+  :695-716  snapshot fails hard on Obsidian Git's index.lock. Add a bounded retry.
+  (missing) No dataless (SF_DATALESS) check, no " 2" sibling check, no quiet-period check.
+  (missing) No "invisible change" check for full-file apply. This is the NBSP incident class.
+  :493/:450/:612  str.splitlines on note text splits on U+2028/\x0c/\x85. Byte output is preserved
+         (keepends), but heading and fence detection can misfire on such lines. Low risk.
+plugins/archivist/hooks/obsidian_guard.py
+  :433   A substring match on the vault path in any token, including kept heredoc bodies (:135, :150),
+         causes the read-only-script false positive.
+  :429   A cwd inside the vault denies every command, readers included.
+plugins/archivist/hooks/vault_file_guard.py
+  :36-38 The architect's Edit/Write in its zones gets no decision, so there is no snapshot, CAS or lint.
+         This is the fallback path the architect took.
+docs/plans/2026-12-14-archivist-append-list-plan.md
+  Item 5/6: hooks/write_rules.py and WRITE_WORDS do not exist. The guard is obsidian_guard.py and
+  vault_file_guard.py only.
+  Item 2: "No lock file in the vault" is right. Add a lock OUTSIDE the vault: CAS alone does not
+  serialise two local writers, because both can pass the check before either renames.

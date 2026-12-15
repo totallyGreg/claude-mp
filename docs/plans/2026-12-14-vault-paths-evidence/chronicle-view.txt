@@ -1,0 +1,33 @@
+Chronicle view (Attache, using chronicle 0.1.0), 2026-12-14. Read-only consultation.
+Question: change-management lifecycle for programmatic edits to the Notes vault (iCloud folder, not a git worktree; history from Obsidian Git's periodic commits; vault-write takes per-write snapshot commits).
+
+1. Three roles, kept separate
+- HISTORY = Obsidian Git's periodic commits on the vault's branch. The user's timeline: coarse, time-based, owned by the plugin. Agents never commit to it.
+- UNDO POINT = the exact pre-image of what one write or batch changed, kept just long enough to restore it. Owned by vault-write.
+- SNAPSHOT (today) = vault-write's snapshot() (bin/vault-write:695-716) commits the note's uncommitted state to the vault branch before each write ("vault-write: snapshot X before write"). It mixes an undo point into HISTORY: the clutter in task cL5cGwfdHQV, and it races Obsidian Git's own commits.
+
+2. Recommended undo point: hidden refs, not branch commits
+- Before a write, store the pre-image without touching HEAD, the index or the branch:
+  blob=$(git hash-object -w -- <file>)   (one file)
+  or build a tree for the batch, then: c=$(git commit-tree <tree> -m "vault-write batch <id>: <summary>"); git update-ref refs/vault-write/undo/<id> $c
+- Record <id>, the paths, pre-image hashes and post-image hashes in the vault-write ledger (the operation log; this borrows jj's op-log idea without putting jj in the vault).
+- Hidden refs are not on the branch, so Obsidian Git's log stays clean; they aren't pushed unless configured; prune old refs after N days.
+- Restore (task jq1I9mCYfYu) = `vault-write restore <id>`: check that each file's current hash still equals the recorded post-image (otherwise refuse and show the diff: someone changed it since), then write the pre-image back through the same safe write path. One command per batch.
+
+3. Lifecycle (what "experiment branch" means for a vault)
+- Test: the Sandbox Vault is the vault's experiment branch. Never a git worktree of Notes (Obsidian, iCloud and plugins only see the live folder).
+- Review: `--dry-run` prints a unified diff, plus a byte-identical check outside the edited region (for example, catch the NBSP→space rewrite).
+- Apply: compare-and-swap (the hash read must equal the hash at write time), record the undo point, write atomically.
+- Verify: re-read through obsidian (property/base:query) to confirm Obsidian sees the change.
+- Undo: `vault-write restore <id>` while the ref lives; after that, Obsidian Git history.
+- Renames and moves are the exception: only Obsidian updates links, so do them with `obsidian move`; undo a rename by moving it back, not by restoring bytes.
+
+4. Message discipline (commit-craft.md, non-code content)
+- vault-write makes no branch commits, so commit messages apply only to the hidden-ref commits and ledger entries: imperative, names the batch purpose and the brief/task that asked for it (provenance).
+
+5. Which chronicle references apply
+- jujutsu.md (Operation Log, jj for Non-Code Content): the concept behind the ledger and undo; not a recommendation to run jj in the vault.
+- commit-craft.md (Non-Code Content): messages for undo commits and ledger entries.
+- vcs-history.md (Note Vaults): thin; it assumes the vault IS a git repo you commit to by hand.
+- worktrees-experiments.md: does NOT apply to the vault (the Sandbox Vault replaces worktrees).
+- Gap in chronicle: no pattern for "content that is not a git worktree but has a plugin-owned history": hidden-ref undo points, a ledger as op log, Sandbox as experiment. That belongs in task cJa0nBoqY9A (Extend chronicle: experiment lifecycle, structured diffs, undo points vs history).

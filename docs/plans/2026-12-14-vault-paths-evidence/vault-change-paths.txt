@@ -1,0 +1,12 @@
+vault-change-paths (architect), 2026-12-14. Only file changed: docs/plans/2026-12-14-archivist-append-list-plan.md.
+
+Table: 9 rows. 0 verified end to end; every row has at least one TO TEST claim (tests T1-T14 in the plan, section D). Path choice rests on verified evidence in 6 of 9 rows.
+
+Key findings:
+- Local checkout (feature/apply-tiers) is archivist 2.7.1, stale. origin/main is 2.8.1 and has hooks/write_rules.py, WRITE_WORDS (:61), docs/reference/agent-contracts.md and vault-write move-batch. The plan's file names are right for main; terminal-guru's "wrong names" claim came from the stale checkout. Build from origin/main.
+- User's claim partly true: alwaysUpdateLinks is true in Notes; obsidian move/rename exist. But vault-write move-batch (2.8.x) rewrites wikilinks itself without Obsidian (VERIFIED in code). Whether it matches Obsidian's coverage is T2.
+- obsidian CLI has no property rename and no list-item append (VERIFIED from help). It has eval (processFrontMatter candidate, T5).
+- Architect Edit allowed in zones with no decision on both 2.7.1 and main. Recommendation: deny with pointer to vault-write apply --role architect (not snapshot-in-hook; disagrees with terminal-guru's option, reasons in plan section B).
+- Undo: hidden refs + ledger + vault-write restore (chronicle), replacing snapshot branch commits.
+Build order: safe-write helper fixes first, then undo/restore, guard deny, append-list.
+Open questions: (1) approve Sandbox run T1-T14; (2) pin agent appends to one host vs detect-and-report, and is Obsidian Git pulling on Notes; (3) approve architect Edit deny.

@@ -1,0 +1,46 @@
+Sandbox tests final report, 2026-12-14 (vault: Obsidian Sandbox only; Notes untouched)
+
+SUMMARY: PASS 0, FAIL 0, BLOCKED 4 (T2,T5,T8,T10: vault-write is denied by the archivist hook, even --help),
+PARTIAL 1 (T1: forward move done, move-back not done), not run: T3, T12 create steps, T14. SKIPPED: T12 delete/overwrite (denied by rule).
+
+Fixtures (made with `obsidian create path= content=` only), folder zz-vault-paths-test/:
+  target.md (block+flow lists, aliases, NBSP in `nbsp: "a<C2A0>b"` verified by xxd, ^blk1 block id, "# Heading One")
+  linker.md (frontmatter link + plain, alias, heading, block, embed, markdown, path-relative links to target)
+  q.base (folder filter), c.canvas (file node -> target.md), sub/keep.md
+  Baseline copies: /private/tmp/claude-502/s/621946832533/scratchpad/t1/before/
+  (first `create` of target.md returned 'Command "create" not found' due to my quoting; retried OK)
+
+T1 first run (alwaysUpdateLinks OFF in Sandbox):
+  Command: obsidian vault="Obsidian Sandbox" move path=zz-vault-paths-test/target.md to=zz-vault-paths-test/sub/renamed.md
+  Move to a non-existent folder fails (ENOENT; folder must exist). Move to existing sub/ worked, but the CLI hung > 2 min
+  (the user approval prompt for `obsidian move`; the file had moved).
+  - target.md vs sub/renamed.md: cmp identical (bytes incl. NBSP kept).
+  - linker.md, q.base: diff identical to baseline = NO link was updated. `obsidian unresolved` then listed "target" (7 refs) and
+    "zz-vault-paths-test/target" (1) from linker.md as unresolved.
+  - c.canvas: rewritten to point at zz-vault-paths-test/sub/renamed.md, AND reformatted from one-line JSON to tab-indented JSON
+    (separate observation: Obsidian rewrites the whole canvas file, not just the path).
+  Cause: Sandbox .obsidian/app.json is `{}` so alwaysUpdateLinks is default (off). Canvas updates regardless; markdown links do not.
+  Result: PARTIAL. Says nothing yet about coverage with the setting on (the production setting).
+  Move-back: `obsidian move path=.../sub/renamed.md to=.../target.md` was issued twice; the approval never reached the user, nothing moved.
+  I stopped it on the lead's instruction (user rule: Sandbox tests must not need approvals; guard needs a Sandbox test mode first).
+
+Not done: setting alwaysUpdateLinks via `obsidian eval` (lead approved, but not reached), redo of T1, T3, T12, T14.
+
+Current Sandbox state (left as is):
+  zz-vault-paths-test/sub/renamed.md  (the moved note; byte-identical to the original target.md)
+  zz-vault-paths-test/sub/keep.md, linker.md (unchanged), q.base (unchanged), c.canvas (points at sub/renamed.md, tab-indented)
+  No target.md at the original path. app.json unchanged ({}). No eval was run. Monitors/background moves stopped.
+  Cleanup (T14) not possible without delete; fixtures remain.
+
+Change-path table: row 1 gets one data point (move preserves the file bytes; links in notes NOT updated with the setting off; canvas updated).
+Still TO TEST: coverage with alwaysUpdateLinks on, round trip, all other rows.
+Plan-affecting notes: (1) the Sandbox must have alwaysUpdateLinks on before T1 (the plan's fixture list says so; it was not the case);
+(2) `obsidian move` needs an existing destination folder and asks for approval, so any Sandbox run of T1/T2 needs the guard test mode.
+
+---
+CORRECTION (Attache, 2026-12-15): the "links not updated" result above is wrong. Obsidian was waiting on its own
+"Update links" dialog (alwaysUpdateLinks unset in the built-in Sandbox), which nobody saw. After the user clicked
+"Always update", Attache reran T1: obsidian move target.md -> sub/renamed.md rewrote all 9 links in 2 files with no
+dialog (frontmatter, plain, alias, heading, block, embed, relative, markdown as shortest path, canvas); moving back
+restored them. Canvas rewrite lags a few seconds. T1 = PASS. The Obsidian Sandbox resets ("changes will be lost"),
+so test mode must set alwaysUpdateLinks and create fixtures at the start of every run, with a timeout on obsidian calls.
