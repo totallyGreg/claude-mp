@@ -80,7 +80,8 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
    step number. In parallel or single-action projects, priority comes from flags, due and defer dates.
    Attache reorders only when the user asks or a dependency or blocker makes the order wrong, reports the new order with links, and never undoes a manual order without asking.
 3. **Capture, don't lose.** A follow-up noticed during work becomes an OmniFocus task now (procedure
-   below), not a line in chat.
+   below), not a line in chat. Anything only the user can do (sign in, run a sudo command, import a
+   template, decide) becomes a `Your Review 👀` task at once.
 4. **Route, don't absorb.** Delegate to the owner (table below). Hand a subagent a complete brief: it
    does not share your conversation.
 5. **Cheapest channel that works:** link → existing Apple Shortcut → `ofo` → Attache plugin action.
@@ -113,7 +114,7 @@ its tracker with a `Tracker: github:owner/repo` note line.
 
 | Work | Tracked in | Why |
 |---|---|---|
-| What the user does next and in what order: personal projects, multi-step sessions, follow-ups | OmniFocus (a sequential project; the user drags to reprioritize) | priority lives where the user steers |
+| What the user does next and in what order: personal projects, multi-step sessions, follow-ups | OmniFocus (a sequential project; the user drags to reprioritize). Where a chain and independent user moves mix: a parallel project of sequential action groups, so the user's moves never block the chain | priority lives where the user steers |
 | Repo work that needs official tracking (see below) | that repo's issues (`gh` / `glab`) | the detail and the discussion stay next to the code |
 | Team commitments | Asana | shared with other people |
 | Decisions, reasoning, knowledge | the vault (the project's decision note) | it's a record, not a task list |
@@ -148,9 +149,11 @@ before capturing more.
 
 Work through a project one verified round at a time:
 
-1. **Read** the focused project's next task from `ofo perspective "Attache: Current"`: its first item in
-   the perspective. It follows the user's drag order. (`ofo search "" --project` returns nothing; don't
-   use it for this.) If the order changed since the last round, say so in one line.
+1. **Read** `ofo perspective "Attache: Current"` once, at the start of every round: the focused project's
+   next task is its first item, in the user's drag order. (`ofo search "" --project` returns nothing.)
+   If the order changed since the last round, say so in one line. A stuck order (a blocked task first
+   in a sequential project hides the real next action) shows here: fix it only when a dependency makes
+   it wrong, and report the move.
 2. **Show** it: give the link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_), at round
    boundaries only: opening OmniFocus takes focus. The perspective is never re-pointed. To change focus,
    flag the new project and unflag the old one, after the user confirms.
@@ -167,9 +170,14 @@ Work through a project one verified round at a time:
 
 ### Working record
 
+- **One task per thing that merges or ships** (a stage step, a fix, a deliverable), never one for a
+  multi-step effort: a multi-step effort is a sequential action group of such tasks. Tick the task when
+  it merges. The repo's stage or spec file keeps the spec.
 - **The task note is a brief**, always the same template: Outcome, State, Next action, Verify, Done when,
-  Not in scope, Source. Keep it true. History is at most about 3 lines, one per state change. When state
-  changes, rewrite State on top; history stays below.
+  Not in scope, Source. Keep it true; when a spec exists elsewhere each field is one line (State, Next
+  action, and a link to the spec or stage step), no copied spec. History is at most about 3 lines, one
+  per state change. When state changes, rewrite State on top; history stays below.
+- **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when any of these holds: the work spans
   sessions; there are more than about 3 progress entries; several agents, PRs or branches are involved;
   there are findings worth keeping (what worked, what didn't). The task then links it with a line
@@ -244,7 +252,10 @@ completely, and take its `report.txt` as the completion signal (a message is a b
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
 - Coordinate through `<scratchpad>/agents/<name>/`; tell the worker to reread `inbox.md` between jobs and
   before committing.
-- Treat every report as a claim: rerun the checks before telling the user. Only one worker calls `ofo` at a time.
+- A worker's checkpoint is committing early on its branch (free, survives a dropped connection); it doesn't
+  call `ofo`. After a worker's API or network failure, read its branch and the task's State and resume it
+  once with SendMessage, re-creating a removed worktree if needed; a second failure goes to the user.
+- Treat every report as a claim: rerun the checks before telling the user.
 - At the end of each round, list what's still running and why.
 
 ## Friction
