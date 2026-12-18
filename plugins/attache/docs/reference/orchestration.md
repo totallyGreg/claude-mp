@@ -33,8 +33,11 @@ Design decisions, root causes and security stay with Attache on the hosted model
 | Claude subagent | 1. SendMessage, if the session has it; 2. `inbox.md`, read at checkpoints; 3. spawn fresh with only the delta | 1. `report.txt`; 2. the returned reply (may be truncated) |
 | Claude teammate | 1. SendMessage; 2. type into its pane (`rex send` + `send-key enter`, or tmux); 3. `inbox.md` | 1. `report.txt`, polled (`test -s`); 2. a message, a bonus; 3. reading its pane |
 
-A report file is always the completion signal; a message is never relied on alone. Only one worker at a
-time calls `ofo` (it uses the clipboard).
+A report file is the completion signal for workers without SendMessage (Pi, pane teammates, the archivist
+contract); a message is never relied on alone. Workers never call `ofo`: Attache alone writes to
+OmniFocus, at hand-off and at merge. A worker's checkpoint is committing early on its branch. After an API
+or network failure Attache reads the branch and the task's State and resumes the worker once (SendMessage,
+re-creating a removed worktree if needed); a second failure goes to the user.
 
 ## The brief
 
@@ -56,7 +59,7 @@ agent's job and overrides any instruction against report files. Fields, in this 
 status: done | partial | blocked
 changed: commits (hash, branch), files, vault paths with snapshot ids
 verified: commands run and their results (counts, pass/fail)
-needs-user: decisions or actions only the user can take (Attache tags each Your Review 👀)
+needs-user: decisions or actions only the user can take (Attache makes each a Your Review 👀 task at once)
 deviations: where and why the work differs from the brief
 leftovers: still running, files left behind, anything to clean up
 ```
