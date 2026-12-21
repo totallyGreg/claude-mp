@@ -753,6 +753,19 @@ function cmdStats(): void {
   process.stdout.write(JSON.stringify(stats));
 }
 
+function cmdApi(args: string[]): void {
+  const raw = runActionCapture('ofo-api', args.length ? { filter: args.join(' ') } : {});
+  let res: { success?: boolean; declarations?: string; error?: string };
+  try { res = JSON.parse(raw); } catch { process.stdout.write(raw); process.exit(1); }
+  if (res.success && typeof res.declarations === 'string') {
+    process.stdout.write(res.declarations.endsWith('\n') ? res.declarations : res.declarations + '\n');
+    return;
+  }
+  const unknown = /Unknown action/.test(raw);
+  process.stdout.write(JSON.stringify(unknown ? { ...res, hint: 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT } : res));
+  process.exit(1);
+}
+
 function cmdClarity(args: string[]): void {
   let limit = '10';
   for (let i = 0; i < args.length; i++) {
@@ -812,6 +825,8 @@ Commands:
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
+  api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
+                                    raw text, optional filter matches class names or docs
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
@@ -1288,6 +1303,7 @@ switch (command) {
   case 'completed-today':       cmdCompletedToday(commandArgs); break;
   case 'dump':                  cmdDump(); break;
   case 'stats':                 cmdStats(); break;
+  case 'api':                   cmdApi(commandArgs); break;
   case 'clarity':               cmdClarity(commandArgs); break;
   case 'stalled':               cmdStalled(commandArgs); break;
   case 'health':                cmdHealth(); break;

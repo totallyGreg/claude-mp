@@ -16,6 +16,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 
 | Request | Run |
 |---|---|
+| Argument and return types of an Omni Automation class (`LanguageModel.Tool`, ...) | `rg` in `references/installed/omnifocus.d.ts`; live and filtered: `ofo api [filter]` (raw TypeScript text, OmniFocus 4.9+) |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
 | Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
 | Inbox | `ofo list inbox` or `/ofo-inbox` |

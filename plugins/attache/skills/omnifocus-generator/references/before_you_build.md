@@ -5,8 +5,8 @@ Run these three checks, in order, before choosing a format or generating anythin
 ## 1. Shared classes and the installed API
 
 - Omni's shared classes (`Alert`, `Form`, `Pasteboard`, `Credentials`, `Color`, `Calendar`, `Formatter`, `FileWrapper`, ...): https://omni-automation.com/shared/index.html. Fetch with `web_fetch_protocol.md`.
-- The installed app's own API: `../../omnifocus-core/references/installed/api.md` (class and member names with descriptions; no signatures). Also `change-logs.md` there for what changed per version. If the header's OmniFocus version is older than the installed app, rerun `mise run attache:of-reference` (see `inventory_refresh_workflow.md`).
-- For signatures, run `app.getTypeScriptDeclarations(filter)` inside OmniFocus.
+- The installed app's own API: `../../omnifocus-core/references/installed/api.md` (class and member names with descriptions; no signatures; signatures are in the next line). Also `change-logs.md` there for what changed per version. If the header's OmniFocus version is older than the installed app, rerun `mise run attache:of-reference` (see `inventory_refresh_workflow.md`).
+- For argument and return types: `../../omnifocus-core/references/installed/omnifocus.d.ts` (full TypeScript declarations from the installed app, e.g. `LanguageModel.Tool` and its constructor). Search it with `rg`. For a fresher or narrower answer run `ofo api [filter]` (OmniFocus running, Attache plug-in 2.44.0+). `mise run attache:of-reference` regenerates the file.
 - Use the shared class instead of inventing a helper. If a member is not in `installed/api.md`, treat it as unavailable.
 
 ## 2. Existing plug-ins

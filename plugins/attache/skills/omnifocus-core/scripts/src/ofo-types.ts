@@ -27,6 +27,7 @@ export type OfoAction =
   | 'ofo-perspective-rules'
   | 'ofo-dump'
   | 'ofo-stats'
+  | 'ofo-api'
   | 'ofo-clarity'
   | 'ofo-stalled'
   | 'ofo-drop'

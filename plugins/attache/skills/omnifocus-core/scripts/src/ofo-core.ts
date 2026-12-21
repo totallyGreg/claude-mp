@@ -1216,6 +1216,16 @@ function getStats(_args: OfoArgs): OfoResult {
   };
 }
 
+/** TypeScript declarations (argument and return types) from the running OmniFocus; read-only. */
+function getApi(args: OfoArgs): OfoResult {
+  const filter = typeof args['filter'] === 'string' ? (args['filter'] as string) : '';
+  const a = app as unknown as { getTypeScriptDeclarations?: (f: string) => string };
+  if (typeof a.getTypeScriptDeclarations !== 'function') {
+    return { success: false, error: 'getTypeScriptDeclarations needs OmniFocus 4.9 or newer' };
+  }
+  return { success: true, declarations: a.getTypeScriptDeclarations(filter) };
+}
+
 // === CLARITY + STALLED (GTD intelligence — Phase 5) ===
 
 function clarityScore(t: Task): number {
@@ -1787,6 +1797,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-create-batch': return createBatch(args);
     case 'ofo-dump':        return dumpDatabase(args);
     case 'ofo-stats':       return getStats(args);
+    case 'ofo-api':         return getApi(args);
     case 'ofo-clarity':     return assessClarity(args);
     case 'ofo-stalled':     return stalledProjects(args);
     case 'ofo-health':      return getHealth(args);
