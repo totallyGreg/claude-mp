@@ -15,7 +15,7 @@ node scripts/generate_plugin.js --format <format> --name "<name>"
 The generator automatically:
 1. Loads the appropriate template
 2. Substitutes variables ({{PLUGIN_NAME}}, {{IDENTIFIER}}, etc.)
-3. Validates TypeScript against `typescript/omnifocus.d.ts`
+3. Validates TypeScript against `omnifocus-core/references/installed/omnifocus.d.ts` (app-generated)
 4. Creates working plugin files
 
 ## Available Templates

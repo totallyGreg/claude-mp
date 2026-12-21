@@ -4,12 +4,9 @@ This directory contains TypeScript type definitions and configuration for develo
 
 ## Contents
 
-- **omnifocus.d.ts** (1,698 lines) - Official TypeScript definitions for OmniFocus API (from Omni Automation, generated 2021-06-06)
-- **omnifocus-extensions.d.ts** - Extended definitions for newer APIs added after 2021, including:
-  - `LanguageModel` (Apple Foundation Models / Apple Intelligence, OmniFocus 4.8+)
-  - Additional type refinements for `Selection`, `MenuItem`, `ToolbarItem`
+- **../references/installed/omnifocus.d.ts** - the API declarations, generated from the installed OmniFocus by `ofo api` (`mise run attache:of-reference`). Not edited by hand.
+- **omnifocus-extensions.d.ts** - the few declarations the app's file lacks (bare globals such as `flattenedTasks`, `FileSaver.defaultFileName`); each entry says why. Delete an entry once the app declares it.
 - **tsconfig.json** - TypeScript compiler configuration (ES7 target)
-- **example-plugin.ts** - Sample plugin demonstrating TypeScript development workflow
 
 ## Usage
 
@@ -108,7 +105,7 @@ cp MyPlugin.omnijs ~/Library/Application\ Scripts/com.omnigroup.OmniFocus3/Plug-
 
 ## Type Definition Coverage
 
-### Core Classes (omnifocus.d.ts)
+### Core Classes (installed/omnifocus.d.ts)
 - ✅ `Alert`, `Application`, `Calendar`, `Console`
 - ✅ `Database`, `Document`, `FilePicker`, `FileSaver`, `FileWrapper`
 - ✅ `Folder`, `FolderArray`, `Form`, `Formatter`
@@ -160,14 +157,14 @@ Rename variables, extract functions, and reorganize code with confidence—TypeS
 
 2. **OmniFocus Runtime**: OmniFocus runs JavaScript (ES7), not TypeScript. The .d.ts files are for development only.
 
-3. **Type Definitions Age**: `omnifocus.d.ts` was generated in 2021. Newer APIs are manually added to `omnifocus-extensions.d.ts`.
+3. **Type Definitions Age**: `installed/omnifocus.d.ts` reflects the OmniFocus version it was exported from; re-run `mise run attache:of-reference` after an OmniFocus update.
 
 ## Updating Type Definitions
 
 To add definitions for new OmniFocus APIs:
 
-1. Check official API docs: https://omni-automation.com/omnifocus/
-2. Add definitions to `omnifocus-extensions.d.ts` (not omnifocus.d.ts)
+1. Re-run `mise run attache:of-reference` (needs OmniFocus running) so the app's own declarations update
+2. Only if the app still lacks it, add a definition with a comment saying why to `omnifocus-extensions.d.ts` (never edit installed/omnifocus.d.ts)
 3. Follow existing patterns (classes, namespaces, methods)
 4. Test with example code to ensure LSP works correctly
 

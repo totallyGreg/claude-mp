@@ -1,7 +1,7 @@
 // ESLint flat config for OmniFocus Omni Automation plugin code.
 //
 // D8.2 — globals exhaustively cross-referenced against
-// ../typescript/omnifocus.d.ts so `no-undef` can be enforced as `error`
+// ../references/installed/omnifocus.d.ts so `no-undef` can be enforced as `error`
 // without false positives on legitimate PlugIn API references.
 //
 // Scope: this config targets PLUGIN code (Resources/*.js inside .omnifocusjs
@@ -17,7 +17,7 @@
 //   catch parameters named `_`.
 
 const pluginGlobals = {
-  // === OmniFocus PlugIn API — Classes (per omnifocus.d.ts) ===
+  // === OmniFocus PlugIn API — Classes (per installed/omnifocus.d.ts) ===
   ActiveObject: "readonly",
   Alert: "readonly",
   Application: "readonly",
@@ -110,7 +110,7 @@ const pluginGlobals = {
   duplicateTasks: "readonly",
   duplicateSections: "readonly",
 
-  // === Convenience finders (top-level globals in Omni Automation; missing from omnifocus.d.ts — track in api_gaps.md) ===
+  // === Convenience finders (top-level globals in Omni Automation; missing from installed/omnifocus.d.ts — track in api_gaps.md) ===
   folderNamed: "readonly",
   projectNamed: "readonly",
   taskNamed: "readonly",

@@ -1,4 +1,4 @@
-/// <reference path="../../typescript/omnifocus.d.ts" />
+/// <reference path="../../references/installed/omnifocus.d.ts" />
 
 // ofo-core.ts — OmniFocus plugin library core logic.
 // Compiled by tsc, then wrapped in PlugIn.Library IIFE by build script.
@@ -491,10 +491,10 @@ function updateTask(args: OfoArgs): OfoResult {
     const cur = t.repetitionRule;
     const ruleString = (args.repeat as string | undefined) ?? (cur ? cur.ruleString : undefined);
     if (!ruleString) return { success: false, error: 'Task does not repeat; give --repeat <RRULE> to add a repeat.' };
-    const sched = args.repeatType !== undefined ? Task.RepetitionScheduleType[args.repeatType as string]
+    const sched = args.repeatType !== undefined ? (Task.RepetitionScheduleType as unknown as Record<string, Task.RepetitionScheduleType>)[args.repeatType as string]
       : (cur ? cur.scheduleType : Task.RepetitionScheduleType.Regularly);
     // A new repeat anchors to the date the task actually uses: defer when it has no due date.
-    const anchor = args.anchor !== undefined ? Task.AnchorDateKey[args.anchor as string]
+    const anchor = args.anchor !== undefined ? (Task.AnchorDateKey as unknown as Record<string, Task.AnchorDateKey>)[args.anchor as string]
       : (cur ? cur.anchorDateKey : (t.dueDate ? Task.AnchorDateKey.DueDate : Task.AnchorDateKey.DeferDate));
     const catchUp = args.catchUp !== undefined ? args.catchUp as boolean : (cur ? cur.catchUpAutomatically : false);
     if (!sched) return { success: false, error: 'Unknown repeat type: ' + String(args.repeatType) + ' (Regularly | FromCompletion | None)' };
@@ -828,7 +828,7 @@ function getPerspective(args: OfoArgs): OfoResult {
 
   if (!target) return { success: false, error: 'Perspective not found: ' + (name || id) };
 
-  const rules = target.archivedFilterRules || [];
+  const rules = (target.archivedFilterRules || []) as any[];
   const aggregation = normAggregation(target.archivedTopLevelFilterAggregation);
 
   // Project-output fast path: a stalled-projects perspective returns projects, not tasks.

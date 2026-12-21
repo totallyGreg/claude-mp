@@ -1,8 +1,8 @@
 /**
  * omni-attache-ambient.d.ts — Attache @ts-check ambient patches.
  *
- * The official omnifocus.d.ts was generated from an older API snapshot and
- * has several parameter signatures that don't match OmniFocus 4 runtime
+ * The app-generated installed/omnifocus.d.ts can still carry
+ * parameter signatures that do not match OmniFocus 4 runtime
  * behaviour.  These interface augmentations fix them without modifying the
  * upstream declaration file.
  *
