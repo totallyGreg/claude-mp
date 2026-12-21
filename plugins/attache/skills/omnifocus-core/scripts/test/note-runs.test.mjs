@@ -64,3 +64,16 @@ test('applyNote falls back to plain text and returns a warning when the rich pat
   assert.equal(applyNote(d, 'Outcome: Z', true, true), null);
   assert.equal(d.note, 'x\nOutcome: Z');
 });
+
+test('labels with a bracketed qualifier are bold as a whole and get a blank line before them', () => {
+  const runs = noteToRuns('Outcome: A\nNext action (user): x\nThen (Attache): y');
+  assert.deepEqual(runs.filter(r => r.bold).map(r => r.text), ['Outcome:', 'Next action (user):', 'Then (Attache):']);
+  assert.equal(plain(runs), 'Outcome: A\n\nNext action (user): x\n\nThen (Attache): y');
+});
+
+test('a non-template label with a qualifier is not bold', () => {
+  assert.equal(noteToRuns('Note (see below): z'), null);
+  const runs = noteToRuns('Outcome: A\nNote (see below): z');
+  assert.deepEqual(runs.filter(r => r.bold).map(r => r.text), ['Outcome:']);
+  assert.equal(plain(runs), 'Outcome: A\nNote (see below): z');
+});

@@ -32,7 +32,7 @@ declare const baseStyle: Style;
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
 const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
-const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + '):');
+const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_URL_RE = /(?:https?|omnifocus):\/\/[^\s)>\]]+/g;
 
 /** Split text into plain and link runs; a URL inside `](…)` stays plain so markdown links keep their text. */
