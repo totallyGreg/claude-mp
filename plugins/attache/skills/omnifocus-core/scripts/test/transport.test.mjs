@@ -35,7 +35,7 @@ test('dispatch script embeds args as a JSON literal and returns, never touches P
   const nasty = { action: 'ofo-search', query: 'say "hi" \\ it\'s\n`${x}` 🤖</script>' };
   const js = buildDispatchScript(ID, JSON.stringify(nasty));
   assert.ok(!js.includes('Pasteboard'));
-  assert.ok(js.includes('return JSON.stringify(p.library("ofoCore").dispatch(args))'));
+  assert.ok(js.includes('p.library("ofoCore").dispatch(args)') && js.includes('return JSON.stringify(r)'));
   const m = js.match(/var args = (.*);\n/);
   assert.deepEqual(JSON.parse(m[1]), nasty);
   // the whole script must still be valid JavaScript

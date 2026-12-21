@@ -154,7 +154,7 @@ EXPECTED_FNS=(
   dispatch
 )
 for fn in "${EXPECTED_FNS[@]}"; do
-  grep -q "^function ${fn}(" "${BUILT_JS}" || \
+  grep -qE "^(async )?function ${fn}\(" "${BUILT_JS}" || \
     { echo "ERROR: '${fn}' missing from compiled ofoCore.js — update IIFE footer or fix rename"; exit 1; }
 done
 echo "  ofoCore IIFE exports OK (${#EXPECTED_FNS[@]} functions)"

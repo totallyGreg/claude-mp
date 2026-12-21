@@ -1940,7 +1940,6 @@ function moveFolder(args) {
     }
     return { success: true, folder: folderSummary(f) };
 }
-const aiCheckJobs = {};
 function attacheLibrary(name) {
     const p = PlugIn.find('com.totallytools.omnifocus.attache', null);
     if (!p)
@@ -1948,7 +1947,7 @@ function attacheLibrary(name) {
     return p.library(name);
 }
 /** Project Health (analyzeHierarchy): --folder <name|id> (default every folder), --depth folders|folders-projects|complete. */
-async function aiCheckAnalyzeHierarchy(args, job) {
+async function aiCheckAnalyzeHierarchy(args, report) {
     const depth = typeof args['depth'] === 'string' && args['depth'] ? args['depth'] : 'folders-projects';
     if (['folders', 'folders-projects', 'complete'].indexOf(depth) === -1) {
         throw new Error('Unknown depth: ' + depth + ' (use folders, folders-projects or complete)');
@@ -1961,12 +1960,11 @@ async function aiCheckAnalyzeHierarchy(args, job) {
         if (!folder)
             throw new Error('Folder not found: ' + folderRef);
     }
-    job.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
+    report.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
     const analysis = attacheLibrary('hierarchyAnalysis');
-    job.window = attacheLibrary('foundationModelsUtils').contextSize();
+    report.window = attacheLibrary('foundationModelsUtils').contextSize();
     const parsed = analysis.parseScope(folder, depth, includeSubfolders);
-    const run = await analysis.runBatches(parsed, depth, function (entry, index, total) {
-        job.expectedBatches = total;
+    const run = await analysis.runBatches(parsed, depth, function (entry, index) {
         const row = {
             n: index + 1,
             level: entry.batch.level,
@@ -1978,39 +1976,36 @@ async function aiCheckAnalyzeHierarchy(args, job) {
             row.error = entry.error;
         else
             row.summary = analysis.summarizeAnalysis(entry.batch.level, entry.analysis);
-        job.batches.push(row);
+        report.batches.push(row);
     });
-    job.promptCharBudget = run.budget;
-    job.expectedBatches = run.batches.length;
+    report.promptCharBudget = run.budget;
 }
 /** AI actions `ofo ai-check` can run. Add an action by writing a runner above and listing it here. */
 const AI_CHECK_RUNNERS = {
     analyzeHierarchy: aiCheckAnalyzeHierarchy,
 };
-function aiCheckSnapshot(job) {
-    job.elapsedMs = Date.now() - job.startedAt;
-    return { success: true, pluginVersion: installedPluginVersion(), ...job };
-}
-function aiCheck(args) {
-    const jobId = args['jobId'];
-    if (typeof jobId === 'string' && jobId) {
-        const known = aiCheckJobs[jobId];
-        return known ? aiCheckSnapshot(known) : { success: false, error: 'No AI check job ' + jobId + ' (OmniFocus restarted or the plug-in reloaded?)' };
-    }
+async function aiCheck(args) {
     const target = typeof args['target'] === 'string' ? args['target'] : '';
     const runner = AI_CHECK_RUNNERS[target];
     if (!runner) {
         return { success: false, error: 'Unknown AI action: ' + (target || '(none)'), supported: Object.keys(AI_CHECK_RUNNERS) };
     }
-    const job = {
-        jobId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        target, state: 'running', startedAt: Date.now(), elapsedMs: 0, scope: {}, batches: [],
-    };
-    aiCheckJobs[job.jobId] = job;
-    runner(args, job).then(function () { job.state = 'done'; }, function (e) { job.state = 'failed'; job.error = String(e instanceof Error ? e.message : e); });
-    return aiCheckSnapshot(job);
+    const startedAt = Date.now();
+    const report = { target, scope: {}, batches: [] };
+    let error;
+    try {
+        await runner(args, report);
+    }
+    catch (e) {
+        error = String(e instanceof Error ? e.message : e);
+    }
+    const result = { success: true, pluginVersion: installedPluginVersion(), ...report, elapsedMs: Date.now() - startedAt };
+    if (error !== undefined)
+        result.error = error;
+    return result;
 }
 // === DISPATCH ===
+/** Most actions answer at once; ofo-ai-check answers with a Promise, which the AppleScript channel waits for. */
 function dispatch(args) {
     switch (args.action) {
         case 'ofo-info': return getTask(args);

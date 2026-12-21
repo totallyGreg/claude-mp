@@ -11,8 +11,8 @@ import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
-import { parseAiCheckArgs, pollJob, verdict } from './ai-check.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { parseAiCheckArgs, verdict } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -79,7 +79,7 @@ function runAction(action, args) {
     }
     process.stdout.write(result);
 }
-function runActionCapture(action, args) {
+function runActionCapture(action, args, timeoutMs) {
     const stubPath = join(__dirname, 'ofo-stub.js');
     let stub;
     try {
@@ -89,15 +89,16 @@ function runActionCapture(action, args) {
         die('Stub script not found: ' + stubPath);
     }
     const argJson = JSON.stringify({ action, ...args });
-    return sendAction(stub, argJson);
+    return sendAction(stub, argJson, timeoutMs);
 }
 /** Send one dispatch through the selected transport; exit with a JSON error on failure. */
-function sendAction(stub, argJson) {
+function sendAction(stub, argJson, timeoutMs) {
     try {
         return transport({
             urlScript: stub,
             argJson,
             returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         });
     }
     catch (e) {
@@ -965,7 +966,7 @@ function parseSnapshot(raw) {
 }
 /**
  * Run an Attache AI action's pipeline headless and print per-batch results as JSON.
- * Read-only; goes through the background channel, so the frontmost app must not change (reported).
+ * Read-only; one AppleScript call that waits for the model; goes through the background channel, so the frontmost app must not change (reported).
  */
 function cmdAiCheck(args) {
     const req = parseAiCheckArgs(args);
@@ -977,8 +978,10 @@ function cmdAiCheck(args) {
         payload['folder'] = req.folder;
     if (req.depth !== undefined)
         payload['depth'] = req.depth;
-    const start = parseSnapshot(runActionCapture('ofo-ai-check', payload));
-    const snap = pollJob(start, (jobId) => parseSnapshot(runActionCapture('ofo-ai-check', { jobId })), (ms) => { execSync('sleep ' + ms / 1000); }, Date.now, req.timeoutMs);
+    if (transportName() !== 'applescript')
+        die('ai-check needs the AppleScript channel (it waits for the model); unset OFO_TRANSPORT.');
+    // One call does the whole run: each channel call gets a fresh JavaScript context, so a job cannot outlive its call.
+    const snap = parseSnapshot(runActionCapture('ofo-ai-check', payload, req.timeoutMs));
     const after = frontmostApp();
     const v = verdict(snap);
     const unknownAction = /Unknown action: ofo-ai-check/.test(String(snap.error));

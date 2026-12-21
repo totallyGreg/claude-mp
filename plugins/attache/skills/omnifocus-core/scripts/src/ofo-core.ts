@@ -1777,9 +1777,11 @@ function moveFolder(args: OfoArgs): OfoResult {
 
 // === AI CHECK ===
 // Runs an Attache AI action's pipeline (parse → batch → on-device model) with no Form or Alert, so
-// the action can be verified from the CLI. The model call is async but the Apple Events channel
-// answers synchronously, so a call starts a job and returns at once; the CLI polls with `jobId`.
-// Read-only: it reads OmniFocus and writes nothing. Each runner shares its action's library code.
+// the action can be verified from the CLI. Read-only: it reads OmniFocus and writes nothing.
+// The model call is async. The AppleScript channel waits for a returned Promise, so the whole run
+// is ONE call and its answer is the finished report. (A start-then-poll design does not work: every
+// channel call gets a fresh JavaScript context, so a second call cannot see the first one's job.)
+// Each runner shares its action's library code.
 
 interface AiCheckBatch {
   n: number;
@@ -1791,18 +1793,12 @@ interface AiCheckBatch {
   error?: string;
 }
 
-interface AiCheckJob {
-  jobId: string;
+interface AiCheckReport {
   target: string;
-  state: 'running' | 'done' | 'failed';
-  startedAt: number;
-  elapsedMs: number;
   scope: Record<string, unknown>;
   window?: number;
   promptCharBudget?: number;
-  expectedBatches?: number;
   batches: AiCheckBatch[];
-  error?: string;
 }
 
 interface HierarchyBatchEntry {
@@ -1820,14 +1816,11 @@ interface HierarchyAnalysisLib {
     onBatch: (entry: HierarchyBatchEntry, index: number, total: number) => void
   ): Promise<{ batches: unknown[]; budget: number }>;
   summarizeAnalysis(level: string, analysis: unknown): string;
-  errorText(err: unknown): string;
 }
 
 interface FoundationModelsLib { contextSize(): number }
 
-type AiCheckRunner = (args: OfoArgs, job: AiCheckJob) => Promise<void>;
-
-const aiCheckJobs: { [jobId: string]: AiCheckJob } = {};
+type AiCheckRunner = (args: OfoArgs, report: AiCheckReport) => Promise<void>;
 
 function attacheLibrary<T>(name: string): T {
   const p = PlugIn.find('com.totallytools.omnifocus.attache', null);
@@ -1836,7 +1829,7 @@ function attacheLibrary<T>(name: string): T {
 }
 
 /** Project Health (analyzeHierarchy): --folder <name|id> (default every folder), --depth folders|folders-projects|complete. */
-async function aiCheckAnalyzeHierarchy(args: OfoArgs, job: AiCheckJob): Promise<void> {
+async function aiCheckAnalyzeHierarchy(args: OfoArgs, report: AiCheckReport): Promise<void> {
   const depth = typeof args['depth'] === 'string' && args['depth'] ? args['depth'] : 'folders-projects';
   if (['folders', 'folders-projects', 'complete'].indexOf(depth) === -1) {
     throw new Error('Unknown depth: ' + depth + ' (use folders, folders-projects or complete)');
@@ -1848,13 +1841,12 @@ async function aiCheckAnalyzeHierarchy(args: OfoArgs, job: AiCheckJob): Promise<
     folder = resolveFolder(folderRef);
     if (!folder) throw new Error('Folder not found: ' + folderRef);
   }
-  job.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
+  report.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
 
   const analysis = attacheLibrary<HierarchyAnalysisLib>('hierarchyAnalysis');
-  job.window = attacheLibrary<FoundationModelsLib>('foundationModelsUtils').contextSize();
+  report.window = attacheLibrary<FoundationModelsLib>('foundationModelsUtils').contextSize();
   const parsed = analysis.parseScope(folder, depth, includeSubfolders);
-  const run = await analysis.runBatches(parsed, depth, function(entry, index, total) {
-    job.expectedBatches = total;
+  const run = await analysis.runBatches(parsed, depth, function(entry, index) {
     const row: AiCheckBatch = {
       n: index + 1,
       level: entry.batch.level,
@@ -1864,10 +1856,9 @@ async function aiCheckAnalyzeHierarchy(args: OfoArgs, job: AiCheckJob): Promise<
     };
     if (entry.error) row.error = entry.error;
     else row.summary = analysis.summarizeAnalysis(entry.batch.level, entry.analysis);
-    job.batches.push(row);
+    report.batches.push(row);
   });
-  job.promptCharBudget = run.budget;
-  job.expectedBatches = run.batches.length;
+  report.promptCharBudget = run.budget;
 }
 
 /** AI actions `ofo ai-check` can run. Add an action by writing a runner above and listing it here. */
@@ -1875,37 +1866,29 @@ const AI_CHECK_RUNNERS: { [target: string]: AiCheckRunner } = {
   analyzeHierarchy: aiCheckAnalyzeHierarchy,
 };
 
-function aiCheckSnapshot(job: AiCheckJob): OfoResult {
-  job.elapsedMs = Date.now() - job.startedAt;
-  return { success: true, pluginVersion: installedPluginVersion(), ...job };
-}
-
-function aiCheck(args: OfoArgs): OfoResult {
-  const jobId = args['jobId'];
-  if (typeof jobId === 'string' && jobId) {
-    const known = aiCheckJobs[jobId];
-    return known ? aiCheckSnapshot(known) : { success: false, error: 'No AI check job ' + jobId + ' (OmniFocus restarted or the plug-in reloaded?)' };
-  }
+async function aiCheck(args: OfoArgs): Promise<OfoResult> {
   const target = typeof args['target'] === 'string' ? args['target'] : '';
   const runner = AI_CHECK_RUNNERS[target];
   if (!runner) {
     return { success: false, error: 'Unknown AI action: ' + (target || '(none)'), supported: Object.keys(AI_CHECK_RUNNERS) };
   }
-  const job: AiCheckJob = {
-    jobId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    target, state: 'running', startedAt: Date.now(), elapsedMs: 0, scope: {}, batches: [],
-  };
-  aiCheckJobs[job.jobId] = job;
-  runner(args, job).then(
-    function() { job.state = 'done'; },
-    function(e: unknown) { job.state = 'failed'; job.error = String(e instanceof Error ? e.message : e); }
-  );
-  return aiCheckSnapshot(job);
+  const startedAt = Date.now();
+  const report: AiCheckReport = { target, scope: {}, batches: [] };
+  let error: string | undefined;
+  try {
+    await runner(args, report);
+  } catch (e) {
+    error = String(e instanceof Error ? e.message : e);
+  }
+  const result: OfoResult = { success: true, pluginVersion: installedPluginVersion(), ...report, elapsedMs: Date.now() - startedAt };
+  if (error !== undefined) result.error = error;
+  return result;
 }
 
 // === DISPATCH ===
 
-function dispatch(args: OfoArgs): OfoResult {
+/** Most actions answer at once; ofo-ai-check answers with a Promise, which the AppleScript channel waits for. */
+function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
   switch (args.action) {
     case 'ofo-info':        return getTask(args);
     case 'ofo-complete':    return completeTask(args);

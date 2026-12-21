@@ -13,8 +13,8 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
-import { parseAiCheckArgs, pollJob, verdict, type AiCheckSnapshot } from './ai-check.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { parseAiCheckArgs, verdict, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 
@@ -85,7 +85,7 @@ function runAction(action: OfoAction, args: Record<string, unknown>): void {
   process.stdout.write(result);
 }
 
-function runActionCapture(action: OfoAction, args: Record<string, unknown>): string {
+function runActionCapture(action: OfoAction, args: Record<string, unknown>, timeoutMs?: number): string {
   const stubPath = join(__dirname, 'ofo-stub.js');
   let stub: string;
   try {
@@ -95,16 +95,17 @@ function runActionCapture(action: OfoAction, args: Record<string, unknown>): str
   }
 
   const argJson = JSON.stringify({ action, ...args });
-  return sendAction(stub, argJson);
+  return sendAction(stub, argJson, timeoutMs);
 }
 
 /** Send one dispatch through the selected transport; exit with a JSON error on failure. */
-function sendAction(stub: string, argJson: string): string {
+function sendAction(stub: string, argJson: string, timeoutMs?: number): string {
   try {
     return transport({
       urlScript: stub,
       argJson,
       returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     });
   } catch (e) {
     process.stdout.write(JSON.stringify({ success: false, error: e instanceof Error ? e.message : String(e) }));
@@ -818,7 +819,7 @@ function parseSnapshot(raw: string): AiCheckSnapshot {
 
 /**
  * Run an Attache AI action's pipeline headless and print per-batch results as JSON.
- * Read-only; goes through the background channel, so the frontmost app must not change (reported).
+ * Read-only; one AppleScript call that waits for the model; goes through the background channel, so the frontmost app must not change (reported).
  */
 function cmdAiCheck(args: string[]): void {
   const req = parseAiCheckArgs(args);
@@ -827,14 +828,9 @@ function cmdAiCheck(args: string[]): void {
   const payload: Record<string, unknown> = { target: req.target, includeSubfolders: req.includeSubfolders };
   if (req.folder !== undefined) payload['folder'] = req.folder;
   if (req.depth !== undefined) payload['depth'] = req.depth;
-  const start = parseSnapshot(runActionCapture('ofo-ai-check', payload));
-  const snap = pollJob(
-    start,
-    (jobId) => parseSnapshot(runActionCapture('ofo-ai-check', { jobId })),
-    (ms) => { execSync('sleep ' + ms / 1000); },
-    Date.now,
-    req.timeoutMs,
-  );
+  if (transportName() !== 'applescript') die('ai-check needs the AppleScript channel (it waits for the model); unset OFO_TRANSPORT.');
+  // One call does the whole run: each channel call gets a fresh JavaScript context, so a job cannot outlive its call.
+  const snap = parseSnapshot(runActionCapture('ofo-ai-check', payload, req.timeoutMs));
   const after = frontmostApp();
   const v = verdict(snap);
   const unknownAction = /Unknown action: ofo-ai-check/.test(String(snap.error));

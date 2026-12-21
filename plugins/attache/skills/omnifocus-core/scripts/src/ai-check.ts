@@ -1,6 +1,5 @@
 /**
- * Pure parts of `ofo ai-check <action> [--folder X] [--depth D]`: argument parsing, polling a job
- * until it finishes, and the verdict. No OmniFocus, no I/O (the CLI injects those): unit-testable.
+ * Pure parts of `ofo ai-check <action> [--folder X] [--depth D]`: argument parsing and the verdict. No OmniFocus, no I/O (the CLI injects those): unit-testable.
  */
 
 export interface AiCheckRequest {
@@ -16,10 +15,7 @@ export interface AiCheckBatchRow { n?: number; level?: string; promptChars?: num
 export interface AiCheckSnapshot {
   success: boolean;
   error?: string;
-  jobId?: string;
-  state?: 'running' | 'done' | 'failed';
   batches?: AiCheckBatchRow[];
-  expectedBatches?: number;
   [key: string]: unknown;
 }
 
@@ -51,32 +47,13 @@ export function parseAiCheckArgs(args: string[]): AiCheckRequest | string {
   return req;
 }
 
-/** Poll until the job leaves "running" or the time is up; the last snapshot is returned either way. */
-export function pollJob(
-  start: AiCheckSnapshot,
-  poll: (jobId: string) => AiCheckSnapshot,
-  sleep: (ms: number) => void,
-  now: () => number,
-  timeoutMs: number,
-  intervalMs = 1500,
-): AiCheckSnapshot {
-  let snap = start;
-  const deadline = now() + timeoutMs;
-  while (snap.success && snap.state === 'running' && snap.jobId) {
-    if (now() >= deadline) return { ...snap, timedOut: true };
-    sleep(intervalMs);
-    snap = poll(snap.jobId);
-  }
-  return snap;
-}
-
-/** Did the check pass: the job finished, ran at least one batch, and no batch threw. */
+/** Did the check pass: it ran at least one batch, and no batch threw. */
 export function verdict(snap: AiCheckSnapshot): { ok: boolean; batches: number; failedBatches: number; firstError: string | null } {
   const batches = snap.batches ?? [];
   const failed = batches.filter(function(b) { return !b.ok; });
   const firstError = failed.length > 0 ? (failed[0]!.error ?? 'batch failed') : (snap.error ?? null);
   return {
-    ok: snap.success && snap.state === 'done' && batches.length > 0 && failed.length === 0,
+    ok: snap.success && !snap.error && batches.length > 0 && failed.length === 0,
     batches: batches.length,
     failedBatches: failed.length,
     firstError,

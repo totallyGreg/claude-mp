@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { parseAiCheckArgs, pollJob, verdict } from '../build/ai-check.js';
+import { parseAiCheckArgs, verdict } from '../build/ai-check.js';
+import { buildDispatchScript, buildAppleScript } from '../build/ofo-transport.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const transpile = (path) => ts.transpileModule(readFileSync(path, 'utf-8'), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -13,8 +14,6 @@ const transpile = (path) => ts.transpileModule(readFileSync(path, 'utf-8'), { co
 // ── ofoCore side: the job runs the shared library and records each batch ──
 const coreJs = transpile(join(here, '..', 'src', 'ofo-core.ts'));
 const loadCore = (globals) => new Function('g', 'const { PlugIn, Folder, flattenedFolders } = g;\n' + coreJs + '\nreturn { dispatch };')(globals);
-const flush = () => new Promise((r) => setTimeout(r, 0));
-
 function fakeOmni(analysis) {
   const libs = { hierarchyAnalysis: analysis, foundationModelsUtils: { contextSize: () => 4096 } };
   const plugin = { version: { versionString: '2.46.0' }, library: (n) => libs[n] };
@@ -27,7 +26,7 @@ function fakeOmni(analysis) {
   };
 }
 
-test('ai-check runs the shared pipeline and reports each batch, including the error text of one that threw', async () => {
+test('ai-check runs the shared pipeline in ONE call and reports each batch, including the error text of one that threw', async () => {
   const seen = {};
   const analysis = {
     parseScope: (folder, depth, sub) => { Object.assign(seen, { folder, depth, sub }); return { folders: [] }; },
@@ -40,12 +39,9 @@ test('ai-check runs the shared pipeline and reports each batch, including the er
   };
   const g = fakeOmni(analysis);
   const { dispatch } = loadCore(g);
-  const started = dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', folder: 'Coding Projects' });
-  assert.equal(started.success, true);
-  assert.equal(started.state, 'running');
-  await flush();
-  const done = dispatch({ action: 'ofo-ai-check', jobId: started.jobId });
-  assert.equal(done.state, 'done');
+  const done = await dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', folder: 'Coding Projects' });
+  assert.equal(done.success, true);
+  assert.equal(done.error, undefined);
   assert.deepEqual(seen, { folder: g.folder, depth: 'folders-projects', sub: true });
   assert.equal(done.window, 4096);
   assert.equal(done.promptCharBudget, 6000);
@@ -56,20 +52,31 @@ test('ai-check runs the shared pipeline and reports each batch, including the er
   assert.equal(done.scope.folder, 'Coding Projects');
 });
 
-test('ai-check fails the job, not the call, for an unknown folder or depth', async () => {
+test('ai-check reports an unknown folder or depth as the error of the answer', async () => {
   const { dispatch } = loadCore(fakeOmni({}));
-  const a = dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', folder: 'Nope' });
-  const b = dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', depth: 'deep' });
-  await flush();
-  assert.match(dispatch({ action: 'ofo-ai-check', jobId: a.jobId }).error, /Folder not found: Nope/);
-  assert.match(dispatch({ action: 'ofo-ai-check', jobId: b.jobId }).error, /Unknown depth: deep/);
+  assert.match((await dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', folder: 'Nope' })).error, /Folder not found: Nope/);
+  assert.match((await dispatch({ action: 'ofo-ai-check', target: 'analyzeHierarchy', depth: 'deep' })).error, /Unknown depth: deep/);
 });
 
-test('ai-check names the supported actions for an unknown one', () => {
+test('ai-check names the supported actions for an unknown one', async () => {
   const { dispatch } = loadCore(fakeOmni({}));
-  const r = dispatch({ action: 'ofo-ai-check', target: 'nope' });
+  const r = await dispatch({ action: 'ofo-ai-check', target: 'nope' });
   assert.equal(r.success, false);
   assert.deepEqual(r.supported, ['analyzeHierarchy']);
+});
+
+// ── channel: a Promise answer must be awaited, and a long run needs a longer Apple Event timeout ──
+test('the dispatch script returns a Promise for an async action and a plain string for the rest', async () => {
+  const run = (dispatchResult) => new Function('PlugIn', 'return ' + buildDispatchScript('id', '{"action":"x"}'))(
+    { find: () => ({ library: () => ({ dispatch: () => dispatchResult }) }) });
+  assert.equal(run({ success: true }), '{"success":true}');
+  assert.equal(await run(Promise.resolve({ success: true, n: 1 })), '{"success":true,"n":1}');
+  assert.equal(await run(Promise.reject(new Error('boom'))), '{"success":false,"error":"Error: boom"}');
+});
+
+test('buildAppleScript wraps the call in a timeout only when asked', () => {
+  assert.doesNotMatch(buildAppleScript('1'), /with timeout/);
+  assert.match(buildAppleScript('1', 310000), /^with timeout of 310 seconds\n[\s\S]*end timeout$/);
 });
 
 // ── CLI side ──
@@ -81,21 +88,11 @@ test('parseAiCheckArgs reads action, folder, depth, timeout and the subfolder sw
   assert.match(parseAiCheckArgs(['x', '--bogus']), /Unknown flag/);
 });
 
-test('pollJob polls until the job is done and gives up on timeout', () => {
-  const steps = [{ success: true, jobId: 'j', state: 'running' }, { success: true, jobId: 'j', state: 'done', batches: [] }];
-  let i = 0;
-  const done = pollJob({ success: true, jobId: 'j', state: 'running' }, () => steps[i++], () => {}, () => 0, 1000);
-  assert.equal(done.state, 'done');
-  let t = 0;
-  const stuck = pollJob({ success: true, jobId: 'j', state: 'running' }, () => ({ success: true, jobId: 'j', state: 'running' }), () => { t += 600; }, () => t, 1000);
-  assert.equal(stuck.timedOut, true);
-});
-
 test('verdict fails on a thrown batch, on no batches, and on a failed job', () => {
-  const ok = { success: true, state: 'done', batches: [{ ok: true }] };
+  const ok = { success: true, batches: [{ ok: true }] };
   assert.equal(verdict(ok).ok, true);
-  const bad = verdict({ success: true, state: 'done', batches: [{ ok: true }, { ok: false, error: 'boom' }] });
+  const bad = verdict({ success: true, batches: [{ ok: true }, { ok: false, error: 'boom' }] });
   assert.deepEqual([bad.ok, bad.failedBatches, bad.firstError], [false, 1, 'boom']);
-  assert.equal(verdict({ success: true, state: 'done', batches: [] }).ok, false);
-  assert.equal(verdict({ success: true, state: 'failed', error: 'Folder not found: X', batches: [] }).firstError, 'Folder not found: X');
+  assert.equal(verdict({ success: true, batches: [] }).ok, false);
+  assert.equal(verdict({ success: true, error: 'Folder not found: X', batches: [] }).firstError, 'Folder not found: X');
 });
