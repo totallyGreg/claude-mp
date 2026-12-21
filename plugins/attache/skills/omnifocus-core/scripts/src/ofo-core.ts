@@ -92,19 +92,34 @@ function runsToText(runs: NoteRun[]): Text {
   return out;
 }
 
-/** Write or append a note on a Task or Project. Template notes go in as rich text unless plain is true. */
-function applyNote(obj: Task | Project, note: string, append: boolean, plain: boolean): void {
+/**
+ * Write or append a note on a Task or Project. Template notes go in as rich text unless plain is true.
+ * If the rich path throws, the note is written as plain text instead and the error message is returned
+ * (callers put it in `noteWarning`); null when all went well.
+ */
+function applyNote(obj: Task | Project, note: string, append: boolean, plain: boolean): string | null {
   const holder = obj as unknown as { note: string; noteText: Text };
-  const runs = plain ? null : noteToRuns(note);
-  if (append) {
-    const existing = holder.note || '';
-    const sep = existing.length > 0 ? (runs ? '\n\n' : '\n') : '';
-    if (plain) { holder.note = existing + sep + note; return; }
-    holder.noteText.append(runsToText((sep ? [{ text: sep }] : []).concat(runs || [{ text: note }])));
-    return;
+  const existing = append ? (holder.note || '') : '';
+  const plainSep = existing.length > 0 ? '\n' : '';
+  if (plain) {
+    holder.note = append ? existing + plainSep + note : note;
+    return null;
   }
-  if (runs) holder.noteText = runsToText(runs);
-  else holder.note = note;
+  try {
+    const runs = noteToRuns(note);
+    if (append) {
+      const sep = existing.length > 0 ? (runs ? '\n\n' : '\n') : '';
+      holder.noteText.append(runsToText((sep ? [{ text: sep }] : []).concat(runs || [{ text: note }])));
+    } else if (runs) {
+      holder.noteText = runsToText(runs);
+    } else {
+      holder.note = note;
+    }
+    return null;
+  } catch (e) {
+    holder.note = append ? existing + plainSep + note : note;
+    return 'Rich-text note failed, wrote plain text instead: ' + String(e);
+  }
 }
 
 /** "[object Task.Status: Dropped]" → "Dropped"; Omni enums stringify with their type wrapper. */
@@ -321,7 +336,8 @@ function createTask(args: OfoArgs): OfoResult {
     location = r.project!.task.ending;
   }
   const t = new Task(args.name as string, location);
-  if (args.note) applyNote(t, args.note as string, false, args.plainNote === true);
+  let noteWarning: string | null = null;
+  if (args.note) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
   if (args.flagged) t.flagged = true;
   if (args.due) t.dueDate = parseDate(args.due as string);
   if (args.defer) t.deferDate = parseDate(args.defer as string);
@@ -344,7 +360,8 @@ function createTask(args: OfoArgs): OfoResult {
       name: t.name,
       project: t.containingProject ? t.containingProject.name : 'Inbox',
       plannedDate: createPlannedDate
-    }
+    },
+    ...(noteWarning ? { noteWarning } : {})
   };
 }
 
@@ -460,8 +477,9 @@ function updateTask(args: OfoArgs): OfoResult {
   const t = Task.byIdentifier(id);
   if (!t) return { success: false, error: 'Task not found: ' + id };
   if (args.name !== undefined) t.name = args.name as string;
-  if (args.note !== undefined) applyNote(t, args.note as string, false, args.plainNote === true);
-  if (args.noteAppend !== undefined) applyNote(t, args.noteAppend as string, true, args.plainNote === true);
+  let noteWarning: string | null = null;
+  if (args.note !== undefined) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
+  if (args.noteAppend !== undefined) noteWarning = applyNote(t, args.noteAppend as string, true, args.plainNote === true) || noteWarning;
   if (args.flagged !== undefined) t.flagged = args.flagged as boolean;
   if (args.sequential !== undefined) t.sequential = args.sequential as boolean;
   if (args.due !== undefined) t.dueDate = args.due === null ? null : parseDate(args.due as string);
@@ -520,7 +538,8 @@ function updateTask(args: OfoArgs): OfoResult {
       repetitionScheduleType: t.repetitionRule ? enumName(t.repetitionRule.scheduleType) : null,
       repetitionAnchor: t.repetitionRule ? enumName(t.repetitionRule.anchorDateKey) : null,
       repetitionCatchUp: t.repetitionRule ? t.repetitionRule.catchUpAutomatically : null
-    }
+    },
+    ...(noteWarning ? { noteWarning } : {})
   };
 }
 
@@ -1620,7 +1639,8 @@ function updateProject(args: OfoArgs): OfoResult {
   if (!p) return { success: false, error: 'Project not found: ' + id };
 
   if (args['name'] !== undefined) p.name = args['name'] as string;
-  if (args['note'] !== undefined) applyNote(p, args['note'] as string, false, args['plainNote'] === true);
+  let noteWarning: string | null = null;
+  if (args['note'] !== undefined) noteWarning = applyNote(p, args['note'] as string, false, args['plainNote'] === true);
   if (args['flagged'] !== undefined) p.flagged = args['flagged'] as boolean;
   if (args['sequential'] !== undefined) p.sequential = args['sequential'] as boolean;
   if (args['singleActions'] !== undefined) p.containsSingletonActions = args['singleActions'] as boolean;
@@ -1669,7 +1689,8 @@ function updateProject(args: OfoArgs): OfoResult {
       sequential: p.sequential,
       singleActions: p.containsSingletonActions,
       ...reviewFields(p)
-    }
+    },
+    ...(noteWarning ? { noteWarning } : {})
   };
 }
 

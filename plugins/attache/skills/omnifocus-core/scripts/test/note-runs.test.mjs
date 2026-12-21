@@ -8,7 +8,7 @@ import ts from 'typescript';
 
 const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ofo-core.ts'), 'utf-8');
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-const { noteToRuns } = new Function(js + '\nreturn { noteToRuns };')();
+const { noteToRuns, applyNote, breakRich } = new Function(js + '\nreturn { noteToRuns, applyNote, breakRich: function () { runsToText = function () { throw new Error("boom"); }; } };')();
 const plain = (runs) => runs.map(r => r.text).join('');
 
 test('a note without template labels is plain (null)', () => {
@@ -43,4 +43,24 @@ test('every template label is recognised', () => {
   for (const l of ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log']) {
     assert.deepEqual(noteToRuns(`${l}: x`).filter(r => r.bold).map(r => r.text), [`${l}:`]);
   }
+});
+
+test('applyNote falls back to plain text and returns a warning when the rich path throws', () => {
+  breakRich();
+  const mk = (note) => ({ note, noteText: { append() { throw new Error('append failed'); } } });
+  const a = mk('');
+  const w = applyNote(a, 'Outcome: X\nState: Y', false, false);
+  assert.equal(a.note, 'Outcome: X\nState: Y');
+  assert.match(w, /plain text instead.*boom/);
+  const b = mk('old');
+  assert.match(applyNote(b, 'Log: more', true, false), /plain text instead/);
+  assert.equal(b.note, 'old\nLog: more');
+  // a non-template note never touches the rich path
+  const c = mk('');
+  assert.equal(applyNote(c, 'just text', false, false), null);
+  assert.equal(c.note, 'just text');
+  // --plain-note: no warning, plain write
+  const d = mk('x');
+  assert.equal(applyNote(d, 'Outcome: Z', true, true), null);
+  assert.equal(d.note, 'x\nOutcome: Z');
 });
