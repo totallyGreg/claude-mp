@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.5.2
+  version: 11.6.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -70,6 +70,7 @@ scripts/ofo perspective-rules "Name"         # Single perspective filter rules (
 scripts/ofo perspective-configure --name "View" --rules '[...]'  # Set perspective filter rules
 scripts/ofo completed-today                  # Today's completions categorized by tag (JSON)
 scripts/ofo completed-today --markdown       # Same, formatted for Obsidian append
+scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop routine work (tag, repeat rule, repeating parent), de-dupe by id
 scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source

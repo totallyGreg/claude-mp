@@ -715,6 +715,17 @@ function evalTaskRules(t: Task, rules: any[], aggregation: string, unsupported: 
   return results.every(function(x) { return x; }); // 'all'
 }
 
+/** True when an ancestor task or the containing project has a repeat rule. */
+function inRepeatingContext(t: Task): boolean {
+  let p: Task | null = t.parent;
+  while (p) {
+    if (p.repetitionRule) return true;
+    p = p.parent;
+  }
+  const proj = t.containingProject;
+  return !!(proj && proj.task && proj.task.repetitionRule);
+}
+
 function getPerspective(args: OfoArgs): OfoResult {
   const name = (args.name as string) || null;
   const id = (args.id as string) || null;
@@ -768,7 +779,9 @@ function getPerspective(args: OfoArgs): OfoResult {
         project: t.containingProject ? t.containingProject.name : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         flagged: t.flagged,
-        tags: t.tags.map(function(tag: Tag) { return tag.name; })
+        tags: t.tags.map(function(tag: Tag) { return tag.name; }),
+        repetitionRule: t.repetitionRule ? t.repetitionRule.ruleString : null,
+        inRepeating: inRepeatingContext(t)
       });
     });
   }
