@@ -5,6 +5,8 @@
 **Source:** https://omni-automation.com/omnifocus/index.html (navigation JS-driven; individual pages fetched by slug)  
 **Local comparison base:** `omnifocus-core/references/omnifocus_api.md` + `omnifocus-generator/references/`
 
+**Newer source:** `omnifocus-core/references/installed/` (generated from the installed app) outranks this web-derived inventory; rerun `mise run attache:of-reference` when the installed version is newer than its header.
+
 **Plugin format note:** `.omnijs` files run in ALL Omni apps (OmniFocus, OmniGraffle, OmniOutliner, OmniPlan). `.omnifocusjs` files are OmniFocus-specific. The generator skill primarily targets `.omnifocusjs` but can generate `.omnijs` for cross-app automation. The capability docs below apply to `.omnifocusjs` unless noted.
 
 ---

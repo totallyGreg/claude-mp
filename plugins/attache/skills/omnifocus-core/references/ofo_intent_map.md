@@ -21,7 +21,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Inbox | `ofo list inbox` or `/ofo-inbox` |
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
-| Completed recently | `ofo completed --since <date> [--by-tag]`, `ofo completed-today --markdown` |
+| Completed recently | `ofo completed --since <date> [--by-tag]`, `ofo completed-today --markdown`; add `--exclude-routine [--exclude-tag NAME]` to drop tasks tagged `Maintain🔁` (tag only: a repeat rule alone does not count) |
 | Attache's current focus and next task (session start, each round) | `ofo perspective "Attache: Current"`: fixed across all projects, items in the user's order, each with a `project` field. The focused project is the flagged project; its tasks are the items in that project. No verb lists flagged projects yet: use `ofo search "<project name>"` and `ofo info` to check the flag (gap) |
 | Search, or "is this already captured?" | `ofo search "<terms>" [--project NAME]`, `ofo similar "<name>"` |
 | Tasks with a tag | `ofo tagged "<tag>"` or `/ofo-tagged` |

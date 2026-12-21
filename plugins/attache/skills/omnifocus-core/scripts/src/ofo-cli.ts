@@ -12,6 +12,10 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
+import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
+import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+
+const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -45,18 +49,6 @@ function detectTypeFromUrl(input: string): string {
   if (input.startsWith('omnifocus:///project/')) return 'project';
   if (input.startsWith('omnifocus:///tag/')) return 'tag';
   return 'task';
-}
-
-function urlEncode(text: string): string {
-  return encodeURIComponent(text);
-}
-
-function pbcopy(text: string): void {
-  execSync('pbcopy', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
-}
-
-function pbpaste(): string {
-  return execSync('pbpaste', { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 /** Source manifest version of the Attache plug-in this CLI was built with. */
@@ -102,26 +94,21 @@ function runActionCapture(action: OfoAction, args: Record<string, unknown>): str
   }
 
   const argJson = JSON.stringify({ action, ...args });
-  const encodedScript = urlEncode(stub);
-  const encodedArg = urlEncode(argJson);
+  return sendAction(stub, argJson);
+}
 
-  // Set sentinel so we can detect when OmniFocus writes the result
-  pbcopy('__ofo_pending__');
-
-  execSync(`open "omnifocus://localhost/omnijs-run?script=${encodedScript}&arg=${encodedArg}"`, {
-    stdio: 'ignore'
-  });
-
-  // Poll until pasteboard changes from sentinel
-  const maxAttempts = 50; // 50 * 0.2s = 10 second timeout
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    execSync('sleep 0.2');
-    const result = pbpaste();
-    if (result !== '__ofo_pending__') return result;
+/** Send one dispatch through the selected transport; exit with a JSON error on failure. */
+function sendAction(stub: string, argJson: string): string {
+  try {
+    return transport({
+      urlScript: stub,
+      argJson,
+      returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+    });
+  } catch (e) {
+    process.stdout.write(JSON.stringify({ success: false, error: e instanceof Error ? e.message : String(e) }));
+    process.exit(1);
   }
-
-  process.stdout.write('{"success":false,"error":"Timeout waiting for OmniFocus response. Is external script execution enabled?"}');
-  process.exit(1);
 }
 
 // --- Commands ---
@@ -184,10 +171,12 @@ function cmdCreate(args: string[]): void {
   // Parse CLI flags
   let name = '', project = '', parent = '', note = '', due = '', defer_ = '', tags = '', estimate = '', plannedDate = '';
   let flagged = false;
+  let plainNote = false;
 
   let i = 0;
   while (i < args.length) {
     switch (args[i]) {
+      case '--plain-note': plainNote = true; break;
       case '--name':    name = args[++i] || ''; break;
       case '--project': project = args[++i] || ''; break;
       case '--parent':  parent = parseOmniFocusUrl(args[++i] || ''); break;
@@ -243,6 +232,7 @@ function cmdCreate(args: string[]): void {
     if (project) stdinObj.project = project;
     if (parent) stdinObj.parent = parent;
     if (note) stdinObj.note = note;
+    if (plainNote) stdinObj.plainNote = true;
     if (due) stdinObj.due = due;
     if (defer_) stdinObj.defer = defer_;
     if (flagged) stdinObj.flagged = true;
@@ -261,6 +251,7 @@ function cmdCreate(args: string[]): void {
   if (project) argObj.project = project;
   if (parent) argObj.parent = parent;
   if (note) argObj.note = note;
+  if (plainNote) argObj.plainNote = true;
   if (due) argObj.due = due;
   if (defer_) argObj.defer = defer_;
   if (estimate) argObj.estimate = parseInt(estimate, 10);
@@ -282,6 +273,7 @@ function cmdUpdate(args: string[]): void {
       case '--name':     argObj.name = args[++i] || ''; break;
       case '--note':        argObj.note = args[++i] || ''; break;
       case '--note-append': argObj.noteAppend = args[++i] || ''; break;
+      case '--plain-note':  argObj.plainNote = true; break;
       case '--due': {
         const val = args[++i] || '';
         argObj.due = val === 'clear' ? null : val;
@@ -614,8 +606,16 @@ function cmdPerspectiveConfigure(args: string[]): void {
 
 function cmdCompletedToday(args: string[]): void {
   let markdown = false;
-  for (const arg of args) {
+  let dropRoutine = false;
+  let excludeTag = DEFAULT_EXCLUDE_TAG;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
     if (arg === '--markdown') markdown = true;
+    else if (arg === '--exclude-routine') dropRoutine = true;
+    else if (arg === '--exclude-tag') {
+      excludeTag = args[++i] || '';
+      if (!excludeTag) die('--exclude-tag requires a tag name');
+    }
     else die('Unknown option: ' + arg);
   }
 
@@ -632,30 +632,7 @@ function cmdCompletedToday(args: string[]): void {
   }
 
   const argJson = JSON.stringify({ action: 'ofo-perspective', name: perspectiveName });
-  const encodedScript = urlEncode(stub);
-  const encodedArg = urlEncode(argJson);
-
-  pbcopy('__ofo_pending__');
-
-  execSync(`open "omnifocus://localhost/omnijs-run?script=${encodedScript}&arg=${encodedArg}"`, {
-    stdio: 'ignore'
-  });
-
-  const maxAttempts = 50;
-  let rawResult = '';
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    execSync('sleep 0.2');
-    const result = pbpaste();
-    if (result !== '__ofo_pending__') {
-      rawResult = result;
-      break;
-    }
-  }
-
-  if (!rawResult) {
-    process.stdout.write('{"success":false,"error":"Timeout waiting for OmniFocus response"}');
-    process.exit(1);
-  }
+  const rawResult = sendAction(stub, argJson);
 
   let data: any;
   try {
@@ -673,9 +650,11 @@ function cmdCompletedToday(args: string[]): void {
   const items: any[] = data.items || [];
 
   // Filter out Routine🔁 tagged tasks
-  const filtered = items.filter((t: any) =>
+  const withoutLegacy = items.filter((t: any) =>
     !t.tags || !t.tags.includes('Routine🔁')
   );
+  // Opt-in: drop tasks carrying the exclusion tag. Default output is unchanged.
+  const filtered = dropRoutine ? excludeRoutine(withoutLegacy, excludeTag) : withoutLegacy;
 
   // Categorize by capture tags
   const questions: any[] = [];
@@ -826,7 +805,10 @@ Commands:
   tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project with progress (uncapped)
   perspective <name> [--id ID] [--limit N]   Query a custom perspective (evaluates its filter rules)
   perspective-configure [options]   Set filter rules on a perspective
-  completed-today [--markdown]      Today's completions categorized by tag
+  completed-today [--markdown] [--exclude-routine [--exclude-tag NAME]]
+                                    Today's completions; capture-tagged items (Question/Discontent/Decide) get their own
+                                    sections, the rest list under Tasks. --exclude-routine drops tasks tagged NAME
+                                    (default Maintain🔁)
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
@@ -842,7 +824,7 @@ Commands:
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
   project review <id> [--date <ISO>]    Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project update <id> [--name|--note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
@@ -873,7 +855,8 @@ Create options:
   --tags "tag1,tag2"        Comma-separated tags
   --due YYYY-MM-DD          Due date
   --defer YYYY-MM-DD        Defer date
-  --note "Note text"        Task note
+  --note "Note text"        Task note (template notes get bold labels in OmniFocus)
+  --plain-note              Write the note as plain text
   --flagged                 Flag the task
   --estimate N              Estimated minutes
   --planned-date YYYY-MM-DD Planned date (Forecast scheduling)
@@ -886,7 +869,8 @@ Update options:
   --flagged                 Flag the task
   --sequential              Make this task's children run sequentially (action group)
   --parallel                Make this task's children run in parallel
-  --note "Note text"        Set task note
+  --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
+  --plain-note              Write --note/--note-append as plain text
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
   --repeat RRULE|clear      Set or clear the repeat (e.g. FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2)
@@ -917,6 +901,8 @@ Perspective-configure options:
 
 Completed-today options:
   --markdown                Output as markdown (default: JSON)
+  --exclude-routine         Drop tasks carrying the tag NAME (tag only: a repeat rule alone is not routine)
+  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Maintain🔁)
   Queries "Completed Today" perspective, excludes Routine🔁,
   categorizes by Question❓, Discontent⁉️, Decide😤 tags.
   Pipe to obsidian-cli: ofo completed-today --markdown | obsidian append "path"
@@ -949,16 +935,11 @@ const DEFAULT_MAX_AGE_DAYS = 30;
  * libraries (ofoCore + systemDiscovery).
  */
 function runInlineScript(scriptBody: string): string {
-  pbcopy('__ofo_pending__');
-  const encoded = urlEncode(scriptBody);
-  execSync(`open "omnifocus://localhost/omnijs-run?script=${encoded}"`, { stdio: 'ignore' });
-  for (let attempt = 0; attempt < 50; attempt++) {
-    execSync('sleep 0.2');
-    const result = pbpaste();
-    if (result !== '__ofo_pending__') return result;
+  try {
+    return transport({ urlScript: scriptBody, returnScript: buildInlineScript(scriptBody) });
+  } catch (e) {
+    die((e instanceof Error ? e.message : String(e)) + ' (system-map)');
   }
-  die('Timeout waiting for OmniFocus response (system-map). Is external script execution enabled?');
-  return ''; // unreachable
 }
 
 function cmdSystemMap(args: string[]): void {
@@ -1225,6 +1206,7 @@ function cmdProject(args: string[]): void {
       switch (args[i]) {
         case '--name':       payload['name'] = args[++i] || ''; break;
         case '--note':       payload['note'] = args[++i] || ''; break;
+        case '--plain-note': payload['plainNote'] = true; break;
         case '--status':     payload['status'] = args[++i] || ''; break;
         case '--folder':     payload['folder'] = args[++i] || ''; break;
         case '--root':       payload['root'] = true; break;
