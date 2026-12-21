@@ -81,9 +81,7 @@
       // Enhance with AI if requested and available
       if (useAI && aiAvailable) {
         try {
-          const session = fmUtils.createSession()
-          const aiInsights = await discovery.discoverWithAI(session, systemMap, fmUtils.promptCharBudget("report"), fmUtils.generationOptions("report"))
-          systemMap = discovery.mergeAIInsights(systemMap, aiInsights)
+          systemMap = await discovery.enhanceWithAI(systemMap)
         } catch (aiError) {
           // AI enhancement failed, continue with rule-based results
           console.error('AI enhancement failed:', aiError)
@@ -297,6 +295,18 @@
       )
       alert.show()
     }
+  }
+
+  // `ofo ai-check discoverSystem`: the same discovery + AI step with no form, so the model calls can be checked headless.
+  action.aiCheck = async function (args) {
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const discovery = installed.library('systemDiscovery')
+    const metrics = installed.library('taskMetrics')
+    const base = discovery.discoverSystem({ depth: args.depth || 'quick', waitingPatterns: metrics.WAITING_PATTERNS })
+    const map = await discovery.enhanceWithAI(base)
+    const style = map.organizationalStyle || {}
+    return { summary: `alignment ${style.gtdAlignment}/10, ${(style.strengths || []).length} strengths, ${(style.suggestions || []).length} suggestions, ` +
+      `${(map.folderInsights || []).length} folder insights` }
   }
 
   // Validation - always available since discovery works without AI

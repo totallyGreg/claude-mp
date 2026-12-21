@@ -62,7 +62,7 @@ test('ai-check names the supported actions for an unknown one', async () => {
   const { dispatch } = loadCore(fakeOmni({}));
   const r = await dispatch({ action: 'ofo-ai-check', target: 'nope' });
   assert.equal(r.success, false);
-  assert.deepEqual(r.supported, ['analyzeHierarchy']);
+  assert.ok(r.supported.includes('analyzeHierarchy'));
 });
 
 // ── channel: a Promise answer must be awaited, and a long run needs a longer Apple Event timeout ──
@@ -122,4 +122,46 @@ test('--schemas: parsed, runs aiSchemas in OmniFocus with no model call, and a r
   const v = verdict(r);
   assert.deepEqual([v.ok, v.failedBatches, v.firstError], [false, 1, 'hierarchyFolder: requires a name property']);
   assert.equal(verdict({ success: true, schemas: [{ name: 'a', ok: true }] }).ok, true);
+});
+
+// ── action hooks (weeklyReview, reviewAssist, discoverSystem) ──
+function omniWithAction(action, calls) {
+  const g = fakeOmni({});
+  const plugin = g.PlugIn.find();
+  const lib = plugin.library;
+  plugin.library = (n) => (n === 'foundationModelsUtils' ? { contextSize: () => 8192, recordCalls: async (run) => { try { await run(); } catch { /* recorded by the real one */ } return calls; } } : lib(n));
+  plugin.action = (id) => (id === 'weeklyReview' ? action : null);
+  return g;
+}
+
+test('a hook runner reports every recorded model call as a row, with the hook summary and the error text', async () => {
+  const action = { aiCheck: async () => ({ summary: 'waiting: ok; priorities: failed' }) };
+  const calls = [{ promptChars: 1500, ms: 900, ok: true }, { promptChars: 700, ms: 40, ok: false, error: 'Unknown schema definition' }];
+  const r = await loadCore(omniWithAction(action, calls)).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
+  assert.deepEqual(r.batches.map((b) => [b.n, b.level, b.promptChars, b.ok, b.error]), [[1, 'model-call', 1500, true, undefined], [2, 'model-call', 700, false, 'Unknown schema definition']]);
+  assert.equal(r.summary, 'waiting: ok; priorities: failed');
+  assert.equal(verdict(r).ok, false);
+});
+
+test('a hook runner passes project and depth to the hook and fails when no model call was made', async () => {
+  const seen = [];
+  const action = { aiCheck: async (a) => { seen.push(a); return { summary: 'project has no remaining tasks' }; } };
+  const r = await loadCore(omniWithAction(action, [])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview', project: 'abc', depth: 'quick' });
+  assert.deepEqual(seen, [{ project: 'abc', depth: 'quick' }]);
+  assert.match(r.error, /made no model call \(project has no remaining tasks\)/);
+});
+
+test('a plug-in without the hook says so, naming the install', async () => {
+  const r = await loadCore(omniWithAction({}, [])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
+  assert.match(r.error, /no aiCheck hook.*ofo plugin-install/);
+});
+
+test('the supported actions are exactly the ones with a runner or hook', async () => {
+  const r = await loadCore(fakeOmni({})).dispatch({ action: 'ofo-ai-check', target: 'x' });
+  assert.deepEqual(r.supported, ['analyzeHierarchy', 'weeklyReview', 'reviewAssist', 'discoverSystem']);
+  for (const a of ['weeklyReview', 'reviewAssist', 'discoverSystem']) {
+    const src = readFileSync(join(here, '..', '..', '..', 'attache-analyst', 'assets', 'Attache.omnifocusjs', 'Resources', a + '.js'), 'utf-8');
+    assert.match(src, /action\.aiCheck = async function/, a);
+  }
+  assert.equal(parseAiCheckArgs(['reviewAssist', '--project', 'cm2zlWYx8Jb']).project, 'cm2zlWYx8Jb');
 });

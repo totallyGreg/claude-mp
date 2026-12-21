@@ -175,17 +175,19 @@
                 }
             ]
         }),
-        weeklyReviewPriorities: () => ({
-            name: 'waiting-insight-schema',
+        // Waiting-for review: W# indexes the model picks out of the list it was shown
+        weeklyReviewWaiting: () => ({
+            name: "waiting-insight-schema",
             properties: [
-                { name: 'summary' },
-                { name: 'notWaiting', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 20 } },
-                { name: 'chase', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 3 } }
+                { name: "summary" },
+                { name: "notWaiting", schema: { arrayOf: { type: "integer" }, maximumElements: 20 } },
+                { name: "chase", schema: { arrayOf: { type: "integer" }, maximumElements: 3 } }
             ]
         }),
-        weeklyReviewFacts: () => ({
-            name: 'weekly-priorities-schema',
-            properties: [{ name: 'priorities', schema: { arrayOf: { name: 'priority' }, maximumElements: 3 } }]
+        // Priorities for the coming week: up to three one-sentence strings
+        weeklyReviewPriorities: () => ({
+            name: "weekly-priorities-schema",
+            properties: [{ name: "priorities", schema: { arrayOf: { type: "string" }, maximumElements: 3 } }]
         })
     };
     /** Every action's schema spec, by name. */
@@ -222,6 +224,8 @@
     };
     // Candidate ways to type a number or boolean property. Nothing documents them in omnifocus.d.ts, so
     // `ofo ai-check --schemas` reports which ones this OmniFocus accepts; use only ones that report ok.
+    // Result on OmniFocus 4.9 / 2.48.0: integer, integer with minimum/maximum and the enum are ok;
+    // number and boolean are rejected ("Unrecognized type"). Schemas use integer (bounded) and anyOf constants.
     const probes = {
         "type: integer": { name: "probe", properties: [{ name: "n", schema: { type: "integer" } }] },
         "type: number": { name: "probe", properties: [{ name: "n", schema: { type: "number" } }] },

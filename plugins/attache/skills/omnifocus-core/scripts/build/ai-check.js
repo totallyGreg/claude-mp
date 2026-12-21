@@ -8,16 +8,18 @@ export function parseAiCheckArgs(args) {
         return { target: '', schemas: true, includeSubfolders: true, timeoutMs: 60_000 };
     const target = args[0];
     if (!target || target.startsWith('--'))
-        return 'Usage: ofo ai-check --schemas | ofo ai-check <action> [--folder <name|id>] [--depth folders|folders-projects|complete] [--no-subfolders] [--timeout <seconds>]';
+        return 'Usage: ofo ai-check --schemas | ofo ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout <seconds>]';
     const req = { target, schemas: false, includeSubfolders: true, timeoutMs: DEFAULT_AI_CHECK_TIMEOUT_S * 1000 };
     for (let i = 1; i < args.length; i++) {
         const a = args[i];
-        if (a === '--folder' || a === '--depth' || a === '--timeout') {
+        if (a === '--folder' || a === '--depth' || a === '--timeout' || a === '--project') {
             const value = args[++i];
             if (value === undefined || value.startsWith('--'))
                 return a + ' needs a value';
             if (a === '--folder')
                 req.folder = value;
+            else if (a === '--project')
+                req.project = value;
             else if (a === '--depth')
                 req.depth = value;
             else {

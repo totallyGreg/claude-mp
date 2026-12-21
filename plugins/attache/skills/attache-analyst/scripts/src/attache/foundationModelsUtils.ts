@@ -167,25 +167,43 @@
     }
 
     // ──────── Schema and answer helpers ────────
-    // Omni's LanguageModel.Schema.fromJSON takes {name, properties:[{name, description?, isOptional?, schema?}]}.
-    // Two rules the model API enforces (found by running `ofo ai-check`, 2026-12-21):
-    //   - every object schema with `properties` needs a `name`, nested ones included;
-    //   - a property is a string unless it has a `schema`, and there is no documented list-of-strings
-    //     or number schema. {arrayOf: {constant: "x"}} is a list of the literal "x", not of free text.
-    // So a list of strings is a list of one-property objects, and numbers and booleans arrive as text.
-    // The helpers below build that schema and turn the answer back into plain values.
+    // What Omni's LanguageModel.Schema.fromJSON accepts (found by running `ofo ai-check --schemas`, 2026-12-21;
+    // the offline guard is omnifocus-core/scripts/test/schema-spec.test.mjs):
+    //   - every schema node defines the value in exactly ONE way: properties | type | anyOf | constant | arrayOf | referenceTo
+    //     (a node with only a name, or a `schema` inside an arrayOf node, is "Unknown schema definition");
+    //   - every object schema with `properties` has a `name`, nested ones included;
+    //   - types: {type: "integer"} (also with minimum / maximum) and {type: "string"}; "number" and "boolean" are rejected;
+    //   - a list of free text is {arrayOf: {type: "string"}}, never arrayOf {constant}; a flag is an anyOf of "true" / "false".
+    // A property with no `schema` is a string, so counts and scores are typed integers, and the helpers below
+    // stay for answers that may still arrive as text.
 
     /**
-     * Schema spec for a list of free-text strings: [{text: "..."}, ...].
-     * @param {string} itemName - unique name of the item schema within the whole schema
+     * Schema for a list of free-text strings.
      * @returns {Object} a `schema` value for a property
      */
-    lib.stringListSchema = function(itemName) {
-        return { arrayOf: { name: itemName, properties: [{ name: "text" }] } };
+    lib.stringListSchema = function() {
+        return { arrayOf: { type: "string" } };
     };
 
     /**
-     * Plain strings from a stringListSchema answer (also accepts plain strings).
+     * Schema for an integer in a range (a score or a count).
+     * @returns {Object} a `schema` value for a property
+     */
+    lib.integerSchema = function(minimum, maximum) {
+        return { type: "integer", minimum: minimum, maximum: maximum };
+    };
+
+    /**
+     * Schema for a yes/no answer: the strings "true" and "false" (booleans are rejected); read with toBool().
+     * @param {string} name - unique schema name
+     * @returns {Object} a `schema` value for a property
+     */
+    lib.flagSchema = function(name) {
+        return { name: name, anyOf: [{ constant: "true" }, { constant: "false" }] };
+    };
+
+    /**
+     * Plain strings from a list answer (also unwraps [{text}] and drops blanks).
      * @param {Array} list
      * @returns {string[]}
      */
@@ -231,10 +249,62 @@
             throw new Error("LanguageModel API not available");
         }
 
-        if (systemPrompt) {
-            return new LanguageModel.Session(systemPrompt);
+        const session = systemPrompt ? new LanguageModel.Session(systemPrompt) : new LanguageModel.Session();
+        return recording ? recordedSession(session) : session;
+    };
+
+    // ──────── Recording (for `ofo ai-check`) ────────
+    // While recordCalls() runs an action's own code, every session it creates logs each model call:
+    // prompt size, time, and the error text if the call threw. Outside recordCalls, sessions are untouched.
+    let recording = null;
+
+    function recordedSession(session) {
+        return {
+            respondWithSchema: async function(prompt, schema, options) {
+                return logged(prompt, () => session.respondWithSchema(prompt, schema, options));
+            },
+            respond: async function(prompt) {
+                return logged(prompt, () => session.respond(prompt));
+            }
+        };
+    }
+
+    async function logged(prompt, call) {
+        const entry: any = { promptChars: String(prompt).length, ms: 0, ok: false };
+        recording.push(entry);
+        const started = Date.now();
+        try {
+            const answer = await call();
+            entry.ok = true;
+            entry.responseChars = String(answer).length;
+            return answer;
+        } catch (err) {
+            entry.error = (err && err.message) ? err.message : String(err);
+            throw err;
+        } finally {
+            entry.ms = Date.now() - started;
         }
-        return new LanguageModel.Session();
+    }
+
+    /**
+     * Run `run` and return the model calls its sessions made, in order.
+     * @param {Function} run - async function that exercises an action's AI code
+     * @returns {Promise<Array<{promptChars, ms, ok, responseChars?, error?}>>}
+     */
+    lib.recordCalls = async function(run) {
+        const log = [];
+        recording = log;
+        try {
+            await run();
+        } catch (err) {
+            // the failing call is already in the log with its error; a throw before any call is not
+            if (log.length === 0 || log[log.length - 1].ok) {
+                log.push({ promptChars: 0, ms: 0, ok: false, error: (err && err.message) ? err.message : String(err) });
+            }
+        } finally {
+            recording = null;
+        }
+        return log;
     };
 
     /**

@@ -113,3 +113,25 @@ test('a selected project (or a task) gives its parent folder; nothing gives All 
   assert.equal(analysis.folderFromSelection({ folders: [other] }, known), null, 'a folder the form does not offer is ignored');
   assert.equal(analysis.folderFromSelection({ projects: [{ parentFolder: null }] }, known), null, 'a root-level project has no parent folder');
 });
+
+// ── recording model calls (ofo ai-check on actions that run their own code) ──
+test('recordCalls logs prompt size, time and error of each call, and leaves sessions alone otherwise', async () => {
+  const fm = libs.foundationModelsUtils;
+  let n = 0;
+  modelBehaviour.answer = () => { if (n++ === 1) throw new Error('Unknown schema definition'); return 'abcde'; };
+  const plain = fm.createSession();
+  assert.equal(typeof plain.prompts, 'object', 'outside recordCalls the session is the real one');
+  const log = await fm.recordCalls(async () => {
+    const s = fm.createSession();
+    await s.respondWithSchema('x'.repeat(120), {}, {});
+    await s.respondWithSchema('y'.repeat(30), {}, {});
+  });
+  assert.deepEqual(log.map((c) => [c.promptChars, c.ok, c.error, c.responseChars]), [[120, true, undefined, 5], [30, false, 'Unknown schema definition', undefined]]);
+  assert.ok(log.every((c) => c.ms >= 0));
+  assert.equal(typeof fm.createSession().prompts, 'object', 'recording is switched off afterwards');
+});
+
+test('recordCalls reports a throw that happened before any model call', async () => {
+  const log = await libs.foundationModelsUtils.recordCalls(async () => { throw new Error('Project not found: zzz'); });
+  assert.deepEqual(log.map((c) => [c.ok, c.error]), [[false, 'Project not found: zzz']]);
+});

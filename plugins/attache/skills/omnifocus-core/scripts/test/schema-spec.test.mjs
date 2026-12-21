@@ -24,17 +24,41 @@ function loadLib(name) {
 }
 for (const n of ['foundationModelsUtils', 'hierarchicalBatcher', 'systemDiscovery', 'aiSchemas']) libs[n] = loadLib(n);
 
-/** Every fault in a schema spec, as "path: what". */
-function faults(node, path = '$', out = []) {
-  if (Array.isArray(node)) { node.forEach((x, i) => faults(x, `${path}[${i}]`, out)); return out; }
-  if (!node || typeof node !== 'object') return out;
-  if (Array.isArray(node.properties) && !node.name) out.push(`${path}: properties without a name`);
-  if (node.arrayOf && typeof node.arrayOf === 'object' && 'constant' in node.arrayOf) out.push(`${path}.arrayOf: constant (a list of one literal, not free text)`);
-  for (const [k, v] of Object.entries(node)) faults(v, `${path}.${k}`, out);
-  return out;
+// A schema node defines a value in exactly one way. Anything else is "Unknown schema definition" in OmniFocus
+// (found by `ofo ai-check --schemas`, 2026-12-21: weeklyReview had {arrayOf: {name: 'x'}} and a `schema` inside an arrayOf node).
+const DEFINITIONS = ['properties', 'type', 'anyOf', 'constant', 'arrayOf', 'referenceTo'];
+// Typed values: this OmniFocus accepts `integer` (with minimum/maximum), and `string` (arrayOf string is in schemas that pass), and rejects `number` and `boolean` ("Unrecognized type").
+const ACCEPTED_TYPES = ['integer', 'string'];
+
+function nodeFaults(node, path, out) {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) { out.push(`${path}: not a schema node`); return; }
+  const defs = DEFINITIONS.filter((k) => k in node);
+  if (defs.length !== 1) out.push(`${path}: ${defs.length} definitions [${defs}] (Unknown schema definition)`);
+  if ('schema' in node) out.push(`${path}: "schema" belongs on a property, not on a schema node (Unknown schema definition)`);
+  if ('type' in node && !ACCEPTED_TYPES.includes(node.type)) out.push(`${path}: type ${node.type} is not accepted (only ${ACCEPTED_TYPES})`);
+  if ('properties' in node) {
+    if (!node.name) out.push(`${path}: properties without a name`);
+    (Array.isArray(node.properties) ? node.properties : []).forEach((prop, i) => {
+      if (!prop || !prop.name) out.push(`${path}.properties[${i}]: property without a name`);
+      else if ('schema' in prop) nodeFaults(prop.schema, `${path}.properties[${i}](${prop.name}).schema`, out);
+    });
+  }
+  if ('arrayOf' in node) {
+    if (node.arrayOf && typeof node.arrayOf === 'object' && 'constant' in node.arrayOf) out.push(`${path}.arrayOf: constant (a list of one literal, not free text)`);
+    else nodeFaults(node.arrayOf, `${path}.arrayOf`, out);
+  }
+  if (Array.isArray(node.anyOf)) node.anyOf.forEach((alt, i) => nodeFaults(alt, `${path}.anyOf[${i}]`, out));
 }
 
-test('the checker catches both faults', () => {
+/** Every fault in a schema spec, as "path: what". */
+function faults(spec) { const out = []; nodeFaults(spec, '$', out); return out; }
+
+test('the checker catches the faults OmniFocus rejects', () => {
+  assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } } } }] }).length > 0, true, 'schema inside an arrayOf node');
+  assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { arrayOf: { name: 'priority' } } }] }).length > 0, true, 'arrayOf with only a name');
+  assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { type: 'number' } }] }).length, 1);
+  assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { type: 'boolean' } }] }).length, 1);
+  assert.deepEqual(faults({ name: 'a', properties: [{ name: 'x', schema: { type: 'integer', minimum: 1, maximum: 10 } }, { name: 'y', schema: { arrayOf: { type: 'integer' }, maximumElements: 3 } }] }), []);
   assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { properties: [{ name: 'y' }] } }] }).length, 1);
   assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { arrayOf: { constant: 'strength' } } }] }).length, 1);
   assert.equal(faults({ name: 'a', properties: [{ name: 'x', schema: { arrayOf: { name: 'i', properties: [{ name: 'text' }] } } }] }).length, 0);
@@ -50,7 +74,7 @@ test('every action schema (aiSchemas.specs) has no faults, and there is one per 
   const specs = libs.aiSchemas.specs();
   for (const [name, spec] of Object.entries(specs)) assert.deepEqual(faults(spec), [], name);
   assert.deepEqual(Object.keys(specs).sort(), ['analyzeSelected', 'dailyReview', 'hierarchyFolder', 'hierarchyProject', 'hierarchyTask', 'horizonsReview',
-    'monthlyReview', 'processInbox', 'reviewAssist', 'systemDiscovery', 'weeklyReviewFacts', 'weeklyReviewPriorities']);
+    'monthlyReview', 'processInbox', 'reviewAssist', 'systemDiscovery', 'weeklyReviewPriorities', 'weeklyReviewWaiting']);
 });
 
 test('no action script builds a schema inline: all go through aiSchemas, where ai-check --schemas can reach them', () => {

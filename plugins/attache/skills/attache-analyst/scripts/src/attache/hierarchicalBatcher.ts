@@ -413,7 +413,8 @@ Keep recommendations practical and specific to the tasks shown.`;
                         properties: [
                             {
                                 name: "score",
-                                description: "Organizational quality score from 1-10"
+                                description: "Organizational quality score from 1-10",
+                                schema: fm().integerSchema(1, 10)
                             },
                             {
                                 name: "structure",
@@ -422,12 +423,12 @@ Keep recommendations practical and specific to the tasks shown.`;
                             {
                                 name: "strengths",
                                 description: "What's working well in the organization",
-                                schema: fm().stringListSchema("strength-item")
+                                schema: fm().stringListSchema()
                             },
                             {
                                 name: "weaknesses",
                                 description: "What needs improvement in the organization",
-                                schema: fm().stringListSchema("weakness-item")
+                                schema: fm().stringListSchema()
                             }
                         ]
                     }
@@ -449,7 +450,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                 {
                     name: "recommendations",
                     description: "Actionable recommendations for improving folder organization",
-                    schema: fm().stringListSchema("recommendation-item")
+                    schema: fm().stringListSchema()
                 }
             ]
         };
@@ -473,8 +474,8 @@ Keep recommendations practical and specific to the tasks shown.`;
                     schema: {
                         name: "flow-analysis",
                         properties: [
-                            { name: "healthyFlowCount", description: "Number of projects with good momentum" },
-                            { name: "stalledCount", description: "Number of stalled projects" },
+                            { name: "healthyFlowCount", description: "Number of projects with good momentum", schema: fm().integerSchema(0, 1000) },
+                            { name: "stalledCount", description: "Number of stalled projects", schema: fm().integerSchema(0, 1000) },
                             { name: "summary", description: "Brief assessment of overall project flow" }
                         ]
                     }
@@ -489,7 +490,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                                 { name: "projectName", description: "Name of the project" },
                                 { name: "projectId", description: "Project ID for reference" },
                                 { name: "issue", description: "Specific issue: stalled, no next action, overdue accumulation, missing context, etc." },
-                                { name: "daysStalled", description: "How many days the project has been stalled", isOptional: true },
+                                { name: "daysStalled", description: "How many days the project has been stalled", isOptional: true, schema: fm().integerSchema(0, 3650) },
                                 { name: "recommendation", description: "Specific action to unblock this project" }
                             ]
                         }
@@ -531,8 +532,8 @@ Keep recommendations practical and specific to the tasks shown.`;
                     schema: {
                         name: "workload-assessment",
                         properties: [
-                            { name: "isOverloaded", description: "true if too many tasks, false if manageable" },
-                            { name: "totalEstimatedHours", description: "Estimated total hours for all tasks", isOptional: true },
+                            { name: "isOverloaded", description: "true if too many tasks, false if manageable", schema: fm().flagSchema("overloaded-flag") },
+                            { name: "totalEstimatedHours", description: "Estimated total hours for all tasks", isOptional: true, schema: fm().integerSchema(0, 1000) },
                             { name: "distribution", description: "Description of how tasks are distributed" }
                         ]
                     }

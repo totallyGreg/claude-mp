@@ -829,6 +829,7 @@ function cmdAiCheck(args: string[]): void {
   const payload: Record<string, unknown> = req.schemas ? { schemas: true } : { target: req.target, includeSubfolders: req.includeSubfolders };
   if (req.folder !== undefined) payload['folder'] = req.folder;
   if (req.depth !== undefined) payload['depth'] = req.depth;
+  if (req.project !== undefined) payload['project'] = req.project;
   if (transportName() !== 'applescript') die('ai-check needs the AppleScript channel (it waits for the model); unset OFO_TRANSPORT.');
   // One call does the whole run: each channel call gets a fresh JavaScript context, so a job cannot outlive its call.
   const snap = parseSnapshot(runActionCapture('ofo-ai-check', payload, req.timeoutMs));
@@ -906,9 +907,9 @@ Commands:
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
                                     raw text, optional filter matches class names or docs
   ai-check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
-  ai-check <action> [--folder <name|id>] [--depth D] [--no-subfolders] [--timeout S]
+  ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
-                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy
+                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem
   plugin-install [--print]          Install the matching Attache plug-in: opens the shipped Attache.omnifocusjs so OmniFocus offers
                                     Install (--print: show the bundle path, open nothing). Then run "ofo stats" to confirm
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10

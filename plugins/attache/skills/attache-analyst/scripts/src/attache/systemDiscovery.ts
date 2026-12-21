@@ -121,6 +121,19 @@
     };
 
     /**
+     * The AI step of System Discovery: ask the model about the system map and merge its answer in.
+     * Shared by the discoverSystem action and `ofo ai-check discoverSystem`. Throws when the model call fails.
+     * @param {Object} systemMap - from discoverSystem()
+     * @returns {Promise<Object>} the enhanced system map
+     */
+    lib.enhanceWithAI = async function(systemMap) {
+        const utils = fm();
+        const session = utils.createSession();
+        const aiInsights = await this.discoverWithAI(session, systemMap, utils.promptCharBudget("report"), utils.generationOptions("report"));
+        return this.mergeAIInsights(systemMap, aiInsights);
+    };
+
+    /**
      * Merge AI insights into the system map
      * @param {Object} systemMap - Base system map
      * @param {Object} aiInsights - AI-generated insights
@@ -1041,14 +1054,14 @@
                         name: "organizational-style",
                         properties: [
                             { name: "description" },
-                            { name: "gtdAlignment", description: "Score 1-10" },
+                            { name: "gtdAlignment", description: "Score 1-10", schema: fm().integerSchema(1, 10) },
                             {
                                 name: "strengths",
-                                schema: fm().stringListSchema("style-strength-item")
+                                schema: fm().stringListSchema()
                             },
                             {
                                 name: "suggestions",
-                                schema: fm().stringListSchema("style-suggestion-item")
+                                schema: fm().stringListSchema()
                             }
                         ]
                     }

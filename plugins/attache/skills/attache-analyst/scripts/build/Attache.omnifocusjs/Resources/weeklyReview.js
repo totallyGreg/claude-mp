@@ -346,7 +346,7 @@
       const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, fmUtils.scaled(80))}` : '') + '\n'
       if (body.length + line.length < charBudget) body += line
     })
-    const schema = fmUtils.schema('weeklyReviewPriorities')
+    const schema = fmUtils.schema('weeklyReviewWaiting')
     const opts = fmUtils.generationOptions('analysis')
     const prompt = 'WAITING-FOR ITEMS (W# = index):\n' + body + `
 Return:
@@ -369,7 +369,7 @@ Return:
       `Overdue: ${f.overdue.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`,
       `Due next 7 days: ${f.dueSoon.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`
     ].join('\n')
-    const schema = fmUtils.schema('weeklyReviewFacts')
+    const schema = fmUtils.schema('weeklyReviewPriorities')
     const opts = fmUtils.generationOptions('priorities')
     const prompt = facts + '\n\nGive at most three priorities for the coming week, each one sentence naming the specific task or project and the action. Prefer clearing stale waiting items, stalled projects and overdue work over new work.'
     const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
@@ -543,6 +543,24 @@ Return:
       out.push(cur)
       return out.join('\n')
     }).join('\n')
+  }
+
+  // `ofo ai-check weeklyReview`: both model calls (waiting-for insight, priorities) on today's facts, no checklist or forms.
+  action.aiCheck = async function () {
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const ofoCore = installed.library('ofoCore')
+    const fmUtils = installed.library('foundationModelsUtils')
+    const f = gatherFacts(ofoCore, new Date(Date.now() - 7 * DAY))
+    const parts = []
+    for (const [label, ask] of [['waiting', waitingInsight], ['priorities', askPriorities]]) {
+      try {
+        const out = await ask(fmUtils, f)
+        parts.push(label + ': ' + (out === null ? 'no stale waiting items, no model call' : Array.isArray(out) ? out.length + ' priorities' : 'ok'))
+      } catch (e) {
+        parts.push(label + ': failed')   // the error text is in the recorded model call
+      }
+    }
+    return { summary: parts.join('; ') }
   }
 
   action.validate = function (selection, sender) {

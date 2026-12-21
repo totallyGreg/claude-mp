@@ -8,6 +8,8 @@ export interface AiCheckRequest {
   schemas: boolean;
   folder?: string;
   depth?: string;
+  /** --project <id>: the project reviewAssist looks at. */
+  project?: string;
   includeSubfolders: boolean;
   timeoutMs: number;
 }
@@ -21,6 +23,7 @@ export interface AiCheckSnapshot {
   error?: string;
   batches?: AiCheckBatchRow[];
   schemas?: SchemaRow[];
+  summary?: string;
   [key: string]: unknown;
 }
 
@@ -30,14 +33,15 @@ export const DEFAULT_AI_CHECK_TIMEOUT_S = 300;
 export function parseAiCheckArgs(args: string[]): AiCheckRequest | string {
   if (args.length === 1 && args[0] === '--schemas') return { target: '', schemas: true, includeSubfolders: true, timeoutMs: 60_000 };
   const target = args[0];
-  if (!target || target.startsWith('--')) return 'Usage: ofo ai-check --schemas | ofo ai-check <action> [--folder <name|id>] [--depth folders|folders-projects|complete] [--no-subfolders] [--timeout <seconds>]';
+  if (!target || target.startsWith('--')) return 'Usage: ofo ai-check --schemas | ofo ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout <seconds>]';
   const req: AiCheckRequest = { target, schemas: false, includeSubfolders: true, timeoutMs: DEFAULT_AI_CHECK_TIMEOUT_S * 1000 };
   for (let i = 1; i < args.length; i++) {
     const a = args[i]!;
-    if (a === '--folder' || a === '--depth' || a === '--timeout') {
+    if (a === '--folder' || a === '--depth' || a === '--timeout' || a === '--project') {
       const value = args[++i];
       if (value === undefined || value.startsWith('--')) return a + ' needs a value';
       if (a === '--folder') req.folder = value;
+      else if (a === '--project') req.project = value;
       else if (a === '--depth') req.depth = value;
       else {
         const seconds = Number(value);

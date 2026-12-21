@@ -109,7 +109,7 @@
     let modelNote = ''
     if (useModel && tasks.length > 0) {
       try {
-        analysis = normalizeAnalysis(await askModel(project, tasks, facts, fmUtils), tasks, project)
+        analysis = await analyseProject(project, tasks, facts, fmUtils)
       } catch (e) {
         console.error('Review Assist model error:', e)
         modelNote = 'On-device model unavailable for this project; facts only.'
@@ -475,6 +475,11 @@
 
   // ──────── Model ────────
 
+  /** Ask the model about one project and normalize the answer (shared with `ofo ai-check reviewAssist`). */
+  async function analyseProject(project, tasks, facts, fmUtils) {
+    return normalizeAnalysis(await askModel(project, tasks, facts, fmUtils), tasks, project)
+  }
+
   async function askModel(project, tasks, facts, fmUtils) {
     const session = fmUtils.createSession(
       'You are a GTD coach helping with one project in a weekly review. Be concise. ' +
@@ -567,6 +572,17 @@ Skip action-group headers (marked "group") except for rename.`
       used[index] = true
     })
     return out
+  }
+
+  // `ofo ai-check reviewAssist --project <id>`: the model step for one project, no forms, nothing applied.
+  action.aiCheck = async function (args) {
+    const project = Project.byIdentifier(String(args.project || ''))
+    if (!project) throw new Error('Project not found: ' + args.project + ' (pass --project <id>)')
+    const tasks = remainingTasks(project)
+    if (tasks.length === 0) return { summary: 'project has no remaining tasks: the action makes no model call' }
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const analysis = await analyseProject(project, tasks, computeFacts(project, tasks), installed.library('foundationModelsUtils'))
+    return { summary: `${tasks.length} tasks, structure ${analysis.structure}, ${analysis.suggestions.length} suggestions` }
   }
 
   action.validate = function (selection, sender) {

@@ -1795,6 +1795,8 @@ interface AiCheckBatch {
 
 interface AiCheckReport {
   target: string;
+  /** What the action's own code reported after its model calls (action hooks only). */
+  summary?: string;
   scope: Record<string, unknown>;
   window?: number;
   promptCharBudget?: number;
@@ -1818,7 +1820,11 @@ interface HierarchyAnalysisLib {
   summarizeAnalysis(level: string, analysis: unknown): string;
 }
 
-interface FoundationModelsLib { contextSize(): number }
+interface RecordedCall { promptChars: number; ms: number; ok: boolean; responseChars?: number; error?: string }
+interface FoundationModelsLib {
+  contextSize(): number;
+  recordCalls(run: () => Promise<void>): Promise<RecordedCall[]>;
+}
 
 type AiCheckRunner = (args: OfoArgs, report: AiCheckReport) => Promise<void>;
 
@@ -1861,9 +1867,48 @@ async function aiCheckAnalyzeHierarchy(args: OfoArgs, report: AiCheckReport): Pr
   report.promptCharBudget = run.budget;
 }
 
-/** AI actions `ofo ai-check` can run. Add an action by writing a runner above and listing it here. */
+/**
+ * Runner for an action that carries an `aiCheck` hook (see weeklyReview.js, reviewAssist.js, discoverSystem.js):
+ * the hook runs the action's own AI code with no form; every model call it makes is recorded as one row.
+ * Options reach the hook by name: project (reviewAssist), depth (discoverSystem).
+ */
+function actionHookRunner(actionId: string): AiCheckRunner {
+  return async function(args: OfoArgs, report: AiCheckReport): Promise<void> {
+    const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
+    const action = plugin ? (plugin.action(actionId) as unknown as { aiCheck?: (a: Record<string, unknown>) => Promise<{ summary?: string }> } | null) : null;
+    if (!action || typeof action.aiCheck !== 'function') {
+      throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo plugin-install).');
+    }
+    const fm = attacheLibrary<FoundationModelsLib>('foundationModelsUtils');
+    report.window = fm.contextSize();
+    const hookArgs: Record<string, unknown> = {};
+    if (typeof args['project'] === 'string') hookArgs['project'] = args['project'];
+    if (typeof args['depth'] === 'string') hookArgs['depth'] = args['depth'];
+    report.scope = hookArgs;
+    let outcome: { summary?: string } | undefined;
+    let hookError: string | undefined;
+    const calls = await fm.recordCalls(async function() {
+      try { outcome = await action.aiCheck!(hookArgs); }
+      catch (e) { hookError = String(e instanceof Error ? e.message : e); throw e; }
+    });
+    calls.forEach(function(c, i) {
+      const row: AiCheckBatch = { n: i + 1, level: 'model-call', promptChars: c.promptChars, ms: c.ms, ok: c.ok };
+      if (c.error) row.error = c.error;
+      report.batches.push(row);
+    });
+    if (outcome && outcome.summary) report.summary = outcome.summary;
+    // A hook that threw before or between calls: the failure is real even when every recorded call was ok
+    if (hookError !== undefined && calls.every(function(c) { return c.ok; })) throw new Error(hookError);
+    if (calls.length === 0) throw new Error('The action made no model call' + (report.summary ? ' (' + report.summary + ')' : ''));
+  };
+}
+
+/** AI actions `ofo ai-check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
 const AI_CHECK_RUNNERS: { [target: string]: AiCheckRunner } = {
   analyzeHierarchy: aiCheckAnalyzeHierarchy,
+  weeklyReview: actionHookRunner('weeklyReview'),
+  reviewAssist: actionHookRunner('reviewAssist'),
+  discoverSystem: actionHookRunner('discoverSystem'),
 };
 
 interface SchemaCheck { name: string; ok: boolean; error?: string }
