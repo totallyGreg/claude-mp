@@ -70,8 +70,8 @@
             const deferredTasks = all.deferredToday;
             const inboxTasks = all.inbox;
 
-            // Limit inputs for FM token budget
-            const maxEach = 10;
+            // Limit inputs to what the model's window holds (10 each fits macOS 27's)
+            const maxEach = fmUtils.scaled(10);
             const limitedCompleted = completedTasks.slice(0, maxEach);
             const limitedToday = todayTasks.slice(0, maxEach);
             const limitedOverdue = overdueTasks.slice(0, maxEach);
@@ -156,8 +156,7 @@ Using GTD principles, provide:
                 ]
             });
 
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 300;
+            const opts = fmUtils.generationOptions("priorities");
 
             // FM coaching (optional - degrades gracefully)
             let review = null;

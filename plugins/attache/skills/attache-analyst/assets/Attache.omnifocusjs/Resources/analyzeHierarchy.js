@@ -185,7 +185,7 @@
             }
 
             // Step 3: Create Batches
-            const batches = batcher.batchByLevel(parsedData, depthLevel);
+            const batches = batcher.batchByLevel(parsedData, depthLevel, fmUtils.promptCharBudget("report"));
 
             if (batches.length === 0) {
                 const alert = new Alert(
@@ -208,7 +208,7 @@
                 try {
                     const prompt = batcher.generatePromptForBatch(batch);
                     const schema = batcher.getSchemaForLevel(batch.level);
-                    const response = await session.respondWithSchema(prompt, schema);
+                    const response = await session.respondWithSchema(prompt, schema, fmUtils.generationOptions("report"));
                     const analysis = JSON.parse(response);
 
                     results[batch.level].push({

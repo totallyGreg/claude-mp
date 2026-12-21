@@ -103,7 +103,7 @@
                 // promptForItem gets null and falls back to blank fields.
                 let suggestion = null;
                 if (aiAssistEnabled && session) {
-                    suggestion = await suggestForItem(t, session, categorizedTags, existingTagsByName);
+                    suggestion = await suggestForItem(t, session, categorizedTags, existingTagsByName, fmUtils);
                 }
 
                 const decision = await promptForItem(t, i + 1, items.length, suggestion);
@@ -389,9 +389,9 @@
      * from the picker. "Skip" is the safe fallback when AI is unsure
      * (treated by promptForItem as the "no-AI default").
      */
-    async function suggestForItem(task, session, cats, existingTagsByName) {
+    async function suggestForItem(task, session, cats, existingTagsByName, fmUtils) {
         try {
-            const taskContext = buildTaskContext(task);
+            const taskContext = buildTaskContext(task, fmUtils);
             const tagSection = buildTagSection(cats);
             const prompt =
                 `Help clarify this OmniFocus inbox item.\n\n` +
@@ -417,8 +417,7 @@
                 ]
             });
 
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 250;
+            const opts = fmUtils.generationOptions("coaching");
             const response = await session.respondWithSchema(prompt, schema, opts);
             const parsed = JSON.parse(response);
 
@@ -442,11 +441,12 @@
         }
     }
 
-    function buildTaskContext(task) {
+    function buildTaskContext(task, fmUtils) {
         const lines = [`Name: ${task.name}`];
         if (task.note && task.note.length > 0) {
             // Truncate long notes to keep prompt budget reasonable
-            const note = task.note.length > 400 ? task.note.substring(0, 400) + "…" : task.note;
+            const noteChars = fmUtils.scaled(400);
+            const note = task.note.length > noteChars ? task.note.substring(0, noteChars) + "…" : task.note;
             lines.push(`Note: ${note}`);
         }
         if (task.tags && task.tags.length > 0) {

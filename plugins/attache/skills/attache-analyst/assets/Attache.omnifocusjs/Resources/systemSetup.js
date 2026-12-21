@@ -103,7 +103,7 @@
             if (useAI && fmUtils.isAvailable()) {
                 try {
                     const session = fmUtils.createSession();
-                    const aiInsights = await discovery.discoverWithAI(session, systemMap);
+                    const aiInsights = await discovery.discoverWithAI(session, systemMap, fmUtils.promptCharBudget("report"), fmUtils.generationOptions("report"));
                     systemMap = discovery.mergeAIInsights(systemMap, aiInsights);
                 } catch (aiError) {
                     console.error("AI enhancement failed:", aiError);

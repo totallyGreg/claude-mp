@@ -98,7 +98,7 @@
 
             for (let i = 0; i < horizons.length; i++) {
                 const h = horizons[i];
-                const newValue = await promptHorizon(h, updated[h.key], session);
+                const newValue = await promptHorizon(h, updated[h.key], session, fmUtils);
                 if (newValue === null) {
                     // User stopped; preserve unsaved progress as a courtesy.
                     if (anyChanged) {
@@ -209,9 +209,9 @@
         return lines.join("\n");
     }
 
-    async function promptHorizon(horizon, currentValue, session) {
+    async function promptHorizon(horizon, currentValue, session, fmUtils) {
         const reflectionPrompt = session
-            ? await getReflectionPrompt(session, horizon, currentValue)
+            ? await getReflectionPrompt(session, horizon, currentValue, fmUtils)
             : null;
 
         const lines = [];
@@ -253,10 +253,9 @@
         return String(result.values["value"] || "").trim();
     }
 
-    async function getReflectionPrompt(session, horizon, currentValue) {
+    async function getReflectionPrompt(session, horizon, currentValue, fmUtils) {
         try {
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 120;
+            const opts = fmUtils.generationOptions("question");
             const prompt = currentValue
                 ? `For the GTD horizon "${horizon.label}" (${horizon.description}), the user previously captured: "${currentValue}". Ask ONE specific question (1 sentence) to help them check if this is still true and aligned with their current life. Don't propose new content; help them examine what's there.`
                 : `For the GTD horizon "${horizon.label}" (${horizon.description}), the user hasn't captured anything yet. Ask ONE concrete question (1 sentence) to help them get started — focused on noticing what's already true, not inventing aspirations.`;

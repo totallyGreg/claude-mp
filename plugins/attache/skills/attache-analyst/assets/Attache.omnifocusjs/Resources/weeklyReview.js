@@ -339,10 +339,12 @@
     const stale = (f.waiting && f.waiting.stale) || []
     if (!stale.length) return null
     const session = fmUtils.createSession('You are a GTD coach. A waiting-for item means someone else owes the user something. Be concise.')
+    // The rest of the prompt (fixed text) is in the instruction reserve; the list gets the remaining budget.
+    const charBudget = fmUtils.promptCharBudget('analysis')
     let body = ''
     stale.forEach((t, i) => {
-      const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, 80)}` : '') + '\n'
-      if (body.length + line.length < 9000) body += line
+      const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, fmUtils.scaled(80))}` : '') + '\n'
+      if (body.length + line.length < charBudget) body += line
     })
     const schema = LanguageModel.Schema.fromJSON({
       name: 'waiting-insight-schema',
@@ -352,8 +354,7 @@
         { name: 'chase', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 3 } }
       ]
     })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 400
+    const opts = fmUtils.generationOptions('analysis')
     const prompt = 'WAITING-FOR ITEMS (W# = index):\n' + body + `
 Return:
 - summary: one or two sentences on the state of this list and what to do about it.
@@ -368,19 +369,18 @@ Return:
   async function askPriorities(fmUtils, f) {
     const session = fmUtils.createSession('You are a GTD coach helping with a weekly review. Be concrete and brief.')
     const facts = [
-      `Inbox ${f.inbox}; waiting ${f.waiting ? f.waiting.count : '?'} (stale: ${f.waiting ? f.waiting.stale.slice(0, 5).map(t => t.name).join('; ') : ''})`,
+      `Inbox ${f.inbox}; waiting ${f.waiting ? f.waiting.count : '?'} (stale: ${f.waiting ? f.waiting.stale.slice(0, fmUtils.scaled(5)).map(t => t.name).join('; ') : ''})`,
       `Projects due for review ${f.dueForReview.length} of ${f.activeProjects}`,
-      `Stalled: ${f.stalled.slice(0, 10).map(p => p.name).join('; ') || 'none'}`,
-      `Completed this week ${f.completedWeek}, most in: ${f.completedByProject.slice(0, 5).map(p => p.name).join('; ')}`,
-      `Overdue: ${f.overdue.slice(0, 10).join('; ') || 'none'}`,
-      `Due next 7 days: ${f.dueSoon.slice(0, 10).join('; ') || 'none'}`
+      `Stalled: ${f.stalled.slice(0, fmUtils.scaled(10)).map(p => p.name).join('; ') || 'none'}`,
+      `Completed this week ${f.completedWeek}, most in: ${f.completedByProject.slice(0, fmUtils.scaled(5)).map(p => p.name).join('; ')}`,
+      `Overdue: ${f.overdue.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`,
+      `Due next 7 days: ${f.dueSoon.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`
     ].join('\n')
     const schema = LanguageModel.Schema.fromJSON({
       name: 'weekly-priorities-schema',
       properties: [{ name: 'priorities', schema: { arrayOf: { name: 'priority' }, maximumElements: 3 } }]
     })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 300
+    const opts = fmUtils.generationOptions('priorities')
     const prompt = facts + '\n\nGive at most three priorities for the coming week, each one sentence naming the specific task or project and the action. Prefer clearing stale waiting items, stalled projects and overdue work over new work.'
     const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
     return (Array.isArray(raw.priorities) ? raw.priorities : []).filter(p => typeof p === 'string' && p.trim()).map(p => p.trim()).slice(0, 3)

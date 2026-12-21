@@ -96,13 +96,15 @@
      * AI-enhanced discovery using Foundation Models
      * @param {LanguageModel.Session} session
      * @param {Object} systemMap - Basic system map from rule-based discovery
+     * @param {number} charBudget - characters the lists in the prompt may use (foundationModelsUtils.promptCharBudget)
+     * @param {LanguageModel.GenerationOptions} options - generation options with the matching answer size
      * @returns {Promise<Object>} AI-enhanced insights
      */
-    lib.discoverWithAI = async function(session, systemMap) {
+    lib.discoverWithAI = async function(session, systemMap, charBudget, options) {
         const schema = this.getDiscoverySchema();
-        const prompt = this.buildDiscoveryPrompt(systemMap);
+        const prompt = this.buildDiscoveryPrompt(systemMap, charBudget);
 
-        const response = await session.respondWithSchema(prompt, schema);
+        const response = await session.respondWithSchema(prompt, schema, options);
         return JSON.parse(response);
     };
 
@@ -1059,11 +1061,29 @@
     /**
      * Build discovery prompt for AI analysis
      * @param {Object} systemMap - Basic system map
+     * @param {number} charBudget - characters the folder and tag lists may use together
      * @returns {string} Prompt for Foundation Models
      */
-    lib.buildDiscoveryPrompt = function(systemMap) {
-        const folderList = systemMap.structure.topLevelFolders
-            .map(f => `- "${f.name}" (${f.projectCount} projects, rule-based type: ${f.inferredType})`)
+    lib.buildDiscoveryPrompt = function(systemMap, charBudget) {
+        // Folders get two thirds of the budget, tags the rest; lines that don't fit are dropped
+        const fitLines = (lines, maxChars) => {
+            const kept = [];
+            let used = 0;
+            for (const line of lines) {
+                if (used + line.length + 1 > maxChars) {
+                    break;
+                }
+                kept.push(line);
+                used += line.length + 1;
+            }
+            if (kept.length < lines.length) {
+                kept.push(`(${lines.length - kept.length} more not shown)`);
+            }
+            return kept;
+        };
+        const folderChars = Math.floor(charBudget * 2 / 3);
+        const folderList = fitLines(systemMap.structure.topLevelFolders
+            .map(f => `- "${f.name}" (${f.projectCount} projects, rule-based type: ${f.inferredType})`), folderChars)
             .join("\n");
 
         const tagList = [];
@@ -1081,7 +1101,7 @@
 ${folderList}
 
 ### Tags (${systemMap.tags.totalTags} total, taxonomy: ${systemMap.tags.taxonomyStyle})
-${tagList.join("\n")}
+${fitLines(tagList, charBudget - folderChars).join("\n")}
 
 ### Statistics
 - Active Projects: ${systemMap.projects.active}

@@ -88,7 +88,7 @@
 
       for (const task of tasks) {
         // Build context for the AI
-        const taskContext = buildTaskContext(task)
+        const taskContext = buildTaskContext(task, fmUtils)
 
         // Define the analysis schema using OmniFocus format
         const schema = LanguageModel.Schema.fromJSON({
@@ -164,8 +164,7 @@ Please analyze:
 Be specific and practical in your suggestions.`
 
         // Get AI analysis
-        const opts = new LanguageModel.GenerationOptions()
-        opts.maximumResponseTokens = 400
+        const opts = fmUtils.generationOptions('analysis')
         const response = await session.respondWithSchema(prompt, schema, opts)
         const analysis = JSON.parse(response)
 
@@ -364,13 +363,14 @@ Be specific and practical in your suggestions.`
   /**
    * Build comprehensive context about a task for AI analysis
    */
-  function buildTaskContext(task) {
+  function buildTaskContext(task, fmUtils) {
     const lines = []
 
     lines.push(`Name: ${task.name}`)
 
     if (task.note) {
-      lines.push(`Note: ${task.note}`)
+      // A note can be any length: keep it to a quarter of the prompt budget so it can't overflow the window
+      lines.push(`Note: ${task.note.slice(0, Math.floor(fmUtils.promptCharBudget('analysis') / 4))}`)
     }
 
     if (task.containingProject) {

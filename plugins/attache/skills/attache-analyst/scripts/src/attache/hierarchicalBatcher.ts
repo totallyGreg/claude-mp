@@ -14,34 +14,49 @@
 (() => {
     var lib = new PlugIn.Library(new Version("1.0"));
 
-    // Constants for batch sizing
-    const MAX_FOLDER_BATCH_CHARS = 20000;   // ~5000 tokens
-    const MAX_PROJECT_BATCH_CHARS = 18000;  // ~4500 tokens
+    // Batch sizing: the caller passes the character budget for one prompt's data,
+    // from foundationModelsUtils.promptCharBudget(), so batches fit the window of
+    // the model this Mac runs. Size is measured as the prompt prints it: inside an
+    // indented array, which is larger than compact JSON.
     const MAX_TASKS_PER_PROJECT = 15;        // Limit tasks to avoid overwhelming analysis
+    const NOTE_DIVISOR = 100;                // a task note gets budget/100 characters
+
+    function sizeOf(data) {
+        return JSON.stringify([data], null, 2).length;
+    }
+
+    function requireBudget(charBudget) {
+        if (!(charBudget > 0)) {
+            throw new Error("charBudget is required: pass foundationModelsUtils.promptCharBudget(...)");
+        }
+        return charBudget;
+    }
 
     /**
      * Create batches based on parsed data and depth level
      * Main entry point for batching
      * @param {Object} parsedData - Parsed hierarchy data
      * @param {string} depthLevel - "folders" | "folders-projects" | "complete"
+     * @param {number} charBudget - characters of data per prompt (foundationModelsUtils.promptCharBudget)
      * @returns {Array} Array of batch objects with level, data, prompt, and schema
      */
-    lib.batchByLevel = function(parsedData, depthLevel) {
+    lib.batchByLevel = function(parsedData, depthLevel, charBudget) {
+        requireBudget(charBudget);
         const batches = [];
 
         // Always include folder-level analysis
-        const folderBatches = this.batchFoldersForAnalysis(parsedData.folders || []);
+        const folderBatches = this.batchFoldersForAnalysis(parsedData.folders || [], charBudget);
         batches.push(...folderBatches);
 
         // Include project-level if requested
         if (depthLevel === "folders-projects" || depthLevel === "complete") {
-            const projectBatches = this.batchProjectsForAnalysis(parsedData.folders || []);
+            const projectBatches = this.batchProjectsForAnalysis(parsedData.folders || [], charBudget);
             batches.push(...projectBatches);
         }
 
         // Include task-level if complete analysis requested
         if (depthLevel === "complete") {
-            const taskBatches = this.batchTasksForAnalysis(parsedData.projects || []);
+            const taskBatches = this.batchTasksForAnalysis(parsedData.projects || [], charBudget);
             batches.push(...taskBatches);
         }
 
@@ -52,9 +67,11 @@
      * Create batches for folder-level analysis
      * Batches folder aggregate metrics to stay within context window
      * @param {Array} parsedFolders - Array of parsed folder objects
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of folder batch objects
      */
-    lib.batchFoldersForAnalysis = function(parsedFolders) {
+    lib.batchFoldersForAnalysis = function(parsedFolders, charBudget) {
+        requireBudget(charBudget);
         if (!parsedFolders || parsedFolders.length === 0) {
             return [];
         }
@@ -74,10 +91,10 @@
                 projectCount: folder.projects ? folder.projects.length : 0
             };
 
-            const summarySize = JSON.stringify(folderSummary).length;
+            const summarySize = sizeOf(folderSummary);
 
             // Check if adding this would exceed limit
-            if (currentSize + summarySize > MAX_FOLDER_BATCH_CHARS && currentBatch.length > 0) {
+            if (currentSize + summarySize > charBudget && currentBatch.length > 0) {
                 batches.push({
                     level: "folder",
                     folders: currentBatch,
@@ -107,9 +124,11 @@
      * Create batches for project-level analysis
      * Creates one batch per folder to maintain context
      * @param {Array} parsedFolders - Array of parsed folder objects with projects
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of project batch objects
      */
-    lib.batchProjectsForAnalysis = function(parsedFolders) {
+    lib.batchProjectsForAnalysis = function(parsedFolders, charBudget) {
+        requireBudget(charBudget);
         if (!parsedFolders || parsedFolders.length === 0) {
             return [];
         }
@@ -137,10 +156,10 @@
                     taskCount: project.taskCount || 0
                 };
 
-                const summarySize = JSON.stringify(projectSummary).length;
+                const summarySize = sizeOf(projectSummary);
 
                 // Check if we need to start a new batch
-                if (currentSize + summarySize > MAX_PROJECT_BATCH_CHARS && currentBatch.length > 0) {
+                if (currentSize + summarySize > charBudget && currentBatch.length > 0) {
                     batches.push({
                         level: "project",
                         folderName: folder.name,
@@ -175,9 +194,12 @@
      * Create batches for task-level analysis
      * One batch per project, limited to max tasks
      * @param {Array} parsedProjects - Array of parsed project objects with tasks
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of task batch objects
      */
-    lib.batchTasksForAnalysis = function(parsedProjects) {
+    lib.batchTasksForAnalysis = function(parsedProjects, charBudget) {
+        requireBudget(charBudget);
+        const noteChars = Math.floor(charBudget / NOTE_DIVISOR);
         if (!parsedProjects || parsedProjects.length === 0) {
             return [];
         }
@@ -190,10 +212,10 @@
             }
 
             // Limit tasks to prevent overwhelming analysis
-            const tasksToAnalyze = project.tasks.slice(0, MAX_TASKS_PER_PROJECT);
+            const candidates = project.tasks.slice(0, MAX_TASKS_PER_PROJECT);
 
-            // Create task summaries (limit note length)
-            const taskSummaries = tasksToAnalyze.map(task => ({
+            // Create task summaries (note excerpt scales with the window)
+            const allSummaries = candidates.map(task => ({
                 id: task.id,
                 name: task.name,
                 completed: task.completed,
@@ -202,8 +224,21 @@
                 tags: task.tags,
                 clarity: task.clarity,
                 age: task.age,
-                note: task.note ? task.note.substring(0, 200) : null  // Limit note length
+                note: task.note ? task.note.substring(0, noteChars) : null
             }));
+
+            // Keep as many tasks as fit the budget (at least one)
+            const taskSummaries = [];
+            let used = 0;
+            for (const summary of allSummaries) {
+                const size = sizeOf(summary);
+                if (taskSummaries.length > 0 && used + size > charBudget) {
+                    break;
+                }
+                taskSummaries.push(summary);
+                used += size;
+            }
+            const tasksToAnalyze = taskSummaries;
 
             batches.push({
                 level: "task",
@@ -510,17 +545,6 @@ Keep recommendations practical and specific to the tasks shown.`;
                 }
             ]
         });
-    };
-
-    /**
-     * Estimate tokens for data (rough approximation)
-     * Uses character count / 4 as rough estimate
-     * @param {*} data - Data to estimate (will be JSON stringified)
-     * @returns {number} Estimated token count
-     */
-    lib.estimateTokens = function(data) {
-        const jsonString = JSON.stringify(data);
-        return Math.ceil(jsonString.length / 4);
     };
 
     return lib;

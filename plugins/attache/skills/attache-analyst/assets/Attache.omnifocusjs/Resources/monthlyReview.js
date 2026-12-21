@@ -82,7 +82,7 @@
             let reviewedCount = 0;
             for (let i = 0; i < areas.length; i++) {
                 const area = areas[i];
-                const message = await buildAreaMessage(area, session, overdueMonthly);
+                const message = await buildAreaMessage(area, session, overdueMonthly, fmUtils);
                 const cont = await showStep(
                     i + 1,
                     `Area ${i + 1}/${areas.length}: ${area.name}`,
@@ -233,7 +233,7 @@
         return lines.join("\n");
     }
 
-    async function buildAreaMessage(area, session, overdueMonthly) {
+    async function buildAreaMessage(area, session, overdueMonthly, fmUtils) {
         const lines = [];
         lines.push(section(area.name));
         lines.push("");
@@ -247,7 +247,7 @@
         lines.push("");
 
         // FM coaching
-        const coaching = await getCoaching(session,
+        const coaching = await getCoaching(fmUtils, session,
             `Area of Focus: "${area.name}". ${area.activeProjectCount} active projects (of ${area.projectCount} total). ` +
             (areaOverdue.length > 0 ? `${areaOverdue.length} monthly-cadence projects overdue. ` : "") +
             `Coach: is this Area healthy, needs attention, or should it be retired? Be specific.`,
@@ -282,10 +282,9 @@
 
     // ──────── FM helpers (mirrors weeklyReview / dailyReview patterns) ────────
 
-    async function getCoaching(session, prompt, schema) {
+    async function getCoaching(fmUtils, session, prompt, schema) {
         try {
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 250;
+            const opts = fmUtils.generationOptions("coaching");
             const response = await session.respondWithSchema(prompt, schema, opts);
             return JSON.parse(response);
         } catch (e) {

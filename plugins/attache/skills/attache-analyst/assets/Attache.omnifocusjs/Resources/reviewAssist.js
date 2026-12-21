@@ -28,7 +28,6 @@
  */
 
 ;(() => {
-  const PROMPT_CHAR_BUDGET = 14000   // ≈ 3.5K tokens; leaves room in the 8K window
   const MAX_TASKS_CHECKED_FOR_DUPES = 40
   const IDLE_DAYS = 365
   const DAY = 86400000
@@ -484,7 +483,7 @@
     const header = [
       `PROJECT: ${project.name}` + (project.parentFolder ? ` (it sits inside the folder "${project.parentFolder.name}")` : ''),
       `TYPE: ${project.containsSingletonActions ? 'single-action list' : (project.sequential ? 'sequential project' : 'parallel project')}`,
-      project.note ? `PROJECT NOTE: ${project.note.replace(/\s+/g, ' ').slice(0, 300)}` : '',
+      project.note ? `PROJECT NOTE: ${project.note.replace(/\s+/g, ' ').slice(0, fmUtils.scaled(300))}` : '',
       `FACTS: ${factsLine(facts)}`,
       'TASKS (T# = index):'
     ].filter(Boolean).join('\n')
@@ -508,6 +507,9 @@ Return:
   - drop-stale: idle over a year and looks obsolete. Never for tasks marked "repeats".
 Skip action-group headers (marked "group") except for rename.`
 
+    // Header, rules and tasks must fit the window next to the answer; the budget comes from the model's context size.
+    const charBudget = fmUtils.promptCharBudget('review')
+    const noteChars = fmUtils.scaled(100)
     let body = ''
     let shown = 0
     for (let i = 0; i < tasks.length; i++) {
@@ -515,8 +517,8 @@ Skip action-group headers (marked "group") except for rename.`
       const flags = [t.status, t.group ? 'group' : '', t.repeats ? 'repeats' : '',
         t.estimate ? `est ${t.estimate}m` : (t.group ? '' : 'no est'),
         t.idleDays !== null ? `idle ${t.idleDays}d` : ''].filter(Boolean).join(', ')
-      const line = `T${i} ${t.name} [${flags}]` + (t.note ? ` — note: ${t.note.slice(0, 100)}` : '') + '\n'
-      if (header.length + rules.length + body.length + line.length > PROMPT_CHAR_BUDGET) break
+      const line = `T${i} ${t.name} [${flags}]` + (t.note ? ` — note: ${t.note.slice(0, noteChars)}` : '') + '\n'
+      if (header.length + rules.length + body.length + line.length > charBudget) break
       body += line
       shown++
     }
@@ -548,8 +550,7 @@ Skip action-group headers (marked "group") except for rename.`
         }
       ]
     })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 800
+    const opts = fmUtils.generationOptions('review')
     const response = await session.respondWithSchema(header + '\n' + body + rules, schema, opts)
     return JSON.parse(response)
   }
