@@ -35,10 +35,6 @@
 
             // Load all required libraries
             const folderParser = this.plugIn.library("folderParser");
-            const projectParser = this.plugIn.library("projectParser");
-            const taskParser = this.plugIn.library("taskParser");
-            const batcher = this.plugIn.library("hierarchicalBatcher");
-            const exportUtils = this.plugIn.library("exportUtils");
 
             // Step 1: Configuration Form
             const configForm = new Form();
@@ -130,99 +126,20 @@
             const generateMarkdown = formResult.values["generateMarkdown"];
             const exportToFile = formResult.values["exportToFile"];
 
-            // Step 2: Parse Hierarchy to Selected Depth
-            let parsedData = { folders: [], projects: [] };
+            // Steps 2-4: parse the hierarchy, batch it, ask the model (shared with `ofo ai-check`)
+            const analysis = this.plugIn.library("hierarchyAnalysis");
+            const startFolder = selectedFolder === "__ALL_FOLDERS__" ? null : selectedFolder;
+            const parsedData = analysis.parseScope(startFolder, depthLevel, includeSubfolders);
+            const run = await analysis.runBatches(parsedData, depthLevel);
+            const results = run.results;
 
-            if (selectedFolder === "__ALL_FOLDERS__") {
-                // All folders selected
-                const includeProjects = depthLevel === "folders-projects" || depthLevel === "complete";
-                parsedData.folders = folderParser.parseAllFolders(includeProjects);
-            } else {
-                // Specific folder selected
-                const includeProjects = depthLevel === "folders-projects" || depthLevel === "complete";
-                const parsedFolder = folderParser.parseFolder(
-                    selectedFolder,
-                    0,
-                    includeSubfolders,
-                    includeProjects
-                );
-                parsedData.folders = [parsedFolder];
-            }
-
-            // If complete depth, parse tasks for each project
-            if (depthLevel === "complete") {
-                parsedData.projects = [];
-
-                // Collect all projects from parsed folders
-                const collectProjects = (folder) => {
-                    if (folder.projects) {
-                        folder.projects.forEach(projectSummary => {
-                            // Find the actual project object
-                            const project = flattenedProjects.find(p =>
-                                p.id.primaryKey === projectSummary.id
-                            );
-                            if (project) {
-                                const parsedProject = projectParser.parseProject(project, true);
-                                // Parse tasks with taskParser for enhanced analysis
-                                if (parsedProject.tasks) {
-                                    parsedProject.tasks = parsedProject.tasks.map(task => {
-                                        const fullTask = flattenedTasks.find(t =>
-                                            t.id.primaryKey === task.id
-                                        );
-                                        return fullTask ? taskParser.parseTask(fullTask) : task;
-                                    });
-                                }
-                                parsedData.projects.push(parsedProject);
-                            }
-                        });
-                    }
-                    if (folder.subfolders) {
-                        folder.subfolders.forEach(collectProjects);
-                    }
-                };
-
-                parsedData.folders.forEach(collectProjects);
-            }
-
-            // Step 3: Create Batches
-            const batches = batcher.batchByLevel(parsedData, depthLevel, fmUtils.promptCharBudget("report"));
-
-            if (batches.length === 0) {
+            if (run.batches.length === 0) {
                 const alert = new Alert(
                     "No Data to Analyze",
                     "The selected scope has no data. Please select a folder with projects or tasks."
                 );
                 alert.show();
                 return;
-            }
-
-            // Step 4: Process Batches with AI
-            const session = fmUtils.createSession();
-            const results = {
-                folder: [],
-                project: [],
-                task: []
-            };
-
-            for (const batch of batches) {
-                try {
-                    const prompt = batcher.generatePromptForBatch(batch);
-                    const schema = batcher.getSchemaForLevel(batch.level);
-                    const response = await session.respondWithSchema(prompt, schema, fmUtils.generationOptions("report"));
-                    const analysis = JSON.parse(response);
-
-                    results[batch.level].push({
-                        batch: batch,
-                        analysis: analysis
-                    });
-                } catch (err) {
-                    console.error(`Error processing ${batch.level} batch:`, err);
-                    // Continue with other batches
-                    results[batch.level].push({
-                        batch: batch,
-                        error: err.message
-                    });
-                }
             }
 
             // Step 5: Aggregate Insights

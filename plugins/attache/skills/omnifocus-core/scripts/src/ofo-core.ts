@@ -1775,6 +1775,134 @@ function moveFolder(args: OfoArgs): OfoResult {
   return { success: true, folder: folderSummary(f) };
 }
 
+// === AI CHECK ===
+// Runs an Attache AI action's pipeline (parse → batch → on-device model) with no Form or Alert, so
+// the action can be verified from the CLI. The model call is async but the Apple Events channel
+// answers synchronously, so a call starts a job and returns at once; the CLI polls with `jobId`.
+// Read-only: it reads OmniFocus and writes nothing. Each runner shares its action's library code.
+
+interface AiCheckBatch {
+  n: number;
+  level: string;
+  promptChars: number;
+  ms: number;
+  ok: boolean;
+  summary?: string;
+  error?: string;
+}
+
+interface AiCheckJob {
+  jobId: string;
+  target: string;
+  state: 'running' | 'done' | 'failed';
+  startedAt: number;
+  elapsedMs: number;
+  scope: Record<string, unknown>;
+  window?: number;
+  promptCharBudget?: number;
+  expectedBatches?: number;
+  batches: AiCheckBatch[];
+  error?: string;
+}
+
+interface HierarchyBatchEntry {
+  batch: { level: string };
+  promptChars: number;
+  ms: number;
+  analysis?: unknown;
+  error?: string;
+}
+
+interface HierarchyAnalysisLib {
+  parseScope(folder: Folder | null, depthLevel: string, includeSubfolders: boolean): unknown;
+  runBatches(
+    parsed: unknown, depthLevel: string,
+    onBatch: (entry: HierarchyBatchEntry, index: number, total: number) => void
+  ): Promise<{ batches: unknown[]; budget: number }>;
+  summarizeAnalysis(level: string, analysis: unknown): string;
+  errorText(err: unknown): string;
+}
+
+interface FoundationModelsLib { contextSize(): number }
+
+type AiCheckRunner = (args: OfoArgs, job: AiCheckJob) => Promise<void>;
+
+const aiCheckJobs: { [jobId: string]: AiCheckJob } = {};
+
+function attacheLibrary<T>(name: string): T {
+  const p = PlugIn.find('com.totallytools.omnifocus.attache', null);
+  if (!p) throw new Error('Attache plug-in not installed');
+  return p.library(name) as unknown as T;
+}
+
+/** Project Health (analyzeHierarchy): --folder <name|id> (default every folder), --depth folders|folders-projects|complete. */
+async function aiCheckAnalyzeHierarchy(args: OfoArgs, job: AiCheckJob): Promise<void> {
+  const depth = typeof args['depth'] === 'string' && args['depth'] ? args['depth'] : 'folders-projects';
+  if (['folders', 'folders-projects', 'complete'].indexOf(depth) === -1) {
+    throw new Error('Unknown depth: ' + depth + ' (use folders, folders-projects or complete)');
+  }
+  const folderRef = typeof args['folder'] === 'string' ? args['folder'] : '';
+  const includeSubfolders = args['includeSubfolders'] !== false;
+  let folder: Folder | null = null;
+  if (folderRef) {
+    folder = resolveFolder(folderRef);
+    if (!folder) throw new Error('Folder not found: ' + folderRef);
+  }
+  job.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
+
+  const analysis = attacheLibrary<HierarchyAnalysisLib>('hierarchyAnalysis');
+  job.window = attacheLibrary<FoundationModelsLib>('foundationModelsUtils').contextSize();
+  const parsed = analysis.parseScope(folder, depth, includeSubfolders);
+  const run = await analysis.runBatches(parsed, depth, function(entry, index, total) {
+    job.expectedBatches = total;
+    const row: AiCheckBatch = {
+      n: index + 1,
+      level: entry.batch.level,
+      promptChars: entry.promptChars,
+      ms: entry.ms,
+      ok: !entry.error,
+    };
+    if (entry.error) row.error = entry.error;
+    else row.summary = analysis.summarizeAnalysis(entry.batch.level, entry.analysis);
+    job.batches.push(row);
+  });
+  job.promptCharBudget = run.budget;
+  job.expectedBatches = run.batches.length;
+}
+
+/** AI actions `ofo ai-check` can run. Add an action by writing a runner above and listing it here. */
+const AI_CHECK_RUNNERS: { [target: string]: AiCheckRunner } = {
+  analyzeHierarchy: aiCheckAnalyzeHierarchy,
+};
+
+function aiCheckSnapshot(job: AiCheckJob): OfoResult {
+  job.elapsedMs = Date.now() - job.startedAt;
+  return { success: true, pluginVersion: installedPluginVersion(), ...job };
+}
+
+function aiCheck(args: OfoArgs): OfoResult {
+  const jobId = args['jobId'];
+  if (typeof jobId === 'string' && jobId) {
+    const known = aiCheckJobs[jobId];
+    return known ? aiCheckSnapshot(known) : { success: false, error: 'No AI check job ' + jobId + ' (OmniFocus restarted or the plug-in reloaded?)' };
+  }
+  const target = typeof args['target'] === 'string' ? args['target'] : '';
+  const runner = AI_CHECK_RUNNERS[target];
+  if (!runner) {
+    return { success: false, error: 'Unknown AI action: ' + (target || '(none)'), supported: Object.keys(AI_CHECK_RUNNERS) };
+  }
+  const job: AiCheckJob = {
+    jobId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    target, state: 'running', startedAt: Date.now(), elapsedMs: 0, scope: {}, batches: [],
+  };
+  aiCheckJobs[job.jobId] = job;
+  runner(args, job).then(
+    function() { job.state = 'done'; },
+    function(e: unknown) { job.state = 'failed'; job.error = String(e instanceof Error ? e.message : e); }
+  );
+  return aiCheckSnapshot(job);
+}
+
 // === DISPATCH ===
 
 function dispatch(args: OfoArgs): OfoResult {
@@ -1816,6 +1944,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-create-folder':            return createFolder(args);
     case 'ofo-rename-folder':            return renameFolder(args);
     case 'ofo-move-folder':              return moveFolder(args);
+    case 'ofo-ai-check':                 return aiCheck(args);
     default: {
       // Exhaustiveness check: TypeScript will error here if a new OfoAction
       // is added to the union in ofo-types.ts / ofo-core-ambient.d.ts but

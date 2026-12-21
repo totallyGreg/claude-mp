@@ -46,7 +46,9 @@ export type OfoAction =
   // Folder mutation
   | 'ofo-create-folder'
   | 'ofo-rename-folder'
-  | 'ofo-move-folder';
+  | 'ofo-move-folder'
+  // AI action check (read-only)
+  | 'ofo-ai-check';
 
 export interface OfoArgs {
   action: OfoAction;

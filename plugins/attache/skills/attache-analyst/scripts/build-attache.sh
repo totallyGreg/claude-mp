@@ -94,6 +94,7 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.createFolder = createFolder;
   lib.renameFolder = renameFolder;
   lib.moveFolder = moveFolder;
+  lib.aiCheck = aiCheck;
   lib.dispatch = dispatch;
   return lib;
 })();
@@ -106,7 +107,7 @@ $TSC --project "${OFOCORE_SRC_DIR}/tsconfig.attache-libs.json" --outDir "${INTER
 ATTACHE_LIBS=(
   taskMetrics exportUtils foundationModelsUtils folderParser
   projectParser taskParser hierarchicalBatcher insightPatterns
-  systemDiscovery preferencesManager applyForm
+  systemDiscovery preferencesManager applyForm hierarchyAnalysis
 )
 for lib in "${ATTACHE_LIBS[@]}"; do
   COMPILED_LIB="${INTERMEDIATE_DIR}/attache/${lib}.js"
@@ -149,7 +150,7 @@ EXPECTED_FNS=(
   getPerspectiveRules dumpDatabase getStats assessClarity stalledProjects getHealth
   listWaitingFor listSomedayMaybe listNeglectedProjects listRecentlyCompleted
   listProjectsForReview markProjectReviewed listFolders createProject updateProject
-  createFolder renameFolder moveFolder
+  createFolder renameFolder moveFolder aiCheck
   dispatch
 )
 for fn in "${EXPECTED_FNS[@]}"; do

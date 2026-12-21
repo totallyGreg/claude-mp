@@ -1940,6 +1940,76 @@ function moveFolder(args) {
     }
     return { success: true, folder: folderSummary(f) };
 }
+const aiCheckJobs = {};
+function attacheLibrary(name) {
+    const p = PlugIn.find('com.totallytools.omnifocus.attache', null);
+    if (!p)
+        throw new Error('Attache plug-in not installed');
+    return p.library(name);
+}
+/** Project Health (analyzeHierarchy): --folder <name|id> (default every folder), --depth folders|folders-projects|complete. */
+async function aiCheckAnalyzeHierarchy(args, job) {
+    const depth = typeof args['depth'] === 'string' && args['depth'] ? args['depth'] : 'folders-projects';
+    if (['folders', 'folders-projects', 'complete'].indexOf(depth) === -1) {
+        throw new Error('Unknown depth: ' + depth + ' (use folders, folders-projects or complete)');
+    }
+    const folderRef = typeof args['folder'] === 'string' ? args['folder'] : '';
+    const includeSubfolders = args['includeSubfolders'] !== false;
+    let folder = null;
+    if (folderRef) {
+        folder = resolveFolder(folderRef);
+        if (!folder)
+            throw new Error('Folder not found: ' + folderRef);
+    }
+    job.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
+    const analysis = attacheLibrary('hierarchyAnalysis');
+    job.window = attacheLibrary('foundationModelsUtils').contextSize();
+    const parsed = analysis.parseScope(folder, depth, includeSubfolders);
+    const run = await analysis.runBatches(parsed, depth, function (entry, index, total) {
+        job.expectedBatches = total;
+        const row = {
+            n: index + 1,
+            level: entry.batch.level,
+            promptChars: entry.promptChars,
+            ms: entry.ms,
+            ok: !entry.error,
+        };
+        if (entry.error)
+            row.error = entry.error;
+        else
+            row.summary = analysis.summarizeAnalysis(entry.batch.level, entry.analysis);
+        job.batches.push(row);
+    });
+    job.promptCharBudget = run.budget;
+    job.expectedBatches = run.batches.length;
+}
+/** AI actions `ofo ai-check` can run. Add an action by writing a runner above and listing it here. */
+const AI_CHECK_RUNNERS = {
+    analyzeHierarchy: aiCheckAnalyzeHierarchy,
+};
+function aiCheckSnapshot(job) {
+    job.elapsedMs = Date.now() - job.startedAt;
+    return { success: true, pluginVersion: installedPluginVersion(), ...job };
+}
+function aiCheck(args) {
+    const jobId = args['jobId'];
+    if (typeof jobId === 'string' && jobId) {
+        const known = aiCheckJobs[jobId];
+        return known ? aiCheckSnapshot(known) : { success: false, error: 'No AI check job ' + jobId + ' (OmniFocus restarted or the plug-in reloaded?)' };
+    }
+    const target = typeof args['target'] === 'string' ? args['target'] : '';
+    const runner = AI_CHECK_RUNNERS[target];
+    if (!runner) {
+        return { success: false, error: 'Unknown AI action: ' + (target || '(none)'), supported: Object.keys(AI_CHECK_RUNNERS) };
+    }
+    const job = {
+        jobId: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        target, state: 'running', startedAt: Date.now(), elapsedMs: 0, scope: {}, batches: [],
+    };
+    aiCheckJobs[job.jobId] = job;
+    runner(args, job).then(function () { job.state = 'done'; }, function (e) { job.state = 'failed'; job.error = String(e instanceof Error ? e.message : e); });
+    return aiCheckSnapshot(job);
+}
 // === DISPATCH ===
 function dispatch(args) {
     switch (args.action) {
@@ -1980,6 +2050,7 @@ function dispatch(args) {
         case 'ofo-create-folder': return createFolder(args);
         case 'ofo-rename-folder': return renameFolder(args);
         case 'ofo-move-folder': return moveFolder(args);
+        case 'ofo-ai-check': return aiCheck(args);
         default: {
             // Exhaustiveness check: TypeScript will error here if a new OfoAction
             // is added to the union in ofo-types.ts / ofo-core-ambient.d.ts but
@@ -2026,6 +2097,7 @@ function dispatch(args) {
   lib.createFolder = createFolder;
   lib.renameFolder = renameFolder;
   lib.moveFolder = moveFolder;
+  lib.aiCheck = aiCheck;
   lib.dispatch = dispatch;
   return lib;
 })();

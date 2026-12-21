@@ -14,6 +14,7 @@ import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { parseAiCheckArgs, pollJob, verdict, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 
@@ -803,6 +804,49 @@ function cmdApi(args: string[]): void {
   process.exit(1);
 }
 
+/** Name of the frontmost app, or null when macOS will not say (needs Automation access to System Events). */
+function frontmostApp(): string | null {
+  try {
+    return execFileSync('osascript', ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'],
+      { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch { return null; }
+}
+
+function parseSnapshot(raw: string): AiCheckSnapshot {
+  try { return JSON.parse(raw) as AiCheckSnapshot; } catch { return { success: false, error: 'OmniFocus answered with something that is not JSON: ' + raw.slice(0, 200) }; }
+}
+
+/**
+ * Run an Attache AI action's pipeline headless and print per-batch results as JSON.
+ * Read-only; goes through the background channel, so the frontmost app must not change (reported).
+ */
+function cmdAiCheck(args: string[]): void {
+  const req = parseAiCheckArgs(args);
+  if (typeof req === 'string') die(req);
+  const before = frontmostApp();
+  const payload: Record<string, unknown> = { target: req.target, includeSubfolders: req.includeSubfolders };
+  if (req.folder !== undefined) payload['folder'] = req.folder;
+  if (req.depth !== undefined) payload['depth'] = req.depth;
+  const start = parseSnapshot(runActionCapture('ofo-ai-check', payload));
+  const snap = pollJob(
+    start,
+    (jobId) => parseSnapshot(runActionCapture('ofo-ai-check', { jobId })),
+    (ms) => { execSync('sleep ' + ms / 1000); },
+    Date.now,
+    req.timeoutMs,
+  );
+  const after = frontmostApp();
+  const v = verdict(snap);
+  const unknownAction = /Unknown action: ofo-ai-check/.test(String(snap.error));
+  process.stdout.write(JSON.stringify({
+    ...snap,
+    ...(unknownAction ? { hint: 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT } : {}),
+    verdict: v,
+    frontmost: { before, after, unchanged: before === after },
+  }, null, 2) + '\n');
+  process.exit(v.ok ? 0 : 1);
+}
+
 function cmdClarity(args: string[]): void {
   let limit = '10';
   for (let i = 0; i < args.length; i++) {
@@ -864,6 +908,9 @@ Commands:
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
                                     raw text, optional filter matches class names or docs
+  ai-check <action> [--folder <name|id>] [--depth D] [--no-subfolders] [--timeout S]
+                                    Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
+                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy
   plugin-install [--print]          Install the matching Attache plug-in: opens the shipped Attache.omnifocusjs so OmniFocus offers
                                     Install (--print: show the bundle path, open nothing). Then run "ofo stats" to confirm
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
@@ -1343,6 +1390,7 @@ switch (command) {
   case 'dump':                  cmdDump(); break;
   case 'stats':                 cmdStats(); break;
   case 'api':                   cmdApi(commandArgs); break;
+  case 'ai-check':              cmdAiCheck(commandArgs); break;
   case 'plugin-install':        cmdPluginInstall(commandArgs); break;
   case 'clarity':               cmdClarity(commandArgs); break;
   case 'stalled':               cmdStalled(commandArgs); break;
