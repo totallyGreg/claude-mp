@@ -36,7 +36,9 @@ def declarations_dts(header_line: str) -> str:
     r = subprocess.run([str(OFO), "api"], capture_output=True, text=True)
     if r.returncode != 0 or not r.stdout.strip():
         raise RuntimeError((r.stdout or r.stderr).strip()[:300] or "ofo api returned nothing")
-    return header_line + "\n" + r.stdout
+    # OmniFocus stamps "// Generated on <time>" on every call; drop it so a rerun is byte-identical.
+    body = "".join(l for l in r.stdout.splitlines(keepends=True) if not l.startswith("// Generated on "))
+    return header_line + "\n" + body
 
 
 def clean(text: str) -> str:
