@@ -21,6 +21,92 @@ function parseDate(s: string): Date {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
 }
 
+// === RICH-TEXT NOTES ===
+// A note written in the task template (`Outcome: …`, `State: …`) gets bold labels and a blank
+// line between fields. Any other note stays plain text. noteToRuns is pure (unit-tested under
+// node, no OmniFocus); applyNote is the thin OmniFocus side. Needs OmniFocus 4.8.11+.
+
+/** Omni Automation global; its typings are not in omnifocus.d.ts. */
+declare const document: { baseStyle: Style };
+
+interface NoteRun { text: string; bold?: boolean; link?: string }
+
+const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
+const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + '):');
+const NOTE_URL_RE = /(?:https?|omnifocus):\/\/[^\s)>\]]+/g;
+
+/** Split text into plain and link runs; a URL inside `](…)` stays plain so markdown links keep their text. */
+function linkRuns(text: string): NoteRun[] {
+  const runs: NoteRun[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  NOTE_URL_RE.lastIndex = 0;
+  while ((m = NOTE_URL_RE.exec(text)) !== null) {
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    if (text.charAt(m.index - 1) === '(') continue;
+    if (m.index > last) runs.push({ text: text.slice(last, m.index) });
+    runs.push({ text: url, link: url });
+    last = m.index + url.length;
+    NOTE_URL_RE.lastIndex = last;
+  }
+  if (last < text.length) runs.push({ text: text.slice(last) });
+  return runs;
+}
+
+/** Runs for a note, or null when it is not in template form (no line starts with a label): write it as plain text. */
+function noteToRuns(note: string): NoteRun[] | null {
+  const lines = note.split('\n');
+  if (!lines.some(function(l) { return NOTE_LABEL_RE.test(l); })) return null;
+  const blocks: string[][] = [];
+  lines.forEach(function(l) {
+    if (NOTE_LABEL_RE.test(l) || blocks.length === 0) blocks.push([l]);
+    else blocks[blocks.length - 1]!.push(l);
+  });
+  const runs: NoteRun[] = [];
+  blocks.forEach(function(b, i) {
+    const text = b.join('\n').replace(/\s+$/, '');
+    if (text === '') return;
+    if (runs.length > 0) runs.push({ text: '\n\n' });
+    const m = NOTE_LABEL_RE.exec(text);
+    if (m) {
+      runs.push({ text: m[0], bold: true });
+      linkRuns(text.slice(m[0].length)).forEach(function(r) { runs.push(r); });
+    } else {
+      linkRuns(text).forEach(function(r) { runs.push(r); });
+    }
+  });
+  return runs;
+}
+
+/** Build a rich Text from runs. */
+function runsToText(runs: NoteRun[]): Text {
+  const base: Style = document.baseStyle;
+  const out = new Text('', base);
+  runs.forEach(function(r) {
+    const piece = new Text(r.text, base);
+    const s = piece.styleForRange(piece.range);
+    if (r.bold) s.set(Style.Attribute.FontWeight, 9);
+    if (r.link) s.set(Style.Attribute.Link, URL.fromString(r.link));
+    out.append(piece);
+  });
+  return out;
+}
+
+/** Write or append a note on a Task or Project. Template notes go in as rich text unless plain is true. */
+function applyNote(obj: Task | Project, note: string, append: boolean, plain: boolean): void {
+  const holder = obj as unknown as { note: string; noteText: Text };
+  const runs = plain ? null : noteToRuns(note);
+  if (append) {
+    const existing = holder.note || '';
+    const sep = existing.length > 0 ? (runs ? '\n\n' : '\n') : '';
+    if (plain) { holder.note = existing + sep + note; return; }
+    holder.noteText.append(runsToText((sep ? [{ text: sep }] : []).concat(runs || [{ text: note }])));
+    return;
+  }
+  if (runs) holder.noteText = runsToText(runs);
+  else holder.note = note;
+}
+
 /** "[object Task.Status: Dropped]" → "Dropped"; Omni enums stringify with their type wrapper. */
 function enumName(v: unknown): string {
   const s = String(v);
@@ -235,7 +321,7 @@ function createTask(args: OfoArgs): OfoResult {
     location = r.project!.task.ending;
   }
   const t = new Task(args.name as string, location);
-  if (args.note) t.note = args.note as string;
+  if (args.note) applyNote(t, args.note as string, false, args.plainNote === true);
   if (args.flagged) t.flagged = true;
   if (args.due) t.dueDate = parseDate(args.due as string);
   if (args.defer) t.deferDate = parseDate(args.defer as string);
@@ -374,12 +460,8 @@ function updateTask(args: OfoArgs): OfoResult {
   const t = Task.byIdentifier(id);
   if (!t) return { success: false, error: 'Task not found: ' + id };
   if (args.name !== undefined) t.name = args.name as string;
-  if (args.note !== undefined) t.note = args.note as string;
-  if (args.noteAppend !== undefined) {
-    const existing = t.note || '';
-    const sep = existing.length > 0 ? '\n' : '';
-    t.note = existing + sep + (args.noteAppend as string);
-  }
+  if (args.note !== undefined) applyNote(t, args.note as string, false, args.plainNote === true);
+  if (args.noteAppend !== undefined) applyNote(t, args.noteAppend as string, true, args.plainNote === true);
   if (args.flagged !== undefined) t.flagged = args.flagged as boolean;
   if (args.sequential !== undefined) t.sequential = args.sequential as boolean;
   if (args.due !== undefined) t.dueDate = args.due === null ? null : parseDate(args.due as string);
@@ -1538,7 +1620,7 @@ function updateProject(args: OfoArgs): OfoResult {
   if (!p) return { success: false, error: 'Project not found: ' + id };
 
   if (args['name'] !== undefined) p.name = args['name'] as string;
-  if (args['note'] !== undefined) p.note = args['note'] as string;
+  if (args['note'] !== undefined) applyNote(p, args['note'] as string, false, args['plainNote'] === true);
   if (args['flagged'] !== undefined) p.flagged = args['flagged'] as boolean;
   if (args['sequential'] !== undefined) p.sequential = args['sequential'] as boolean;
   if (args['singleActions'] !== undefined) p.containsSingletonActions = args['singleActions'] as boolean;

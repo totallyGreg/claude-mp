@@ -168,9 +168,13 @@ function cmdCreate(args) {
     // Parse CLI flags
     let name = '', project = '', parent = '', note = '', due = '', defer_ = '', tags = '', estimate = '', plannedDate = '';
     let flagged = false;
+    let plainNote = false;
     let i = 0;
     while (i < args.length) {
         switch (args[i]) {
+            case '--plain-note':
+                plainNote = true;
+                break;
             case '--name':
                 name = args[++i] || '';
                 break;
@@ -251,6 +255,8 @@ function cmdCreate(args) {
             stdinObj.parent = parent;
         if (note)
             stdinObj.note = note;
+        if (plainNote)
+            stdinObj.plainNote = true;
         if (due)
             stdinObj.due = due;
         if (defer_)
@@ -276,6 +282,8 @@ function cmdCreate(args) {
         argObj.parent = parent;
     if (note)
         argObj.note = note;
+    if (plainNote)
+        argObj.plainNote = true;
     if (due)
         argObj.due = due;
     if (defer_)
@@ -306,6 +314,9 @@ function cmdUpdate(args) {
                 break;
             case '--note-append':
                 argObj.noteAppend = args[++i] || '';
+                break;
+            case '--plain-note':
+                argObj.plainNote = true;
                 break;
             case '--due': {
                 const val = args[++i] || '';
@@ -935,7 +946,7 @@ Commands:
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
   project review <id> [--date <ISO>]    Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project update <id> [--name|--note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
@@ -966,7 +977,8 @@ Create options:
   --tags "tag1,tag2"        Comma-separated tags
   --due YYYY-MM-DD          Due date
   --defer YYYY-MM-DD        Defer date
-  --note "Note text"        Task note
+  --note "Note text"        Task note (template notes get bold labels in OmniFocus)
+  --plain-note              Write the note as plain text
   --flagged                 Flag the task
   --estimate N              Estimated minutes
   --planned-date YYYY-MM-DD Planned date (Forecast scheduling)
@@ -979,7 +991,8 @@ Update options:
   --flagged                 Flag the task
   --sequential              Make this task's children run sequentially (action group)
   --parallel                Make this task's children run in parallel
-  --note "Note text"        Set task note
+  --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
+  --plain-note              Write --note/--note-append as plain text
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
   --repeat RRULE|clear      Set or clear the repeat (e.g. FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2)
@@ -1353,6 +1366,9 @@ function cmdProject(args) {
                     break;
                 case '--note':
                     payload['note'] = args[++i] || '';
+                    break;
+                case '--plain-note':
+                    payload['plainNote'] = true;
                     break;
                 case '--status':
                     payload['status'] = args[++i] || '';

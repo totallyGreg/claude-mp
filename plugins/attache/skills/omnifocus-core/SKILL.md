@@ -46,6 +46,9 @@ scripts/ofo update <id> --sequential                 # Make children run sequent
 scripts/ofo update <id> --parallel                   # Make children run in parallel
 scripts/ofo update <id> --note "text"                # Replace task note entirely
 scripts/ofo update <id> --note-append "text"         # Append text to existing note
+                                             # Notes in the task template (Outcome:, State:, …) are written as rich text:
+                                             # bold labels, a blank line between fields, URLs as links (needs plug-in 2.43.0+,
+                                             # OmniFocus 4.8.11+). --plain-note opts out (create, update, project update).
 scripts/ofo update <id> --project "Project Name"     # Move task to a project
 scripts/ofo update <id> --project inbox              # Move task back to inbox
 scripts/ofo update <id> --repeat FREQ=DAILY          # Set/change repeat (keeps type, anchor, catch-up); "clear" removes it
