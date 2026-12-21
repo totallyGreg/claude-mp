@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
-import { parseAiCheckArgs, verdict, type AiCheckSnapshot } from './ai-check.js';
+import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 
@@ -805,11 +805,12 @@ function cmdApi(args: string[]): void {
   process.exit(1);
 }
 
-/** Name of the frontmost app, or null when macOS will not say (needs Automation access to System Events). */
+/** Name of the frontmost app (lsappinfo: no permission prompt), or null when it cannot be read. */
 function frontmostApp(): string | null {
   try {
-    return execFileSync('osascript', ['-e', 'tell application "System Events" to get name of first application process whose frontmost is true'],
-      { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    const asn = execFileSync('lsappinfo', ['front'], { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!asn) return null;
+    return parseLsappinfoName(execFileSync('lsappinfo', ['info', '-only', 'name', asn], { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }));
   } catch { return null; }
 }
 
@@ -825,22 +826,22 @@ function cmdAiCheck(args: string[]): void {
   const req = parseAiCheckArgs(args);
   if (typeof req === 'string') die(req);
   const before = frontmostApp();
-  const payload: Record<string, unknown> = { target: req.target, includeSubfolders: req.includeSubfolders };
+  const payload: Record<string, unknown> = req.schemas ? { schemas: true } : { target: req.target, includeSubfolders: req.includeSubfolders };
   if (req.folder !== undefined) payload['folder'] = req.folder;
   if (req.depth !== undefined) payload['depth'] = req.depth;
   if (transportName() !== 'applescript') die('ai-check needs the AppleScript channel (it waits for the model); unset OFO_TRANSPORT.');
   // One call does the whole run: each channel call gets a fresh JavaScript context, so a job cannot outlive its call.
   const snap = parseSnapshot(runActionCapture('ofo-ai-check', payload, req.timeoutMs));
-  const after = frontmostApp();
+  const frontmost = frontmostReport(before, frontmostApp());
   const v = verdict(snap);
   const unknownAction = /Unknown action: ofo-ai-check/.test(String(snap.error));
   process.stdout.write(JSON.stringify({
     ...snap,
     ...(unknownAction ? { hint: 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT } : {}),
     verdict: v,
-    frontmost: { before, after, unchanged: before === after },
+    frontmost,
   }, null, 2) + '\n');
-  process.exit(v.ok ? 0 : 1);
+  process.exit(v.ok && frontmost.unchanged !== false ? 0 : 1);
 }
 
 function cmdClarity(args: string[]): void {
@@ -904,6 +905,7 @@ Commands:
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
                                     raw text, optional filter matches class names or docs
+  ai-check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
   ai-check <action> [--folder <name|id>] [--depth D] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
                                     its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy

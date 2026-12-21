@@ -403,19 +403,7 @@
                 `3. tags — 1-3 tag names from the EXISTING TAGS list above, OR empty array if none fit. Prefer one context, one energy, etc — different categories. Never invent.\n` +
                 `4. reasoning — one short sentence on why this action / these tags fit`;
 
-            const schema = LanguageModel.Schema.fromJSON({
-                name: "inbox-clarify",
-                properties: [
-                    { name: "action", description: "One of: drop / complete / project / clarify" },
-                    { name: "rename", description: "Clearer task name, or empty string", isOptional: true },
-                    {
-                        name: "tags",
-                        description: "1-3 tag names from EXISTING TAGS — empty array if none fit",
-                        schema: { arrayOf: { type: "string" } }
-                    },
-                    { name: "reasoning", description: "One short sentence explaining the action + tag choice" }
-                ]
-            });
+            const schema = fmUtils.schema('processInbox');
 
             const opts = fmUtils.generationOptions("coaching");
             const response = await session.respondWithSchema(prompt, schema, opts);

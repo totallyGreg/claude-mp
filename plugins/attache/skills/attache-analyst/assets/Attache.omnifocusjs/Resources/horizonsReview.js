@@ -261,12 +261,7 @@
                 : `For the GTD horizon "${horizon.label}" (${horizon.description}), the user hasn't captured anything yet. Ask ONE concrete question (1 sentence) to help them get started — focused on noticing what's already true, not inventing aspirations.`;
             const response = await session.respondWithSchema(
                 prompt,
-                LanguageModel.Schema.fromJSON({
-                    name: "reflection-prompt",
-                    properties: [
-                        { name: "question", description: "One thoughtful reflection question (single sentence)" }
-                    ]
-                }),
+                fmUtils.schema('horizonsReview'),
                 opts
             );
             const parsed = JSON.parse(response);

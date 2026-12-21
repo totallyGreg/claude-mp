@@ -1984,7 +1984,19 @@ async function aiCheckAnalyzeHierarchy(args, report) {
 const AI_CHECK_RUNNERS = {
     analyzeHierarchy: aiCheckAnalyzeHierarchy,
 };
+/** Compile every action's response schema inside OmniFocus (LanguageModel.Schema.fromJSON); no model call. */
+function aiCheckSchemas() {
+    try {
+        const lib = attacheLibrary('aiSchemas');
+        return { success: true, pluginVersion: installedPluginVersion(), schemas: lib.compileAll(), probes: lib.compileProbes() };
+    }
+    catch (e) {
+        return { success: false, error: String(e instanceof Error ? e.message : e) };
+    }
+}
 async function aiCheck(args) {
+    if (args['schemas'] === true)
+        return aiCheckSchemas();
     const target = typeof args['target'] === 'string' ? args['target'] : '';
     const runner = AI_CHECK_RUNNERS[target];
     if (!runner) {

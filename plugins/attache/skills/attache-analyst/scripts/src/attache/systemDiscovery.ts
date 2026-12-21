@@ -22,6 +22,10 @@
 (() => {
     var lib = new PlugIn.Library(new Version("1.0"));
 
+    function fm() {
+        return PlugIn.find("com.totallytools.omnifocus.attache", null).library("foundationModelsUtils");
+    }
+
     // Keep in sync with manifest.json version
     const ATTACHE_VERSION = "1.5.0";
 
@@ -105,7 +109,15 @@
         const prompt = this.buildDiscoveryPrompt(systemMap, charBudget);
 
         const response = await session.respondWithSchema(prompt, schema, options);
-        return JSON.parse(response);
+        const insights = JSON.parse(response);
+        const style = insights.organizationalStyle;
+        if (style) {
+            const utils = fm();
+            style.gtdAlignment = utils.toNumber(style.gtdAlignment, 0);
+            style.strengths = utils.unwrapStringList(style.strengths);
+            style.suggestions = utils.unwrapStringList(style.suggestions);
+        }
+        return insights;
     };
 
     /**
@@ -986,8 +998,8 @@
      * Uses OmniFocus schema format (NOT JSON Schema)
      * @returns {LanguageModel.Schema}
      */
-    lib.getDiscoverySchema = function() {
-        return LanguageModel.Schema.fromJSON({
+    lib.discoverySpec = function() {
+        return {
             name: "system-discovery-schema",
             properties: [
                 {
@@ -1026,16 +1038,17 @@
                 {
                     name: "organizationalStyle",
                     schema: {
+                        name: "organizational-style",
                         properties: [
                             { name: "description" },
                             { name: "gtdAlignment", description: "Score 1-10" },
                             {
                                 name: "strengths",
-                                schema: { arrayOf: { constant: "strength" } }
+                                schema: fm().stringListSchema("style-strength-item")
                             },
                             {
                                 name: "suggestions",
-                                schema: { arrayOf: { constant: "suggestion" } }
+                                schema: fm().stringListSchema("style-suggestion-item")
                             }
                         ]
                     }
@@ -1055,7 +1068,11 @@
                     }
                 }
             ]
-        });
+        };
+    };
+
+    lib.getDiscoverySchema = function() {
+        return LanguageModel.Schema.fromJSON(this.discoverySpec());
     };
 
     /**

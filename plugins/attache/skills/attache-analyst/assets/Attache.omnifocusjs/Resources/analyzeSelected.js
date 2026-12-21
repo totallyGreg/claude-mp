@@ -91,51 +91,7 @@
         const taskContext = buildTaskContext(task, fmUtils)
 
         // Define the analysis schema using OmniFocus format
-        const schema = LanguageModel.Schema.fromJSON({
-          name: 'task-analysis-schema',
-          properties: [
-            {
-              name: 'clarity',
-              description: 'How clear and actionable the task is (1-10)',
-            },
-            {
-              name: 'suggestedName',
-              description: 'Improved task name if current one could be clearer',
-              isOptional: true,
-            },
-            {
-              name: 'suggestedTags',
-              description: '2-3 relevant tags chosen ONLY from the user\'s existing tag list (provided in the prompt). Do not invent new tags.',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'priority',
-              description: 'Suggested priority level (high, medium, or low)',
-            },
-            {
-              // schema: { type: 'integer' } restored per AGENTS.md G1 correction
-              // (commit 4a5e353) — `integer` IS documented in omni-automation.com
-              // schema spec; only `number` is unsupported. coerceEstimateMinutes
-              // (G6) remains as runtime defence in depth because FM doesn't
-              // always honor schema type hints under load.
-              name: 'estimatedMinutes',
-              description: 'Estimated time to complete in minutes (whole number, e.g. 15, 30, 60, 90). ALWAYS propose a value when the task currently has no estimate — better to suggest something the user can adjust than to leave it blank.',
-              isOptional: true,
-              schema: { type: 'integer' },
-            },
-            {
-              name: 'improvements',
-              description: 'Specific suggestions for improving the task',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'missingInfo',
-              description: 'Information that would help complete this task',
-              isOptional: true,
-              schema: { arrayOf: { type: 'string' } },
-            },
-          ],
-        })
+        const schema = fmUtils.schema('analyzeSelected')
 
         // Craft the prompt. Tag section prefers semantic categorization from
         // the System Map (gives the AI signal to pick across categories rather

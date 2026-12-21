@@ -151,6 +151,52 @@
         }
         return tokens;
     }
+    // ──────── Schema and answer helpers ────────
+    // Omni's LanguageModel.Schema.fromJSON takes {name, properties:[{name, description?, isOptional?, schema?}]}.
+    // Two rules the model API enforces (found by running `ofo ai-check`, 2026-12-21):
+    //   - every object schema with `properties` needs a `name`, nested ones included;
+    //   - a property is a string unless it has a `schema`, and there is no documented list-of-strings
+    //     or number schema. {arrayOf: {constant: "x"}} is a list of the literal "x", not of free text.
+    // So a list of strings is a list of one-property objects, and numbers and booleans arrive as text.
+    // The helpers below build that schema and turn the answer back into plain values.
+    /**
+     * Schema spec for a list of free-text strings: [{text: "..."}, ...].
+     * @param {string} itemName - unique name of the item schema within the whole schema
+     * @returns {Object} a `schema` value for a property
+     */
+    lib.stringListSchema = function (itemName) {
+        return { arrayOf: { name: itemName, properties: [{ name: "text" }] } };
+    };
+    /**
+     * Plain strings from a stringListSchema answer (also accepts plain strings).
+     * @param {Array} list
+     * @returns {string[]}
+     */
+    lib.unwrapStringList = function (list) {
+        if (!Array.isArray(list)) {
+            return [];
+        }
+        return list
+            .map(item => (item && typeof item === "object" ? item.text : item))
+            .filter(text => typeof text === "string" && text.trim() !== "");
+    };
+    /** Number from a model answer ("7", "7.5", 7); fallback when it is not one. */
+    lib.toNumber = function (value, fallback) {
+        const n = typeof value === "number" ? value : parseFloat(String(value));
+        return isFinite(n) ? n : fallback;
+    };
+    /** Boolean from a model answer (true, "true", "yes"); anything else is false. */
+    lib.toBool = function (value) {
+        return value === true || /^(true|yes)$/i.test(String(value).trim());
+    };
+    /**
+     * Compiled response schema of an AI action (the specs live in the aiSchemas library).
+     * @param {string} name
+     * @returns {LanguageModel.Schema}
+     */
+    lib.schema = function (name) {
+        return PlugIn.find("com.totallytools.omnifocus.attache", null).library("aiSchemas").compile(name);
+    };
     /**
      * Create a new LanguageModel.Session with error handling.
      * Note: Session creation may succeed but the session may be invalid.

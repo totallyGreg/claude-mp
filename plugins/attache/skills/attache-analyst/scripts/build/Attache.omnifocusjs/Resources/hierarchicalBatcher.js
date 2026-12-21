@@ -18,6 +18,10 @@
     // indented array, which is larger than compact JSON.
     const MAX_TASKS_PER_PROJECT = 15; // Limit tasks to avoid overwhelming analysis
     const NOTE_DIVISOR = 100; // a task note gets budget/100 characters
+    const PLUGIN_ID = "com.totallytools.omnifocus.attache";
+    function fm() {
+        return PlugIn.find(PLUGIN_ID, null).library("foundationModelsUtils");
+    }
     function sizeOf(data) {
         return JSON.stringify([data], null, 2).length;
     }
@@ -351,14 +355,15 @@ Keep recommendations practical and specific to the tasks shown.`;
      * Get folder-level schema (private)
      * @private
      */
-    lib._getFolderSchema = function () {
-        return LanguageModel.Schema.fromJSON({
+    lib.folderSpec = function () {
+        return {
             name: "folder-analysis-schema",
             properties: [
                 {
                     name: "organizationalHealth",
                     description: "Overall assessment of folder hierarchy organization",
                     schema: {
+                        name: "organizational-health",
                         properties: [
                             {
                                 name: "score",
@@ -371,12 +376,12 @@ Keep recommendations practical and specific to the tasks shown.`;
                             {
                                 name: "strengths",
                                 description: "What's working well in the organization",
-                                schema: { arrayOf: { constant: "strength" } }
+                                schema: fm().stringListSchema("strength-item")
                             },
                             {
                                 name: "weaknesses",
                                 description: "What needs improvement in the organization",
-                                schema: { arrayOf: { constant: "weakness" } }
+                                schema: fm().stringListSchema("weakness-item")
                             }
                         ]
                     }
@@ -386,6 +391,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Specific insights for individual folders",
                     schema: {
                         arrayOf: {
+                            name: "folder-insight",
                             properties: [
                                 { name: "folderName", description: "Name of the folder" },
                                 { name: "health", description: "Excellent, Good, Fair, or Needs Attention" },
@@ -397,23 +403,27 @@ Keep recommendations practical and specific to the tasks shown.`;
                 {
                     name: "recommendations",
                     description: "Actionable recommendations for improving folder organization",
-                    schema: { arrayOf: { constant: "recommendation" } }
+                    schema: fm().stringListSchema("recommendation-item")
                 }
             ]
-        });
+        };
+    };
+    lib._getFolderSchema = function () {
+        return LanguageModel.Schema.fromJSON(this.folderSpec());
     };
     /**
      * Get project-level schema (private)
      * @private
      */
-    lib._getProjectSchema = function () {
-        return LanguageModel.Schema.fromJSON({
+    lib.projectSpec = function () {
+        return {
             name: "project-analysis-schema",
             properties: [
                 {
                     name: "flowAnalysis",
                     description: "Overall project flow and momentum assessment",
                     schema: {
+                        name: "flow-analysis",
                         properties: [
                             { name: "healthyFlowCount", description: "Number of projects with good momentum" },
                             { name: "stalledCount", description: "Number of stalled projects" },
@@ -426,6 +436,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Projects with specific issues blocking progress",
                     schema: {
                         arrayOf: {
+                            name: "bottleneck",
                             properties: [
                                 { name: "projectName", description: "Name of the project" },
                                 { name: "projectId", description: "Project ID for reference" },
@@ -441,6 +452,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Projects requiring immediate attention",
                     schema: {
                         arrayOf: {
+                            name: "priority-project",
                             properties: [
                                 { name: "projectName", description: "Name of the project" },
                                 { name: "reason", description: "Why this project needs attention now" },
@@ -450,20 +462,24 @@ Keep recommendations practical and specific to the tasks shown.`;
                     }
                 }
             ]
-        });
+        };
+    };
+    lib._getProjectSchema = function () {
+        return LanguageModel.Schema.fromJSON(this.projectSpec());
     };
     /**
      * Get task-level schema (private)
      * @private
      */
-    lib._getTaskSchema = function () {
-        return LanguageModel.Schema.fromJSON({
+    lib.taskSpec = function () {
+        return {
             name: "task-analysis-schema",
             properties: [
                 {
                     name: "workloadAssessment",
                     description: "Assessment of task workload in this project",
                     schema: {
+                        name: "workload-assessment",
                         properties: [
                             { name: "isOverloaded", description: "true if too many tasks, false if manageable" },
                             { name: "totalEstimatedHours", description: "Estimated total hours for all tasks", isOptional: true },
@@ -476,6 +492,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Specific tasks with clarity or quality problems",
                     schema: {
                         arrayOf: {
+                            name: "task-quality-issue",
                             properties: [
                                 { name: "taskName", description: "Name of the task with issues" },
                                 { name: "issue", description: "Specific problem: vague language, missing context, unclear scope, etc." },
@@ -489,6 +506,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Recommended next actions for this project",
                     schema: {
                         arrayOf: {
+                            name: "next-action-recommendation",
                             properties: [
                                 { name: "suggestedNextAction", description: "Clear, concrete next action" },
                                 { name: "reasoning", description: "Why this should be the next action" }
@@ -497,7 +515,41 @@ Keep recommendations practical and specific to the tasks shown.`;
                     }
                 }
             ]
-        });
+        };
+    };
+    lib._getTaskSchema = function () {
+        return LanguageModel.Schema.fromJSON(this.taskSpec());
+    };
+    /**
+     * Turn a model answer into the shapes the report code reads: plain string lists
+     * (the schema asks for [{text}]), numbers and booleans (the model sends text).
+     * @param {string} level - "folder" | "project" | "task"
+     * @param {Object} analysis - parsed model answer
+     * @returns {Object} the same object, normalized
+     */
+    lib.normalizeAnalysis = function (level, analysis) {
+        const utils = fm();
+        if (level === "folder") {
+            const health = analysis.organizationalHealth || (analysis.organizationalHealth = {});
+            health.score = utils.toNumber(health.score, 0);
+            health.strengths = utils.unwrapStringList(health.strengths);
+            health.weaknesses = utils.unwrapStringList(health.weaknesses);
+            analysis.recommendations = utils.unwrapStringList(analysis.recommendations);
+        }
+        else if (level === "project") {
+            const flow = analysis.flowAnalysis || (analysis.flowAnalysis = {});
+            flow.healthyFlowCount = utils.toNumber(flow.healthyFlowCount, 0);
+            flow.stalledCount = utils.toNumber(flow.stalledCount, 0);
+            (analysis.bottlenecks || []).forEach(b => {
+                b.daysStalled = utils.toNumber(b.daysStalled, 0);
+            });
+        }
+        else if (level === "task") {
+            const workload = analysis.workloadAssessment || (analysis.workloadAssessment = {});
+            workload.isOverloaded = utils.toBool(workload.isOverloaded);
+            workload.totalEstimatedHours = utils.toNumber(workload.totalEstimatedHours, 0);
+        }
+        return analysis;
     };
     return lib;
 })();

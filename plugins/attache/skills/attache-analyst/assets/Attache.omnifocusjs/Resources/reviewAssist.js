@@ -524,32 +524,7 @@ Skip action-group headers (marked "group") except for rename.`
     }
     if (shown < tasks.length) body += `(${tasks.length - shown} more tasks not shown)\n`
 
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'review-assist-schema',
-      properties: [
-        { name: 'summary' },
-        { name: 'nextAction', isOptional: true },
-        { name: 'structure', schema: { name: 'review-structure-enum', anyOf: STRUCTURE_KINDS.map(k => ({ constant: k })) } },
-        { name: 'structureReason', isOptional: true },
-        {
-          name: 'suggestions',
-          schema: {
-            arrayOf: {
-              name: 'suggestion',
-              properties: [
-                { name: 'index', schema: { type: 'integer' } },
-                { name: 'kind', schema: { name: 'review-kind-enum', anyOf: [
-                  { constant: 'rename' }, { constant: 'estimate' }, { constant: 'likely-done' }, { constant: 'drop-stale' }] } },
-                { name: 'name', isOptional: true },
-                { name: 'minutes', isOptional: true, schema: { type: 'integer' } },
-                { name: 'reason', isOptional: true }
-              ]
-            },
-            maximumElements: 8
-          }
-        }
-      ]
-    })
+    const schema = fmUtils.schema('reviewAssist')
     const opts = fmUtils.generationOptions('review')
     const response = await session.respondWithSchema(header + '\n' + body + rules, schema, opts)
     return JSON.parse(response)

@@ -251,23 +251,7 @@
             `Area of Focus: "${area.name}". ${area.activeProjectCount} active projects (of ${area.projectCount} total). ` +
             (areaOverdue.length > 0 ? `${areaOverdue.length} monthly-cadence projects overdue. ` : "") +
             `Coach: is this Area healthy, needs attention, or should it be retired? Be specific.`,
-            LanguageModel.Schema.fromJSON({
-                name: "area-coaching",
-                properties: [
-                    {
-                        name: "health",
-                        description: "One of: healthy / needs-attention / retire-candidate"
-                    },
-                    {
-                        name: "observation",
-                        description: "One-sentence observation about this Area's state"
-                    },
-                    {
-                        name: "recommendation",
-                        description: "One concrete recommendation (sentence, action-oriented)"
-                    }
-                ]
-            })
+            fmUtils.schema('monthlyReview')
         );
 
         if (coaching) {

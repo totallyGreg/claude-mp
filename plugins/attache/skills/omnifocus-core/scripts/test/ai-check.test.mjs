@@ -82,7 +82,7 @@ test('buildAppleScript wraps the call in a timeout only when asked', () => {
 // ── CLI side ──
 test('parseAiCheckArgs reads action, folder, depth, timeout and the subfolder switch', () => {
   assert.deepEqual(parseAiCheckArgs(['analyzeHierarchy', '--folder', '🌊 Workflows', '--depth', 'folders', '--no-subfolders', '--timeout', '60']),
-    { target: 'analyzeHierarchy', folder: '🌊 Workflows', depth: 'folders', includeSubfolders: false, timeoutMs: 60000 });
+    { target: 'analyzeHierarchy', schemas: false, folder: '🌊 Workflows', depth: 'folders', includeSubfolders: false, timeoutMs: 60000 });
   assert.match(parseAiCheckArgs([]), /Usage/);
   assert.match(parseAiCheckArgs(['x', '--folder']), /needs a value/);
   assert.match(parseAiCheckArgs(['x', '--bogus']), /Unknown flag/);
@@ -95,4 +95,31 @@ test('verdict fails on a thrown batch, on no batches, and on a failed job', () =
   assert.deepEqual([bad.ok, bad.failedBatches, bad.firstError], [false, 1, 'boom']);
   assert.equal(verdict({ success: true, batches: [] }).ok, false);
   assert.equal(verdict({ success: true, error: 'Folder not found: X', batches: [] }).firstError, 'Folder not found: X');
+});
+
+test('frontmost: an unmeasured app is "not measured", never "unchanged"', async () => {
+  const { frontmostReport, parseLsappinfoName } = await import('../build/ai-check.js');
+  assert.deepEqual(frontmostReport('Ghostty', 'Ghostty'), { before: 'Ghostty', after: 'Ghostty', measured: true, unchanged: true });
+  assert.equal(frontmostReport('Ghostty', 'OmniFocus').unchanged, false);
+  assert.deepEqual(frontmostReport(null, null), { before: null, after: null, measured: false, unchanged: null });
+  assert.equal(frontmostReport('Ghostty', null).unchanged, null);
+  assert.equal(parseLsappinfoName('"UserNotificationCenter" ASN:0x0-0x5d3cd37: (in front) \n    bundleID=[ NULL ]'), 'UserNotificationCenter');
+  assert.equal(parseLsappinfoName(''), null);
+});
+
+test('--schemas: parsed, runs aiSchemas in OmniFocus with no model call, and a rejected schema fails the verdict', async () => {
+  assert.deepEqual(parseAiCheckArgs(['--schemas']), { target: '', schemas: true, includeSubfolders: true, timeoutMs: 60000 });
+  const analysis = {};
+  const aiSchemas = { compileAll: () => [{ name: 'dailyReview', ok: true }, { name: 'hierarchyFolder', ok: false, error: 'requires a name property' }], compileProbes: () => [{ name: 'type: integer', ok: true }] };
+  const g = fakeOmni(analysis);
+  const plugin = g.PlugIn.find();
+  const lib = plugin.library;
+  plugin.library = (n) => (n === 'aiSchemas' ? aiSchemas : lib(n));
+  const r = await loadCore(g).dispatch({ action: 'ofo-ai-check', schemas: true });
+  assert.equal(r.success, true);
+  assert.equal(r.schemas.length, 2);
+  assert.equal(r.probes[0].name, 'type: integer');
+  const v = verdict(r);
+  assert.deepEqual([v.ok, v.failedBatches, v.firstError], [false, 1, 'hierarchyFolder: requires a name property']);
+  assert.equal(verdict({ success: true, schemas: [{ name: 'a', ok: true }] }).ok, true);
 });

@@ -112,49 +112,7 @@ Using GTD principles, provide:
 3. Overdue triage: do today / defer / drop
 4. Workload assessment: in-control or overwhelmed?`;
 
-            const schema = LanguageModel.Schema.fromJSON({
-                name: "daily-review-schema",
-                properties: [
-                    {
-                        name: "completedCelebration",
-                        description: "Brief acknowledgment of what was accomplished"
-                    },
-                    {
-                        name: "topNextActions",
-                        description: "Top 3 specific next actions to take now",
-                        schema: {
-                            arrayOf: {
-                                name: "next-action",
-                                properties: [
-                                    {name: "task"},
-                                    {name: "reason"}
-                                ]
-                            },
-                            maximumElements: 3
-                        }
-                    },
-                    {
-                        name: "overdueAdvice",
-                        description: "Triage advice for overdue items",
-                        isOptional: true
-                    },
-                    {
-                        name: "systemHealth",
-                        schema: {
-                            name: "health-enum",
-                            anyOf: [
-                                {constant: "in-control"},
-                                {constant: "manageable"},
-                                {constant: "overwhelmed"}
-                            ]
-                        }
-                    },
-                    {
-                        name: "workloadNote",
-                        description: "One sentence honest workload assessment"
-                    }
-                ]
-            });
+            const schema = fmUtils.schema('dailyReview');
 
             const opts = fmUtils.generationOptions("priorities");
 

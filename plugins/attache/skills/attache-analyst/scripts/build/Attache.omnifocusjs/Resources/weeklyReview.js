@@ -346,14 +346,7 @@
       const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, fmUtils.scaled(80))}` : '') + '\n'
       if (body.length + line.length < charBudget) body += line
     })
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'waiting-insight-schema',
-      properties: [
-        { name: 'summary' },
-        { name: 'notWaiting', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 20 } },
-        { name: 'chase', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 3 } }
-      ]
-    })
+    const schema = fmUtils.schema('weeklyReviewPriorities')
     const opts = fmUtils.generationOptions('analysis')
     const prompt = 'WAITING-FOR ITEMS (W# = index):\n' + body + `
 Return:
@@ -376,10 +369,7 @@ Return:
       `Overdue: ${f.overdue.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`,
       `Due next 7 days: ${f.dueSoon.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`
     ].join('\n')
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'weekly-priorities-schema',
-      properties: [{ name: 'priorities', schema: { arrayOf: { name: 'priority' }, maximumElements: 3 } }]
-    })
+    const schema = fmUtils.schema('weeklyReviewFacts')
     const opts = fmUtils.generationOptions('priorities')
     const prompt = facts + '\n\nGive at most three priorities for the coming week, each one sentence naming the specific task or project and the action. Prefer clearing stale waiting items, stalled projects and overdue work over new work.'
     const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
