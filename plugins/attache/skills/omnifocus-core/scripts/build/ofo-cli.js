@@ -10,6 +10,7 @@ import { execSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
@@ -719,9 +720,19 @@ function cmdPerspectiveConfigure(args) {
 }
 function cmdCompletedToday(args) {
     let markdown = false;
-    for (const arg of args) {
+    let dropRoutine = false;
+    let excludeTag = DEFAULT_EXCLUDE_TAG;
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
         if (arg === '--markdown')
             markdown = true;
+        else if (arg === '--exclude-routine')
+            dropRoutine = true;
+        else if (arg === '--exclude-tag') {
+            excludeTag = args[++i] || '';
+            if (!excludeTag)
+                die('--exclude-tag requires a tag name');
+        }
         else
             die('Unknown option: ' + arg);
     }
@@ -753,7 +764,9 @@ function cmdCompletedToday(args) {
     }
     const items = data.items || [];
     // Filter out Routine🔁 tagged tasks
-    const filtered = items.filter((t) => !t.tags || !t.tags.includes('Routine🔁'));
+    const withoutLegacy = items.filter((t) => !t.tags || !t.tags.includes('Routine🔁'));
+    // Opt-in: drop tasks carrying the exclusion tag. Default output is unchanged.
+    const filtered = dropRoutine ? excludeRoutine(withoutLegacy, excludeTag) : withoutLegacy;
     // Categorize by capture tags
     const questions = [];
     const discontents = [];
@@ -903,7 +916,10 @@ Commands:
   tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project with progress (uncapped)
   perspective <name> [--id ID] [--limit N]   Query a custom perspective (evaluates its filter rules)
   perspective-configure [options]   Set filter rules on a perspective
-  completed-today [--markdown]      Today's completions categorized by tag
+  completed-today [--markdown] [--exclude-routine [--exclude-tag NAME]]
+                                    Today's completions; capture-tagged items (Question/Discontent/Decide) get their own
+                                    sections, the rest list under Tasks. --exclude-routine drops tasks tagged NAME
+                                    (default Maintain🔁)
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
@@ -994,6 +1010,8 @@ Perspective-configure options:
 
 Completed-today options:
   --markdown                Output as markdown (default: JSON)
+  --exclude-routine         Drop tasks carrying the tag NAME (tag only: a repeat rule alone is not routine)
+  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Maintain🔁)
   Queries "Completed Today" perspective, excludes Routine🔁,
   categorizes by Question❓, Discontent⁉️, Decide😤 tags.
   Pipe to obsidian-cli: ofo completed-today --markdown | obsidian append "path"

@@ -70,6 +70,7 @@ scripts/ofo perspective-rules "Name"         # Single perspective filter rules (
 scripts/ofo perspective-configure --name "View" --rules '[...]'  # Set perspective filter rules
 scripts/ofo completed-today                  # Today's completions categorized by tag (JSON)
 scripts/ofo completed-today --markdown       # Same, formatted for Obsidian append
+scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Maintain🔁)
 scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source

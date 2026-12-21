@@ -8,7 +8,7 @@ Before choosing a script or plugin, determine which automation channel to use.
 
 | Channel | Agent Executes | Agent Prepares | Limitation |
 |---|---|---|---|
-| **ofo CLI** (script URLs) | Full read + write via pasteboard | Stable action scripts | Requires one-time script approval; pasteboard return only |
+| **ofo CLI** (default: AppleScript `evaluate javascript`) | Full read + write, in the background: no window, no clipboard | Stable action scripts | Needs Automation permission for the terminal app. `OFO_TRANSPORT=url` is the fallback: it brings OmniFocus forward and overwrites the clipboard |
 | **JXA** (osascript) | Advanced queries (GTD diagnostics, perspectives) | Full generation | Mac only; `task.completed=true` fails via Apple Events |
 | **Omni Automation Plugin** | Invoke via script URL: `PlugIn.find(id).action(name).perform()` | Full generation + install | Requires plugin installed + script URL approval |
 | **omnifocus:// URL** (native) | Fire-and-forget (`open`) | Full generation | No result feedback (add, navigate, search only) |
@@ -20,7 +20,7 @@ Before choosing a script or plugin, determine which automation channel to use.
 ```
 Is this a task CRUD operation? (info, complete, create, update, search, list)
   YES → Use ofo CLI: scripts/ofo <command>
-        Handles omnifocus:// URL parsing, returns JSON via pasteboard
+        Handles omnifocus:// URL parsing, returns JSON; runs in the background
   NO → Is this a Mac-only request? (DEFAULT — assume yes unless user says otherwise)
     YES → Use JXA scripts (gtd-queries.js for diagnostics, perspective-config.js for perspectives)
           If no existing script covers it, compose from taskQuery.js / taskMutation.js
@@ -30,6 +30,10 @@ Is this a task CRUD operation? (info, complete, create, update, search, list)
       3. Otherwise → Generate Omni Automation plugin (cross-device, no security friction)
       NOTE: For iOS requests, the agent PREPARES artifacts — the user completes setup.
 ```
+
+## Focus Rule
+
+Bulk work runs in the background through ofo's default channel. OmniFocus comes forward only on purpose, to show the user something: a new perspective to look at, or a task that needs their decision or review. Do that by opening its `omnifocus:///task/<id>` or `omnifocus:///perspective/<id>` link. Never switch to `OFO_TRANSPORT=url` for convenience: it steals focus.
 
 ## URL Scheme Security Friction
 

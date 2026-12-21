@@ -173,8 +173,10 @@ Work through a project one verified round at a time:
 - **One task per thing that merges or ships** (a stage step, a fix, a deliverable), never one for a
   multi-step effort: a multi-step effort is a sequential action group of such tasks. Tick the task when
   it merges. The repo's stage or spec file keeps the spec.
-- **The task note is a brief**, always the same template: Outcome, State, Next action, Verify, Done when,
-  Not in scope, Source. Keep it true; when a spec exists elsewhere each field is one line (State, Next
+- **The task note is a brief**, always the same template: Outcome, State, Response, Next action, Verify,
+  Done when, Not in scope, Source. `Response:` is optional for agent tasks and required for `Your Review 👀`
+  tasks: it names the answer wanted (complete it; mark the project reviewed; thumbs up or down on a
+  decision, by completing or dropping it; reply with a choice). Keep it true; when a spec exists elsewhere each field is one line (State, Next
   action, and a link to the spec or stage step), no copied spec. History is at most about 3 lines, one
   per state change. When state changes, rewrite State on top; history stays below.
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
@@ -196,8 +198,8 @@ Work through a project one verified round at a time:
    user wants to finish. When several related tasks pile up in a project, or nothing fits, propose a group or a
    new project and ask. Take tags only from `ofo tags` — never invent tags.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note follows the
-   working-record template: `Outcome:`, `State:`, `Next action:`, `Verify:`, `Done when:`, `Not in scope:`
-   and `Source:` (a markdown link back to where it came from).
+   working-record template: `Outcome:`, `State:`, `Response:` (required on `Your Review 👀` tasks), `Next action:`,
+   `Verify:`, `Done when:`, `Not in scope:` and `Source:` (a markdown link back to where it came from).
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
 5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
    action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
