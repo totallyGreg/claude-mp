@@ -6,8 +6,8 @@
  * the omnijs-run URL with the stable stub script, and polls pasteboard
  * for the JSON result.
  */
-import { execSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { execSync, execFileSync } from 'child_process';
+import { readFileSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
@@ -64,7 +64,7 @@ function compareVersions(a, b) {
     }
     return 0;
 }
-const DEPLOY_HINT = 'Rebuild and reinstall the plug-in: cd skills/omnifocus-core/scripts && npm run build && npm run deploy';
+const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin-install`, click Install in OmniFocus, then rerun `ofo stats`.';
 function runAction(action, args) {
     const result = runActionCapture(action, args);
     if (/"Unknown action/.test(result)) {
@@ -876,6 +876,57 @@ function cmdStats() {
     }
     process.stdout.write(JSON.stringify(stats));
 }
+/** Attache skill dir holding the plug-in sources and its shipped build (same layout in the repo and the plugin cache). */
+const ATTACHE_ANALYST_DIR = join(__dirname, '..', '..', '..', 'attache-analyst');
+/**
+ * Install the matching Attache plug-in: open the shipped Attache.omnifocusjs so OmniFocus shows its
+ * Install dialog (Omni's documented install path). We never write into OmniFocus's folders ourselves.
+ * --print only reports what would be opened. A dev checkout without the shipped bundle builds it first.
+ */
+function cmdPluginInstall(args) {
+    const printOnly = args.includes('--print');
+    for (const a of args)
+        if (a !== '--print')
+            die('Unknown flag: ' + a);
+    const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', 'Attache.omnifocusjs');
+    const buildScript = join(ATTACHE_ANALYST_DIR, 'scripts', 'build-attache.sh');
+    let source = 'shipped';
+    if (!existsSync(bundle)) {
+        if (!existsSync(buildScript))
+            die('No Attache.omnifocusjs at ' + bundle + ' and no build script to make one.');
+        source = 'built';
+        if (!printOnly) {
+            try {
+                execFileSync('bash', [buildScript], { stdio: ['ignore', 'ignore', 'inherit'] });
+            }
+            catch {
+                die('Building the plug-in failed (needs node and tsc); see the output above.');
+            }
+        }
+    }
+    let version = null;
+    try {
+        version = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf-8')).version ?? null;
+    }
+    catch { /* not built yet */ }
+    const result = { success: true, bundle, source, version, wouldRun: ['open', bundle] };
+    if (printOnly) {
+        result['dryRun'] = true;
+        if (source === 'built')
+            result['note'] = 'The bundle is not shipped here; a real run builds it first.';
+        process.stdout.write(JSON.stringify(result));
+        return;
+    }
+    try {
+        execFileSync('open', [bundle]);
+    }
+    catch {
+        die('Could not open ' + bundle);
+    }
+    delete result['wouldRun'];
+    result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
+    process.stdout.write(JSON.stringify(result));
+}
 function cmdApi(args) {
     const raw = runActionCapture('ofo-api', args.length ? { filter: args.join(' ') } : {});
     let res;
@@ -954,6 +1005,8 @@ Commands:
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
                                     raw text, optional filter matches class names or docs
+  plugin-install [--print]          Install the matching Attache plug-in: opens the shipped Attache.omnifocusjs so OmniFocus offers
+                                    Install (--print: show the bundle path, open nothing). Then run "ofo stats" to confirm
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
@@ -1473,7 +1526,7 @@ if (command === '--version' || command === '-V') {
     process.stdout.write(`ofo ${VERSION} (TypeScript plugin library architecture)\n`);
     process.exit(0);
 }
-if (command !== 'help' && command !== '--help' && command !== '-h') {
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install') {
     checkOmniFocus();
 }
 switch (command) {
@@ -1533,6 +1586,9 @@ switch (command) {
         break;
     case 'api':
         cmdApi(commandArgs);
+        break;
+    case 'plugin-install':
+        cmdPluginInstall(commandArgs);
         break;
     case 'clarity':
         cmdClarity(commandArgs);

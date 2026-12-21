@@ -17,6 +17,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Request | Run |
 |---|---|
 | Argument and return types of an Omni Automation class (`LanguageModel.Tool`, ...) | `rg` in `references/installed/omnifocus.d.ts`; live and filtered: `ofo api [filter]` (raw TypeScript text, OmniFocus 4.9+) |
+| Install or update the Attache plug-in in OmniFocus (after a plugin update, `ofo stats` shows `pluginWarning`, new Mac, work Mac) | `ofo plugin-install --print` to see the bundle, `ofo plugin-install` to open it; the user clicks Install, then `ofo stats` to confirm |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
 | Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
 | Inbox | `ofo list inbox` or `/ofo-inbox` |
