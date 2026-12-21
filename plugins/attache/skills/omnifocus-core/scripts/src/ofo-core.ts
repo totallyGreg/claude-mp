@@ -27,7 +27,7 @@ function parseDate(s: string): Date {
 // node, no OmniFocus); applyNote is the thin OmniFocus side. Needs OmniFocus 4.8.11+.
 
 /** Omni Automation global; its typings are not in omnifocus.d.ts. */
-declare const document: { baseStyle: Style };
+declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
@@ -80,7 +80,7 @@ function noteToRuns(note: string): NoteRun[] | null {
 
 /** Build a rich Text from runs. */
 function runsToText(runs: NoteRun[]): Text {
-  const base: Style = document.baseStyle;
+  const base: Style = baseStyle;
   const out = new Text('', base);
   runs.forEach(function(r) {
     const piece = new Text(r.text, base);
