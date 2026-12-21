@@ -495,6 +495,7 @@ const json = response.bodyString;
 ```
 
 ### Other Shared Classes
+Before generating a plugin, check these first: the rule is in `omnifocus-generator/references/before_you_build.md`.
 *   `Pasteboard`: For clipboard interaction.
 *   `Device`: To get information about the current device (macOS vs. iOS).
 *   `Credentials`: For securely storing passwords or API keys.
