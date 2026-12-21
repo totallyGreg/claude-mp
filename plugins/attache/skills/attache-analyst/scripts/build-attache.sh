@@ -8,7 +8,8 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Attache libraries live in attache-analyst/scripts/src/attache/.
 OFOCORE_SRC_DIR="${SCRIPTS_DIR}/../../omnifocus-core/scripts/src"
 SRC_DIR="${SCRIPTS_DIR}/src"  # Attache libraries source
-BUILD_DIR="${SCRIPTS_DIR}/build"
+# ATTACHE_BUILD_DIR lets check-bundle.sh build into a temp dir without touching the committed bundle.
+BUILD_DIR="${ATTACHE_BUILD_DIR:-${SCRIPTS_DIR}/build}"
 ASSETS_DIR="${SCRIPTS_DIR}/../assets/Attache.omnifocusjs"
 BUNDLE_DIR="${BUILD_DIR}/Attache.omnifocusjs"
 INTERMEDIATE_DIR="${BUILD_DIR}/intermediate"

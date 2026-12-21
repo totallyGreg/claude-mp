@@ -1,0 +1,99 @@
+{
+  "identifier": "com.totallytools.omnifocus.attache",
+  "version": "2.45.0",
+  "defaultLocale": "en",
+  "author": "totally-tools",
+  "description": "Attache — your quiet diplomatic aide for GTD in OmniFocus. AI-powered daily and weekly reviews, project analysis, system discovery with persistent memory. Requires macOS 26+ for Apple Intelligence features.",
+  "image": "brain.head.profile",
+  "actions": [
+    {
+      "identifier": "healthCheck",
+      "label": "Health Check",
+      "image": "heart.text.square"
+    },
+    {
+      "identifier": "dailyReview",
+      "label": "Daily Review",
+      "image": "sun.horizon"
+    },
+    {
+      "identifier": "whatNow",
+      "label": "What Now",
+      "image": "scope"
+    },
+    {
+      "identifier": "weeklyReview",
+      "label": "Weekly Review",
+      "image": "calendar.badge.checkmark"
+    },
+    {
+      "identifier": "reviewAssist",
+      "label": "Review Assist",
+      "image": "rectangle.and.text.magnifyingglass"
+    },
+    {
+      "identifier": "monthlyReview",
+      "label": "Monthly Review",
+      "image": "calendar.circle"
+    },
+    {
+      "identifier": "horizonsReview",
+      "label": "Horizons Review",
+      "image": "mountain.2"
+    },
+    {
+      "identifier": "processInbox",
+      "label": "Process Inbox",
+      "image": "tray.and.arrow.down.fill"
+    },
+    {
+      "identifier": "analyzeSelected",
+      "label": "Clarify Tasks",
+      "image": "wand.and.stars"
+    },
+    {
+      "identifier": "analyzeHierarchy",
+      "label": "Project Health",
+      "image": "chart.bar.xaxis"
+    },
+    {
+      "identifier": "quickOrganize",
+      "label": "Quick Organize",
+      "image": "square.grid.3x1.folder.badge.plus"
+    },
+    {
+      "identifier": "staleRoutineRecovery",
+      "label": "Stale Routine Recovery",
+      "image": "clock.arrow.circlepath"
+    },
+    {
+      "identifier": "completedSummary",
+      "label": "Wins Report",
+      "image": "checkmark.circle.fill"
+    },
+    {
+      "identifier": "systemSetup",
+      "label": "Setup",
+      "image": "gearshape.2"
+    },
+    {
+      "identifier": "discoverSystem",
+      "label": "Map System",
+      "image": "magnifyingglass.circle"
+    }
+  ],
+  "libraries": [
+    {"identifier": "ofoCore"},
+    {"identifier": "taskMetrics"},
+    {"identifier": "exportUtils"},
+    {"identifier": "foundationModelsUtils"},
+    {"identifier": "folderParser"},
+    {"identifier": "projectParser"},
+    {"identifier": "taskParser"},
+    {"identifier": "hierarchicalBatcher"},
+    {"identifier": "insightPatterns"},
+    {"identifier": "systemDiscovery"},
+    {"identifier": "preferencesManager"},
+    {"identifier": "applyForm"}
+  ]
+}

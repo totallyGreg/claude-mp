@@ -1,0 +1,189 @@
+/**
+ * Foundation Models Utility Library
+ *
+ * Provides helpers for working with Apple Foundation Models (LanguageModel API)
+ * including availability checking, error handling, and session management.
+ *
+ * Usage in PlugIn.Action:
+ *   const fmUtils = this.plugIn.library("foundationModelsUtils");
+ *   if (!fmUtils.isAvailable()) {
+ *       fmUtils.showUnavailableAlert();
+ *       return;
+ *   }
+ */
+(() => {
+    var lib = new PlugIn.Library(new Version("1.0"));
+    /**
+     * Check if Apple Foundation Models (LanguageModel API) exists.
+     * Note: This only checks if the API exists, not if it's actually usable.
+     * Sessions can be created but may be invalid if Apple Intelligence is unavailable.
+     *
+     * @returns {boolean} True if LanguageModel API exists
+     */
+    lib.isAvailable = function () {
+        // Check if LanguageModel exists
+        if (typeof LanguageModel === 'undefined') {
+            return false;
+        }
+        // Check if LanguageModel.Session exists
+        if (typeof LanguageModel.Session === 'undefined') {
+            return false;
+        }
+        return true;
+    };
+    /**
+     * Get detailed error message explaining why LanguageModel is unavailable.
+     * Provides specific requirements and troubleshooting steps.
+     *
+     * @returns {string} Detailed error message
+     */
+    lib.getUnavailableMessage = function () {
+        const reasons = [];
+        if (typeof LanguageModel === 'undefined') {
+            reasons.push("LanguageModel API not found in OmniFocus");
+        }
+        else if (typeof LanguageModel.Session === 'undefined') {
+            reasons.push("LanguageModel.Session not available");
+        }
+        else {
+            reasons.push("Language models are not available on this system");
+        }
+        const message = `Apple Foundation Models Not Available\n\n` +
+            `This feature requires:\n` +
+            `• OmniFocus 4.8 or later\n` +
+            `• macOS 26+\n` +
+            `• Apple Silicon (M1 or later)\n` +
+            `• Apple Intelligence enabled in System Settings\n\n` +
+            `Current issue:\n${reasons.join('\n')}\n\n` +
+            `Troubleshooting:\n` +
+            `1. Update OmniFocus to 4.8+ if needed\n` +
+            `2. Update to macOS 26+ if needed\n` +
+            `3. Verify you have Apple Silicon (M1 or later)\n` +
+            `4. Enable Apple Intelligence:\n` +
+            `   Settings → Apple Intelligence & Siri → Turn On`;
+        return message;
+    };
+    /**
+     * Show an alert explaining why Apple Foundation Models is unavailable.
+     * Uses detailed message from getUnavailableMessage().
+     */
+    lib.showUnavailableAlert = function () {
+        const alert = new Alert("Apple Foundation Models Required", this.getUnavailableMessage());
+        alert.show();
+    };
+    // ──────── Prompt sizing ────────
+    // One place decides how much text an AI action may send. The context window
+    // is shared by the instructions, the input and the answer, so every action
+    // derives its limits from contextSize() instead of hard-coding characters.
+    //
+    // Where the numbers come from:
+    //   - 4096 tokens: macOS 26 (Apple's documentation for the on-device model).
+    //   - 8192 tokens: macOS 27, measured on macOS 27.2.1 with
+    //     SystemLanguageModel.contextSize (Omni's LanguageModel API exposes no
+    //     context size, so the plug-in works it out from the OS version).
+    //   - 3 characters per token: Apple's context-window guidance puts English at
+    //     roughly 3-4; we take the low end because JSON and task names tokenize
+    //     worse than prose. The earlier code used 4, which overflowed macOS 26.
+    //   - 800 tokens reserved for the instructions: system prompt, the fixed
+    //     prompt text and the response schema (the largest, the hierarchy
+    //     prompts, are ~1.1K characters of text plus a schema).
+    //   - Answer sizes: the maximumResponseTokens each action asked for before;
+    //     'report' (1000) is new, for the two structured-report actions that set
+    //     no cap (hierarchy analysis, Map System), so their answers are bounded
+    //     and can be reserved.
+    const WINDOW_MACOS_27 = 8192;
+    const WINDOW_MACOS_26 = 4096;
+    const CHARS_PER_TOKEN = 3;
+    const INSTRUCTION_RESERVE_TOKENS = 800;
+    const ANSWER_TOKENS = { question: 120, coaching: 250, priorities: 300, analysis: 400, review: 800, report: 1000 };
+    /**
+     * Context window of the on-device model, in tokens: 8192 on macOS 27 or
+     * later, otherwise 4096. An unknown or unparseable OS version gets 4096,
+     * the safe side.
+     * @returns {number}
+     */
+    lib.contextSize = function () {
+        try {
+            if (Device.current.operatingSystemVersion.atLeast(new Version("27.0"))) {
+                return WINDOW_MACOS_27;
+            }
+        }
+        catch (e) {
+            // fall through to the safe size
+        }
+        return WINDOW_MACOS_26;
+    };
+    /**
+     * Characters of input an action may send, once the instructions and its
+     * answer are reserved. Count everything you send except the system prompt
+     * (which the reserve covers) against this.
+     * @param {string} answerKind - key of ANSWER_TOKENS: question|coaching|priorities|analysis|review|report
+     * @returns {number}
+     */
+    lib.promptCharBudget = function (answerKind) {
+        const tokens = this.contextSize() - INSTRUCTION_RESERVE_TOKENS - answerTokens(answerKind);
+        return tokens * CHARS_PER_TOKEN;
+    };
+    /**
+     * Generation options whose answer size is one of the named sizes, so the
+     * answer reserve in promptCharBudget() matches what the model may write.
+     * @param {string} answerKind - key of ANSWER_TOKENS
+     * @returns {LanguageModel.GenerationOptions}
+     */
+    lib.generationOptions = function (answerKind) {
+        const opts = new LanguageModel.GenerationOptions();
+        opts.maximumResponseTokens = answerTokens(answerKind);
+        return opts;
+    };
+    /**
+     * Scale a count or length that was tuned for the 8192-token window to the
+     * window this Mac has (e.g. 10 items becomes 5 on macOS 26).
+     * @param {number} valueFor8k
+     * @returns {number}
+     */
+    lib.scaled = function (valueFor8k) {
+        return Math.max(1, Math.floor(valueFor8k * this.contextSize() / WINDOW_MACOS_27));
+    };
+    function answerTokens(answerKind) {
+        const tokens = ANSWER_TOKENS[answerKind];
+        if (!tokens) {
+            throw new Error("Unknown answer size: " + answerKind);
+        }
+        return tokens;
+    }
+    /**
+     * Create a new LanguageModel.Session with error handling.
+     * Note: Session creation may succeed but the session may be invalid.
+     * Always wrap session.respondWithSchema() calls in try/catch.
+     *
+     * @returns {LanguageModel.Session|null} Session instance or null if API unavailable
+     * @throws {Error} If session creation fails
+     */
+    lib.createSession = function (systemPrompt) {
+        if (!this.isAvailable()) {
+            throw new Error("LanguageModel API not available");
+        }
+        if (systemPrompt) {
+            return new LanguageModel.Session(systemPrompt);
+        }
+        return new LanguageModel.Session();
+    };
+    /**
+     * Validate action availability - use in action.validate function.
+     * Note: This only checks if the API exists, not if Apple Intelligence is enabled.
+     * Actions may still fail at runtime if Apple Intelligence is unavailable.
+     *
+     * We intentionally return true even if we can't fully validate, because:
+     * 1. Session creation succeeds but sessions may be invalid
+     * 2. We can't detect Apple Intelligence status without trying to use it
+     * 3. Better to show good error messages than unpredictable graying out
+     *
+     * @returns {boolean} Always returns true - validation happens at runtime
+     */
+    lib.validateActionAvailability = function () {
+        // Don't gray out actions - we can't reliably detect availability
+        // Let the action run and show a good error message if it fails
+        return true;
+    };
+    return lib;
+})();

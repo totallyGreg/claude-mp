@@ -45,7 +45,10 @@ htmlcov/
 
 # WTF friction reports (local only, never commit)
 .local/
-**/scripts/build/
+**/scripts/build/*
+# The built Attache plug-in ships with the plugin (like the CLI build in omnifocus-core/scripts/build);
+# check-bundle.sh fails when it is stale against its sources.
+!plugins/attache/skills/attache-analyst/scripts/build/Attache.omnifocusjs
 
 # Skillsmith eval adapter build output
 eval-build/
