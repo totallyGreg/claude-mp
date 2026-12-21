@@ -8,6 +8,8 @@
 
 ---
 
+**Source of truth:** `omnifocus-core/references/installed/` is generated from the installed app (`mise run attache:of-reference`); rerun it when the installed version is newer than the export header. Use the web fetches below only for what it lacks (tutorials, examples).
+
 ## Workflow Steps
 
 ### STEP 1 — Fetch the index

@@ -138,6 +138,7 @@ See `references/perspective_creation.md` for the guided configuration workflow.
 
 ## Reference Documentation
 
+- **Installed-app export (source of truth for the API):** `references/installed/` (`api.md`, `change-logs.md`, `help-chapters.md`, `shortcuts-actions.md`), generated from the OmniFocus app bundle. Each file's header names the OmniFocus version and build. If the installed app is newer than that header (`defaults read <app>/Contents/Info CFBundleShortVersionString`), run `mise run attache:of-reference` first; it prints what changed. The web pages below come second, and the hand-made references after them.
 - **[Official OmniFocus API](https://omni-automation.com/omnifocus/OF-API.html)** - Canonical API reference
 - `references/api_reference.md` - Local quick lookup tables
 - `references/jxa_guide.md` - Command-line automation

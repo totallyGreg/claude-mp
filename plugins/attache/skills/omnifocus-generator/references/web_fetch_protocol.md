@@ -8,6 +8,14 @@ Use this protocol **sparingly** — each WebFetch costs tokens and time. If you 
 
 ---
 
+## Order of Sources
+
+1. **Installed-app export:** `omnifocus-core/references/installed/` (generated from the app bundle; its header names the OmniFocus version). If the installed OmniFocus is newer than that header, run `mise run attache:of-reference` first.
+2. **Web pages** (this protocol), only for what the export lacks: tutorials, examples, signatures (`app.getTypeScriptDeclarations(filter)` inside OmniFocus also returns TypeScript declarations).
+3. The hand-made references in this plugin.
+
+---
+
 ## When to Use
 
 Use a one-off WebFetch when:
