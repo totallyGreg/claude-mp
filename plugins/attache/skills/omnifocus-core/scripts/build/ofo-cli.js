@@ -10,6 +10,8 @@ import { execSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const VERSION = '2.0.0';
@@ -40,15 +42,6 @@ function detectTypeFromUrl(input) {
     if (input.startsWith('omnifocus:///tag/'))
         return 'tag';
     return 'task';
-}
-function urlEncode(text) {
-    return encodeURIComponent(text);
-}
-function pbcopy(text) {
-    execSync('pbcopy', { input: text, stdio: ['pipe', 'ignore', 'ignore'] });
-}
-function pbpaste() {
-    return execSync('pbpaste', { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 /** Source manifest version of the Attache plug-in this CLI was built with. */
 function sourcePluginVersion() {
@@ -94,23 +87,21 @@ function runActionCapture(action, args) {
         die('Stub script not found: ' + stubPath);
     }
     const argJson = JSON.stringify({ action, ...args });
-    const encodedScript = urlEncode(stub);
-    const encodedArg = urlEncode(argJson);
-    // Set sentinel so we can detect when OmniFocus writes the result
-    pbcopy('__ofo_pending__');
-    execSync(`open "omnifocus://localhost/omnijs-run?script=${encodedScript}&arg=${encodedArg}"`, {
-        stdio: 'ignore'
-    });
-    // Poll until pasteboard changes from sentinel
-    const maxAttempts = 50; // 50 * 0.2s = 10 second timeout
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        execSync('sleep 0.2');
-        const result = pbpaste();
-        if (result !== '__ofo_pending__')
-            return result;
+    return sendAction(stub, argJson);
+}
+/** Send one dispatch through the selected transport; exit with a JSON error on failure. */
+function sendAction(stub, argJson) {
+    try {
+        return transport({
+            urlScript: stub,
+            argJson,
+            returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+        });
     }
-    process.stdout.write('{"success":false,"error":"Timeout waiting for OmniFocus response. Is external script execution enabled?"}');
-    process.exit(1);
+    catch (e) {
+        process.stdout.write(JSON.stringify({ success: false, error: e instanceof Error ? e.message : String(e) }));
+        process.exit(1);
+    }
 }
 // --- Commands ---
 function cmdInfo(args) {
@@ -747,26 +738,7 @@ function cmdCompletedToday(args) {
         die('Stub script not found: ' + stubPath);
     }
     const argJson = JSON.stringify({ action: 'ofo-perspective', name: perspectiveName });
-    const encodedScript = urlEncode(stub);
-    const encodedArg = urlEncode(argJson);
-    pbcopy('__ofo_pending__');
-    execSync(`open "omnifocus://localhost/omnijs-run?script=${encodedScript}&arg=${encodedArg}"`, {
-        stdio: 'ignore'
-    });
-    const maxAttempts = 50;
-    let rawResult = '';
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        execSync('sleep 0.2');
-        const result = pbpaste();
-        if (result !== '__ofo_pending__') {
-            rawResult = result;
-            break;
-        }
-    }
-    if (!rawResult) {
-        process.stdout.write('{"success":false,"error":"Timeout waiting for OmniFocus response"}');
-        process.exit(1);
-    }
+    const rawResult = sendAction(stub, argJson);
     let data;
     try {
         data = JSON.parse(rawResult);
@@ -1050,17 +1022,12 @@ const DEFAULT_MAX_AGE_DAYS = 30;
  * libraries (ofoCore + systemDiscovery).
  */
 function runInlineScript(scriptBody) {
-    pbcopy('__ofo_pending__');
-    const encoded = urlEncode(scriptBody);
-    execSync(`open "omnifocus://localhost/omnijs-run?script=${encoded}"`, { stdio: 'ignore' });
-    for (let attempt = 0; attempt < 50; attempt++) {
-        execSync('sleep 0.2');
-        const result = pbpaste();
-        if (result !== '__ofo_pending__')
-            return result;
+    try {
+        return transport({ urlScript: scriptBody, returnScript: buildInlineScript(scriptBody) });
     }
-    die('Timeout waiting for OmniFocus response (system-map). Is external script execution enabled?');
-    return ''; // unreachable
+    catch (e) {
+        die((e instanceof Error ? e.message : String(e)) + ' (system-map)');
+    }
 }
 function cmdSystemMap(args) {
     let mode = 'json';
