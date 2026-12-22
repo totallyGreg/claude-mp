@@ -11,7 +11,7 @@ import ts from 'typescript';
 const analyst = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'attache-analyst');
 class FakeVersion { constructor(s) { this.s = s; } atLeast() { return true; } }
 const libs = {};
-const behaviour = { answers: {} };      // schema name -> object | Error
+const behaviour = { answers: {}, calls: [] };      // schema name -> object | Error
 const out = [];                          // every alert / form text the action showed
 const prefsStore = {};
 const formResult = { value: null };      // what Form.show resolves to (null = the user cancels)
@@ -20,6 +20,7 @@ const LanguageModel = {
   Schema: { fromJSON: (s) => s }, GenerationOptions: class {},
   Session: class {
     async respondWithSchema(prompt, schema) {
+      behaviour.calls.push(schema.name);
       const a = behaviour.answers[schema.name];
       if (a instanceof Error) throw a;
       return JSON.stringify(a);
@@ -138,8 +139,10 @@ for (const [name, go, fact, control] of CASES) {
   });
 }
 
-async function weekly(leaf, answers, then) {
+async function weekly(leaf, answers, then, cache = null) {
   for (const k of Object.keys(prefsStore)) delete prefsStore[k];
+  behaviour.calls = [];
+  if (cache) prefsStore.weeklyReview_cache = JSON.stringify({ routineId: 'r1', startedAt: new Date().toISOString(), ...cache });
   world.flattenedProjects.length = 0; world.flattenedProjects.push(routine(leaf));
   prefsStore.weeklyReview_projectId = 'r1';
   world.Project.byIdentifier = (id) => (id === 'r1' ? world.flattenedProjects[0] : id === 'p1' ? project : null);
@@ -164,4 +167,38 @@ test('weeklyReview: a working model shows no such line', async () => {
   const text = await weekly(waitingTask, GOOD, { values: { next: 'finish' } });
   assert.doesNotMatch(text, /AI unavailable/);
   assert.match(text, /Clear the inbox/);
+});
+
+// A failed AI step is retried on the next open; a cached success is reused.
+const cached = () => JSON.parse(prefsStore.weeklyReview_cache);
+const FAILED_WAITING = { waiting: null, aiFailures: { waiting: 'AI unavailable: old' } };
+const FAILED_PRIORITIES = { priorities: [], aiFailures: { priorities: 'AI unavailable: old' } };
+test('weeklyReview: a cached waiting failure is asked again; success is stored and the failure cleared', async () => {
+  const text = await weekly(waitingTask, GOOD, null, FAILED_WAITING);
+  assert.deepEqual(behaviour.calls, ['waiting-insight-schema']);
+  assert.equal(cached().waiting.summary, 'two stale');
+  assert.equal(cached().aiFailures.waiting, undefined);
+  assert.doesNotMatch(text, /AI unavailable/);
+});
+test('weeklyReview: a cached waiting success is not asked again', async () => {
+  const text = await weekly(waitingTask, ERR, null, { waiting: { summary: 'kept answer', notWaiting: [], chase: [] } });
+  assert.deepEqual(behaviour.calls, []);
+  assert.doesNotMatch(text, /AI unavailable/);
+});
+test('weeklyReview: cached priorities failure is asked again; success is stored and the failure cleared', async () => {
+  const text = await weekly(prioritizeTask, GOOD, null, FAILED_PRIORITIES);
+  assert.deepEqual(behaviour.calls, ['weekly-priorities-schema']);
+  assert.deepEqual(cached().priorities, ['Clear the inbox']);
+  assert.equal(cached().aiFailures.priorities, undefined);
+  assert.doesNotMatch(text, /AI unavailable/);
+});
+test('weeklyReview: cached priorities success is not asked again', async () => {
+  await weekly(prioritizeTask, ERR, null, { priorities: ['kept'] });
+  assert.deepEqual(behaviour.calls, []);
+});
+test('weeklyReview: a retry that fails again still shows the new line, asked once in this open', async () => {
+  const text = await weekly(waitingTask, ERR, null, FAILED_WAITING);
+  assert.match(text, LINE);
+  assert.deepEqual(behaviour.calls, ['waiting-insight-schema']);
+  assert.match(cached().aiFailures.waiting, /boom/);
 });
