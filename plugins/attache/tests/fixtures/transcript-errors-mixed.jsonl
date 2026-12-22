@@ -1,0 +1,14 @@
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "bash", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": true, "content": "<tool_use_error>Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.</tool_use_error>"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t2", "is_error": true, "content": "PreToolUse:Bash hook error: [guard.sh]: Blocked: matches a denied pattern.\n"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t3", "name": "Bash", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t3", "is_error": true, "content": "The user doesn't want to proceed with this tool use. The tool use was rejected."}]}, "toolDenialKind": "user"}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t4", "name": "Bash", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t4", "is_error": true, "content": "Exit code 1\nTraceback (most recent call last):\nFileNotFoundError"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t5", "name": "Edit", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t5", "is_error": true, "content": "<tool_use_error>No changes to make: old_string and new_string are exactly the same.</tool_use_error>"}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t6", "name": "Bash", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t6", "is_error": true, "content": [{"type": "text", "text": "Exit code 2\nboom"}]}]}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t7", "name": "Read", "input": {}}]}}
+{"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t7", "is_error": false, "content": "fine output"}]}}

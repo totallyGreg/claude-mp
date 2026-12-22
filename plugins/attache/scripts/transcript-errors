@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""transcript-errors: list the tool errors in a Claude Code session transcript. Read-only.
+
+Takes a transcript (~/.claude/projects/<cwd-slug>/<session>.jsonl, or a session id to look up there)
+and prints each kind of error with a count and one example, as JSON or short text (--format text).
+Kinds: no_such_tool, hook_block, permission_denied, nonzero_exit, tool_error.
+Never calls OmniFocus or the vault. Doc: docs/reference/orchestration.md (Capturing errors).
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import sys
+
+PROJECTS = os.path.expanduser("~/.claude/projects")
+EXAMPLE_CHARS = 200
+ORDER = ["no_such_tool", "hook_block", "permission_denied", "nonzero_exit", "tool_error"]
+
+PATTERNS = [
+    ("no_such_tool", re.compile(r"No such tool available", re.I)),
+    ("hook_block", re.compile(r"hook (error|blocked|denied)", re.I)),
+    ("permission_denied", re.compile(
+        r"permission (to use .* has been )?denied|was denied|auto mode classifier|"
+        r"doesn't want to proceed|user (has )?denied|not allowed to use", re.I)),
+    ("nonzero_exit", re.compile(r"^Exit code [1-9]", re.I)),
+]
+
+
+def resolve(arg):
+    """A path to a transcript, or a session id found under ~/.claude/projects."""
+    if os.path.isfile(arg):
+        return arg
+    hits = glob.glob(os.path.join(PROJECTS, "*", arg + ".jsonl"))
+    if not hits:
+        raise FileNotFoundError(f"no transcript: {arg}")
+    return hits[0]
+
+
+def text_of(content):
+    """The text of a tool_result's content (a string, or a list of blocks)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return "" if content is None else json.dumps(content)
+
+
+def classify(text, denial_kind=None):
+    for kind, pat in PATTERNS:
+        if kind == "permission_denied" and denial_kind:
+            return kind
+        if pat.search(text):
+            return kind
+    return "tool_error"
+
+
+def scan(lines):
+    """Return {kind: {"count", "example", "tool"}} for an iterable of JSONL lines."""
+    tools = {}
+    found = {}
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+        content = (rec.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        denial = rec.get("toolDenialKind")
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use":
+                tools[b.get("id")] = b.get("name")
+            elif b.get("type") == "tool_result" and (b.get("is_error") or denial):
+                text = text_of(b.get("content")).strip()
+                kind = classify(text, denial)
+                slot = found.setdefault(kind, {"count": 0, "example": text[:EXAMPLE_CHARS],
+                                               "tool": tools.get(b.get("tool_use_id"))})
+                slot["count"] += 1
+    return found
+
+
+def report(path):
+    with open(path, errors="replace") as fh:
+        found = scan(fh)
+    kinds = [{"kind": k, **found[k]} for k in ORDER if k in found]
+    return {"success": True, "transcript": path,
+            "total": sum(k["count"] for k in kinds), "kinds": kinds}
+
+
+def as_text(rep):
+    if not rep["total"]:
+        return "no tool errors"
+    out = [f"{rep['total']} tool errors in {os.path.basename(rep['transcript'])}"]
+    for k in rep["kinds"]:
+        tool = f" [{k['tool']}]" if k["tool"] else ""
+        flat = " ".join(k["example"].split())[:140]
+        out.append(f"- {k['kind']} x{k['count']}{tool}: {flat}")
+    return "\n".join(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="List tool errors in a Claude Code session transcript.")
+    ap.add_argument("transcript", help="path to a .jsonl transcript, or a session id")
+    ap.add_argument("--format", choices=["json", "text"], default="json")
+    args = ap.parse_args(argv)
+    try:
+        rep = report(resolve(args.transcript))
+    except OSError as e:
+        print(json.dumps({"success": False, "error": str(e)}))
+        return 1
+    print(json.dumps(rep, indent=2, ensure_ascii=False) if args.format == "json" else as_text(rep))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
