@@ -4,11 +4,13 @@
  *   2. generate the two Shortcuts (a Run Shell Script action that calls the launcher, then Show Notification with its one line);
  *   3. sign them with `shortcuts sign --mode people-who-know-me` into ~/Library/Caches/ofo/shortcuts/;
  *   4. say how to import them: `open <file>` shows Shortcuts' "Add Shortcut" sheet, one click each.
+ * --dev writes ~/.config/attache/trigger.env with ATTACHE_OFO pointing at the ofo this ran from (a clone, or a release not yet
+ * installed in the plugin cache), so the Shortcut can be tested before release; --no-dev removes that line.
  * It imports nothing itself (--open runs the `open` commands). The home folder, the shortcuts binary and `open` come in as
  * `env`, so tests run the whole flow in a fake HOME with a stubbed `shortcuts`.
  */
 import { copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { randomUUID } from 'crypto';
 
 /** The Shortcut names are the contract with the plug-in actions (assets/Attache.omnifocusjs endOfDayRecord.js, weeklyRecord.js). */
@@ -23,6 +25,8 @@ export const LAUNCHER_NAME = 'attache-trigger';
 export interface TriggerEnv {
   home: string;
   launcherSource: string;
+  /** The ofo this ran from: what --dev points ATTACHE_OFO at. */
+  ofoPath: string;
   shortcutsBin: string;
   /** Run a command; throws with its stderr on failure. */
   run(cmd: string, args: string[]): void;
@@ -76,9 +80,37 @@ export interface TriggerResult {
   shortcuts: { name: string; file: string }[];
   open: string[];
   next: string;
+  dev?: { file: string; ofo?: string; state: 'written' | 'unchanged' | 'removed' | 'absent' };
 }
 
-export function runTriggerInstall(env: TriggerEnv, opts: { printOnly: boolean; open: boolean }): TriggerResult {
+export const settingsFile = (home: string): string => join(home, '.config', 'attache', 'trigger.env');
+
+/** The settings text with its ATTACHE_OFO line set to `ofo` (or dropped when null); every other line is kept as it is. */
+export function withOfo(text: string, ofo: string | null): string {
+  const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
+  const rest = lines.filter((l) => !/^\s*ATTACHE_OFO\s*=/.test(l));
+  if (ofo !== null) rest.push(`ATTACHE_OFO=${ofo}`);
+  return rest.length ? rest.join('\n') + '\n' : '';
+}
+
+/** Apply --dev / --no-dev; with `dryRun` only say what would happen. */
+function devSettings(env: TriggerEnv, dev: 'on' | 'off', dryRun: boolean): NonNullable<TriggerResult['dev']> {
+  const file = settingsFile(env.home);
+  const cur = existsSync(file) ? readFileSync(file, 'utf-8') : null;
+  if (dev === 'off') {
+    if (cur === null) return { file, state: 'absent' };
+    const next = withOfo(cur, null);
+    if (next === cur) return { file, state: 'absent' };
+    if (!dryRun) { if (next === '') rmSync(file); else writeFileSync(file, next); }
+    return { file, state: 'removed' };
+  }
+  const next = withOfo(cur ?? '', env.ofoPath);
+  if (next === cur) return { file, ofo: env.ofoPath, state: 'unchanged' };
+  if (!dryRun) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, next); }
+  return { file, ofo: env.ofoPath, state: 'written' };
+}
+
+export function runTriggerInstall(env: TriggerEnv, opts: { printOnly: boolean; open: boolean; dev?: 'on' | 'off' }): TriggerResult {
   if (!existsSync(env.launcherSource)) throw new Error('The launcher is missing from this install: ' + env.launcherSource);
   const dest = join(env.home, '.local', 'bin', LAUNCHER_NAME);
   const outDir = join(env.home, 'Library', 'Caches', 'ofo', 'shortcuts');
@@ -97,6 +129,7 @@ export function runTriggerInstall(env: TriggerEnv, opts: { printOnly: boolean; o
     open: files.map((f) => `open "${f.file}"`),
     next: 'Run each open command and click Add Shortcut in Shortcuts (once each; tick Settings > Advanced > Allow Running Scripts if it asks). Then Siri runs them by name, and the OmniFocus End of Day / Weekly Review actions open them.',
   };
+  if (opts.dev) result.dev = devSettings(env, opts.dev, true);
   if (opts.printOnly) return { ...result, dryRun: true };
 
   mkdirSync(join(env.home, '.local', 'bin'), { recursive: true });
@@ -114,6 +147,7 @@ export function runTriggerInstall(env: TriggerEnv, opts: { printOnly: boolean; o
     finally { rmSync(unsigned, { force: true }); }
     if (!existsSync(f.file)) throw new Error(`shortcuts sign produced no file for ${f.name}`);
   }
+  if (opts.dev) result.dev = devSettings(env, opts.dev, false);
   if (opts.open) for (const f of files) env.run('open', [f.file]);
   return result;
 }

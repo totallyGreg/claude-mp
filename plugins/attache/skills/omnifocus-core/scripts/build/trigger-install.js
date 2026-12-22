@@ -4,11 +4,13 @@
  *   2. generate the two Shortcuts (a Run Shell Script action that calls the launcher, then Show Notification with its one line);
  *   3. sign them with `shortcuts sign --mode people-who-know-me` into ~/Library/Caches/ofo/shortcuts/;
  *   4. say how to import them: `open <file>` shows Shortcuts' "Add Shortcut" sheet, one click each.
+ * --dev writes ~/.config/attache/trigger.env with ATTACHE_OFO pointing at the ofo this ran from (a clone, or a release not yet
+ * installed in the plugin cache), so the Shortcut can be tested before release; --no-dev removes that line.
  * It imports nothing itself (--open runs the `open` commands). The home folder, the shortcuts binary and `open` come in as
  * `env`, so tests run the whole flow in a fake HOME with a stubbed `shortcuts`.
  */
 import { copyFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { randomUUID } from 'crypto';
 /** The Shortcut names are the contract with the plug-in actions (assets/Attache.omnifocusjs endOfDayRecord.js, weeklyRecord.js). */
 export const SHORTCUTS = [
@@ -56,6 +58,42 @@ export function shortcutPlist(kind, name, scriptUuid, notifyUuid) {
     return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${plistXml(wf)}</plist>\n`;
 }
 const stamp = (d) => d.toISOString().replace(/[-:T]/g, '').slice(0, 14);
+export const settingsFile = (home) => join(home, '.config', 'attache', 'trigger.env');
+/** The settings text with its ATTACHE_OFO line set to `ofo` (or dropped when null); every other line is kept as it is. */
+export function withOfo(text, ofo) {
+    const lines = text === '' ? [] : text.replace(/\n$/, '').split('\n');
+    const rest = lines.filter((l) => !/^\s*ATTACHE_OFO\s*=/.test(l));
+    if (ofo !== null)
+        rest.push(`ATTACHE_OFO=${ofo}`);
+    return rest.length ? rest.join('\n') + '\n' : '';
+}
+/** Apply --dev / --no-dev; with `dryRun` only say what would happen. */
+function devSettings(env, dev, dryRun) {
+    const file = settingsFile(env.home);
+    const cur = existsSync(file) ? readFileSync(file, 'utf-8') : null;
+    if (dev === 'off') {
+        if (cur === null)
+            return { file, state: 'absent' };
+        const next = withOfo(cur, null);
+        if (next === cur)
+            return { file, state: 'absent' };
+        if (!dryRun) {
+            if (next === '')
+                rmSync(file);
+            else
+                writeFileSync(file, next);
+        }
+        return { file, state: 'removed' };
+    }
+    const next = withOfo(cur ?? '', env.ofoPath);
+    if (next === cur)
+        return { file, ofo: env.ofoPath, state: 'unchanged' };
+    if (!dryRun) {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, next);
+    }
+    return { file, ofo: env.ofoPath, state: 'written' };
+}
 export function runTriggerInstall(env, opts) {
     if (!existsSync(env.launcherSource))
         throw new Error('The launcher is missing from this install: ' + env.launcherSource);
@@ -74,6 +112,8 @@ export function runTriggerInstall(env, opts) {
         open: files.map((f) => `open "${f.file}"`),
         next: 'Run each open command and click Add Shortcut in Shortcuts (once each; tick Settings > Advanced > Allow Running Scripts if it asks). Then Siri runs them by name, and the OmniFocus End of Day / Weekly Review actions open them.',
     };
+    if (opts.dev)
+        result.dev = devSettings(env, opts.dev, true);
     if (opts.printOnly)
         return { ...result, dryRun: true };
     mkdirSync(join(env.home, '.local', 'bin'), { recursive: true });
@@ -96,6 +136,8 @@ export function runTriggerInstall(env, opts) {
         if (!existsSync(f.file))
             throw new Error(`shortcuts sign produced no file for ${f.name}`);
     }
+    if (opts.dev)
+        result.dev = devSettings(env, opts.dev, false);
     if (opts.open)
         for (const f of files)
             env.run('open', [f.file]);

@@ -57,6 +57,8 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 The launcher finds the newest Attache and archivist install each run, so a plugin update needs nothing; rerun `ofo trigger-install` only if the launcher itself changes.
 
+**Testing before release, or on a dev machine running a clone.** A Shortcut cannot pass environment variables, and the plugin cache may hold an older Attache without `end-of-day`. `ofo trigger-install --dev` (run from the clone) writes `~/.config/attache/trigger.env` with `ATTACHE_OFO=<this ofo>`; the launcher reads that file (plain `KEY=value` lines, parsed, never run; only `ATTACHE_OFO`, `VAULT_WRITE` and `ATTACHE_VAULT`, default `Notes`, are read; environment variables win). `ofo trigger-install --no-dev` removes the line. `~/.local/bin/attache-trigger --resolve` prints each value and whether it came from the env, the file or the cache.
+
 ## Changelog
 
 | Version | Changes |

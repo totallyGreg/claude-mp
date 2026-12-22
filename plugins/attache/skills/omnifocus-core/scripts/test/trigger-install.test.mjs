@@ -91,3 +91,49 @@ test('a signing failure is reported and leaves no half-built file', () => {
 test('unknown flags are rejected', () => {
   assert.equal(fake().run('--bogus').status, 1);
 });
+
+// --dev / --no-dev: ~/.config/attache/trigger.env points the launcher at the ofo this ran from.
+const SETTINGS = (h) => join(h, '.config', 'attache', 'trigger.env');
+
+test('--dev writes ATTACHE_OFO = this ofo; the launcher then resolves it from the file', () => {
+  const f = fake();
+  const out = JSON.parse(f.run('--dev').stdout);
+  assert.equal(out.dev.state, 'written');
+  assert.equal(out.dev.ofo, ofo);
+  assert.equal(readFileSync(SETTINGS(f.home), 'utf8'), `ATTACHE_OFO=${ofo}\n`);
+  const r = spawnSync(DEST(f.home), ['--resolve'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: f.home, ATTACHE_CACHE: join(f.root, 'none') } });
+  assert.match(r.stdout, new RegExp(`ofo=${ofo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(file\\)`));
+});
+
+test('--dev again changes nothing; other settings lines are kept; an old ATTACHE_OFO is replaced', () => {
+  const f = fake();
+  mkdirSync(dirname(SETTINGS(f.home)), { recursive: true });
+  writeFileSync(SETTINGS(f.home), '# mine\nATTACHE_VAULT=Work\nATTACHE_OFO=/old/ofo\n');
+  assert.equal(JSON.parse(f.run('--dev').stdout).dev.state, 'written');
+  assert.equal(readFileSync(SETTINGS(f.home), 'utf8'), `# mine\nATTACHE_VAULT=Work\nATTACHE_OFO=${ofo}\n`);
+  assert.equal(JSON.parse(f.run('--dev').stdout).dev.state, 'unchanged');
+});
+
+test('--no-dev removes the line (the file too when nothing else is in it); absent is fine', () => {
+  const f = fake();
+  assert.equal(JSON.parse(f.run('--no-dev').stdout).dev.state, 'absent');
+  f.run('--dev');
+  assert.equal(JSON.parse(f.run('--no-dev').stdout).dev.state, 'removed');
+  assert.ok(!existsSync(SETTINGS(f.home)));
+  writeFileSync(SETTINGS(f.home), 'ATTACHE_VAULT=Work\nATTACHE_OFO=/x\n');
+  assert.equal(JSON.parse(f.run('--no-dev').stdout).dev.state, 'removed');
+  assert.equal(readFileSync(SETTINGS(f.home), 'utf8'), 'ATTACHE_VAULT=Work\n');
+});
+
+test('--dev --print says what it would do and writes no settings', () => {
+  const f = fake();
+  const out = JSON.parse(f.run('--dev', '--print').stdout);
+  assert.equal(out.dev.state, 'written');
+  assert.ok(!existsSync(SETTINGS(f.home)));
+});
+
+test('without --dev the settings file is never touched', () => {
+  const f = fake();
+  f.run();
+  assert.ok(!existsSync(join(f.home, '.config')));
+});

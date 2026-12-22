@@ -940,11 +940,16 @@ const REAL_INSTALL_ENV = {
  */
 function cmdTriggerInstall(args) {
     let printOnly = false, open = false;
+    let dev;
     for (const a of args) {
         if (a === '--print')
             printOnly = true;
         else if (a === '--open')
             open = true;
+        else if (a === '--dev')
+            dev = 'on';
+        else if (a === '--no-dev')
+            dev = 'off';
         else
             die('Unknown flag: ' + a);
     }
@@ -952,6 +957,7 @@ function cmdTriggerInstall(args) {
         const result = runTriggerInstall({
             home: process.env['OFO_HOME'] || homedir(),
             launcherSource: join(__dirname, '..', 'attache-trigger'),
+            ofoPath: join(__dirname, '..', 'ofo'),
             shortcutsBin: process.env['OFO_SHORTCUTS_BIN'] || 'shortcuts',
             run(cmd, cmdArgs) {
                 try {
@@ -964,7 +970,7 @@ function cmdTriggerInstall(args) {
             },
             uuid: defaultUuid,
             now: () => new Date(),
-        }, { printOnly, open });
+        }, { printOnly, open, ...(dev ? { dev } : {}) });
         process.stdout.write(JSON.stringify(result) + '\n');
     }
     catch (e) {
@@ -1195,10 +1201,12 @@ Commands:
                                     its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
                                     reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
                                     --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
-  trigger-install [--print] [--open] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher to
+  trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher to
                                     ~/.local/bin/attache-trigger (a different one is backed up), builds the two Shortcuts ("Attache End of Day",
                                     "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
                                     that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
+                                    --dev: write ~/.config/attache/trigger.env so the launcher uses THIS ofo (a clone, or a release not yet in
+                                    the plugin cache): the Shortcuts can be tested before release. --no-dev removes that line again.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call

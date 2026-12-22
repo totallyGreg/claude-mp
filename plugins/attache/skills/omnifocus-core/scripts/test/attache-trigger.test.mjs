@@ -32,8 +32,8 @@ test('--resolve picks the newest version by number: 13.10.0 over 13.9.0 and 13.2
   const c = fakeCache(['13.9.0', '13.10.0', '13.2.0'], ['2.8.1', '2.10.0'], DONE);
   const r = run(c, ['--resolve']);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, new RegExp(`ofo=${c.cache}/attache/13\\.10\\.0/skills/omnifocus-core/scripts/ofo\\n`));
-  assert.match(r.stdout, new RegExp(`vault-write=${c.cache}/archivist/2\\.10\\.0/bin/vault-write\\n`));
+  assert.match(r.stdout, new RegExp(`ofo=${c.cache}/attache/13\\.10\\.0/skills/omnifocus-core/scripts/ofo \\(cache\\)\n`));
+  assert.match(r.stdout, new RegExp(`vault-write=${c.cache}/archivist/2\\.10\\.0/bin/vault-write \\(cache\\)\n`));
   assert.match(r.stdout, /node=\S+\n/);
   assert.equal(c.log(), '', '--resolve runs nothing');
 });
@@ -50,7 +50,7 @@ test('ATTACHE_OFO and VAULT_WRITE override the cache', () => {
   const r = run(c, ['end-of-day'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' });
   assert.equal(r.status, 0);
   assert.match(c.log(), /^mine end-of-day /);
-  assert.match(run(c, ['--resolve'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' }).stdout, /ofo=.*my-ofo\n[^]*vault-write=\/x\/vault-write/);
+  assert.match(run(c, ['--resolve'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' }).stdout, /ofo=.*my-ofo \(env\)\n[^]*vault-write=\/x\/vault-write \(env\)/);
 });
 
 test('end-of-day runs the one command with the cache vault-write; one line, exit 0', () => {
@@ -98,4 +98,56 @@ test('no ofo in the cache, and an unknown subcommand: a line, exit 0', () => {
   const u = run(c, ['bogus']);
   assert.equal(u.status, 0);
   assert.match(u.stdout, /usage: end-of-day \| weekly-review \| --resolve/);
+});
+
+// The settings file ~/.config/attache/trigger.env: parsed, never sourced; env wins; only three keys.
+const conf = (c, text) => { const d = join(c.home, '.config', 'attache'); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'trigger.env'), text); };
+const resolved = (c, env) => Object.fromEntries(run(c, ['--resolve'], env).stdout.trim().split('\n').map((l) => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
+
+test('settings file: comments, blanks, quotes, spaces, ~/ and unknown keys', () => {
+  const c = fakeCache(['13.9.0'], ['2.8.1'], DONE);
+  conf(c, [
+    '# a comment', '', '   ', 'ATTACHE_OFO = "/dev/ofo with space"  ', "VAULT_WRITE='/dev/vw'", 'ATTACHE_VAULT=Work Notes',
+    'PATH=/evil', 'ATTACHE_CACHE=/evil', 'export ATTACHE_VAULT=nope', '#ATTACHE_VAULT=commented',
+  ].join('\n') + '\n');
+  const r = resolved(c);
+  assert.equal(r['ofo'], '/dev/ofo with space (file)');
+  assert.equal(r['vault-write'], '/dev/vw (file)');
+  assert.equal(r['vault'], 'Work Notes (file)');
+  assert.match(r['settings'], /\.config\/attache\/trigger\.env$/);
+  conf(c, 'ATTACHE_OFO=~/dev/ofo\n');
+  assert.equal(resolved(c)['ofo'], `${c.home}/dev/ofo (file)`);
+});
+
+test('settings file: injection is plain text, never run; the last line wins; no trailing newline is fine', () => {
+  const c = fakeCache(['13.9.0'], [], DONE);
+  const pwn = join(c.root, 'pwned');
+  conf(c, `ATTACHE_OFO=$(touch ${pwn})\nATTACHE_VAULT=\`touch ${pwn}\`; touch ${pwn}\nVAULT_WRITE=$HOME/x\nATTACHE_VAULT=Last`);
+  const r = resolved(c);
+  assert.equal(r['ofo'], `$(touch ${pwn}) (file)`);
+  assert.equal(r['vault-write'], '$HOME/x (file)', 'no variable expansion');
+  assert.equal(r['vault'], 'Last (file)');
+  run(c, ['end-of-day']);
+  assert.equal(existsSync(pwn), false, 'nothing in the file was executed');
+});
+
+test('precedence: environment over file over cache; an unset key falls back to the cache; ATTACHE_VAULT reaches ofo', () => {
+  const c = fakeCache(['13.9.0'], ['2.8.1'], DONE);
+  const mine = join(c.root, 'file-ofo'); exe(mine, '#!/bin/sh\necho "file $*" >> "' + c.root + '/log"\n' + DONE + '\n');
+  conf(c, `ATTACHE_OFO=${mine}\nATTACHE_VAULT=Work`);
+  let r = resolved(c);
+  assert.equal(r['ofo'], `${mine} (file)`);
+  assert.match(r['vault-write'], /archivist\/2\.8\.1\/bin\/vault-write \(cache\)$/);
+  run(c, ['end-of-day']);
+  assert.match(c.log(), /^file end-of-day --vault Work --summarize/);
+  r = resolved(c, { ATTACHE_OFO: '/env/ofo', ATTACHE_VAULT: 'Env' });
+  assert.equal(r['ofo'], '/env/ofo (env)');
+  assert.equal(r['vault'], 'Env (env)');
+  assert.equal(resolved(fakeCache(['13.9.0'], [], DONE))['vault'], 'Notes (default)');
+});
+
+test('an unreadable or absent settings file changes nothing: "settings=none"', () => {
+  const c = fakeCache(['13.9.0'], [], DONE);
+  assert.match(resolved(c)['settings'], /^none \(/);
+  assert.match(resolved(c)['ofo'], /13\.9\.0.*\(cache\)$/);
 });
