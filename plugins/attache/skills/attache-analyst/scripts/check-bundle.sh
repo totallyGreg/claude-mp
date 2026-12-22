@@ -39,9 +39,12 @@ fi
 
 # --- version bump: code changed vs the base ref => manifest version must change ---
 BASE="${CHECK_BUNDLE_BASE:-origin/main}"
-REPO="$(git -C "$COMMITTED" rev-parse --show-toplevel)"
-REL="$(git -C "$COMMITTED" rev-parse --show-prefix)"
-REL="${REL%/}"
+# Resolve paths physically, not via `rev-parse --show-prefix`: inside a git hook GIT_DIR is set and
+# the prefix comes back empty, which would silently skip the check.
+COMMITTED="$(cd "$COMMITTED" && pwd -P)"
+REPO="$(cd "$COMMITTED" && env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE git rev-parse --show-toplevel)"
+REPO="$(cd "$REPO" && pwd -P)"
+REL="${COMMITTED#"$REPO"/}"
 if ! git -C "$REPO" cat-file -e "${BASE}:${REL}/manifest.json" 2>/dev/null; then
   echo "check-bundle: skipping the version-bump check — no ${REL}/manifest.json at ${BASE} (set CHECK_BUNDLE_BASE)." >&2
   exit 0
