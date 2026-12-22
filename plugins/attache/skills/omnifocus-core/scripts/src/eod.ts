@@ -7,6 +7,7 @@
  * Needs you tomorrow, Usage, unknown subsections) and replaces only "### Closed today".
  */
 import { isRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
+import { listBlock, scalarBlock, mergeBlocks, type KeyBlock } from './frontmatter.js';
 
 export const SECTION_HEADING = '## 🌒 Evening Wind Down';
 export const SUMMARY_PLACEHOLDER = '> [!ai]- Summary\n> none yet';
@@ -55,93 +56,61 @@ const plural = (n: number): string => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 /** Routine work: carries the routine tag (Routine🔁; tag only, a repeat rule alone does not count). Not part of the day's history. */
 function routine(i: { name: string; tags?: string[] }, tag: string | string[]): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
 
-export function buildRecord(date: string, data: DayData, excludeTag: string | string[] = DEFAULT_EXCLUDE_TAG): EodRecord {
-  const projects = data.projects?.filter((p) => !routine(p, excludeTag));
+/** The counts and lists both the day and the week report, routine work out, a completed project counted once (as a project). */
+export interface Summary {
+  tasks: DoneTask[];
+  projects_completed?: string[];
+  dropped_count?: number;
+  projects_dropped_count?: number;
+}
+
+export function summarize(data: DayData, excludeTag: string | string[] = DEFAULT_EXCLUDE_TAG): Summary {
   const doneProjectIds = new Set((data.projects ?? []).map((p) => p.id));
   const tasks = data.tasks
     .filter((t) => !routine(t, excludeTag) && !doneProjectIds.has(t.id))
     .sort((a, b) => a.completionDate.localeCompare(b.completionDate) || a.name.localeCompare(b.name));
+  const out: Summary = { tasks };
+  if (data.projects) {
+    const seen = new Set<string>();
+    out.projects_completed = data.projects.filter((p) => !routine(p, excludeTag) && !seen.has(p.id) && seen.add(p.id))
+      .sort((a, b) => a.completionDate.localeCompare(b.completionDate) || a.name.localeCompare(b.name))
+      .map((p) => `${localDate(new Date(p.completionDate))} ${SEP} ${oneLine(p.name)}`);
+  }
+  if (data.droppedTasks) out.dropped_count = data.droppedTasks.filter((t) => !routine(t, excludeTag)).length;
+  if (data.droppedProjects) out.projects_dropped_count = data.droppedProjects.filter((p) => !routine(p, excludeTag)).length;
+  return out;
+}
 
-  const closed: Closed[] = tasks.map((t) => ({ time: localTime(new Date(t.completionDate)), project: t.project || 'Inbox', task: oneLine(t.name), id: t.id }));
+export function buildRecord(date: string, data: DayData, excludeTag: string | string[] = DEFAULT_EXCLUDE_TAG): EodRecord {
+  const s = summarize(data, excludeTag);
+  const closed: Closed[] = s.tasks.map((t) => ({ time: localTime(new Date(t.completionDate)), project: t.project || 'Inbox', task: oneLine(t.name), id: t.id }));
   const counts = new Map<string, number>();
   for (const c of closed) counts.set(c.project, (counts.get(c.project) ?? 0) + 1);
   const wins = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([p, n]) => `${oneLine(p)} ${SEP} ${plural(n)}`);
 
   const rec: EodRecord = { date, wins, completed_count: closed.length, closed };
-  if (projects) {
-    rec.projects_completed = [...projects]
-      .sort((a, b) => a.completionDate.localeCompare(b.completionDate))
-      .map((p) => `${localDate(new Date(p.completionDate))} ${SEP} ${oneLine(p.name)}`);
-  }
-  if (data.droppedTasks) rec.dropped_count = data.droppedTasks.filter((t) => !routine(t, excludeTag)).length;
-  if (data.droppedProjects) rec.projects_dropped_count = data.droppedProjects.filter((p) => !routine(p, excludeTag)).length;
+  if (s.projects_completed) rec.projects_completed = s.projects_completed;
+  if (s.dropped_count !== undefined) rec.dropped_count = s.dropped_count;
+  if (s.projects_dropped_count !== undefined) rec.projects_dropped_count = s.projects_dropped_count;
   return rec;
 }
 
 // --- Frontmatter ---
-
-const q = (s: string): string => '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
 
 /** The managed keys as YAML lines, in contract order; keys without a source are not rendered. */
 export function renderKeys(rec: EodRecord): string {
   return keyBlocks(rec).map((b) => b.lines.join('\n')).join('\n');
 }
 
-interface KeyBlock { key: string; lines: string[] }
-function list(key: string, items: string[]): KeyBlock {
-  return { key, lines: items.length ? [`${key}:`, ...items.map((i) => `  - ${q(i)}`)] : [`${key}: []`] };
-}
 function keyBlocks(rec: EodRecord): KeyBlock[] {
-  const out: KeyBlock[] = [list('wins', rec.wins), { key: 'completed_count', lines: [`completed_count: ${rec.completed_count}`] }];
-  if (rec.projects_completed) out.push(list('projects_completed', rec.projects_completed));
-  if (rec.dropped_count !== undefined) out.push({ key: 'dropped_count', lines: [`dropped_count: ${rec.dropped_count}`] });
-  if (rec.projects_dropped_count !== undefined) out.push({ key: 'projects_dropped_count', lines: [`projects_dropped_count: ${rec.projects_dropped_count}`] });
+  const out: KeyBlock[] = [listBlock('wins', rec.wins), scalarBlock('completed_count', rec.completed_count)];
+  if (rec.projects_completed) out.push(listBlock('projects_completed', rec.projects_completed));
+  if (rec.dropped_count !== undefined) out.push(scalarBlock('dropped_count', rec.dropped_count));
+  if (rec.projects_dropped_count !== undefined) out.push(scalarBlock('projects_dropped_count', rec.projects_dropped_count));
   return out;
 }
 
-function frontmatterEnd(lines: string[]): number {
-  if (lines[0]?.trim() !== '---') throw new Error('the note has no frontmatter on line 1');
-  const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
-  if (end < 0) throw new Error('the note frontmatter is not closed');
-  return end;
-}
-
-/** Index range [start, stop) of a top-level key and its block-list lines, or null. */
-function keyRange(lines: string[], end: number, key: string): [number, number] | null {
-  const start = lines.findIndex((l, i) => i > 0 && i < end && (l === key + ':' || l.startsWith(key + ':')) && /^[^\s-]/.test(l) && l.slice(key.length).startsWith(':'));
-  if (start < 0) return null;
-  let stop = start + 1;
-  while (stop < end && /^(\s+\S|-\s)/.test(lines[stop] as string)) stop++;
-  return [start, stop];
-}
-
-/** Set a top-level scalar key (replace in place, or add before the closing ---). */
-export function setScalar(note: string, key: string, value: string): string {
-  const lines = note.split('\n');
-  const end = frontmatterEnd(lines);
-  const r = keyRange(lines, end, key);
-  const line = `${key}: ${value}`;
-  if (r) lines.splice(r[0], r[1] - r[0], line); else lines.splice(end, 0, line);
-  return lines.join('\n');
-}
-
-export function mergeFrontmatter(note: string, rec: EodRecord): string {
-  const lines = note.split('\n');
-  let end = frontmatterEnd(lines);
-  let anchor = end; // a missing key goes after the previous managed key, else before the closing ---
-  for (const b of keyBlocks(rec)) {
-    const r = keyRange(lines, end, b.key);
-    if (r) {
-      lines.splice(r[0], r[1] - r[0], ...b.lines);
-      anchor = r[0] + b.lines.length;
-    } else {
-      lines.splice(anchor, 0, ...b.lines);
-      anchor += b.lines.length;
-    }
-    end = frontmatterEnd(lines);
-  }
-  return lines.join('\n');
-}
+export function mergeFrontmatter(note: string, rec: EodRecord): string { return mergeBlocks(note, keyBlocks(rec)); }
 
 // --- Section ---
 

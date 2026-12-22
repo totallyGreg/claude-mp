@@ -18,6 +18,6 @@
     "declaration": false,
     "sourceMap": false
   },
-  "include": ["ofo-cli.ts", "eod.ts", "eod-write.ts", "eod-vault.ts", "ai-check.ts", "plugin-install.ts", "ofo-contract.d.ts"],
+  "include": ["ofo-cli.ts", "eod.ts", "eod-write.ts", "eod-vault.ts", "frontmatter.ts", "weekly.ts", "weekly-write.ts", "ai-check.ts", "plugin-install.ts", "ofo-contract.d.ts"],
   "exclude": ["node_modules"]
 }

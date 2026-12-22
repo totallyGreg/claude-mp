@@ -4,7 +4,8 @@
  * Rerun-safe: keys are replaced in place, the section is merged, and nothing is written when nothing changed.
  */
 import { createHash } from 'crypto';
-import { SECTION_HEADING, applySection, currentSection, mergeFrontmatter, renderSection, sectionBounds, setScalar, localDate, type EodRecord } from './eod.js';
+import { SECTION_HEADING, applySection, currentSection, mergeFrontmatter, renderSection, sectionBounds, localDate, type EodRecord } from './eod.js';
+import { setScalar } from './frontmatter.js';
 
 export interface NoteIO {
   /** The note's text, or null when it does not exist. */
