@@ -74,3 +74,31 @@ test('a missing base ref skips with a warning instead of failing', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stderr, /skip/i);
 });
+
+// Pre-commit hook path: CHECK_BUNDLE_STAGED=1 compares the staged bundle with HEAD.
+test('hook path: staged code change without a staged bump fails', () => {
+  const f = fixture();
+  probe(f.bundle);
+  git(f.repo, 'add', '-A');
+  const r = f.check({ CHECK_BUNDLE_STAGED: '1' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /manifest\.json/);
+});
+
+test('hook path: staged code change with a staged bump passes', () => {
+  const f = fixture();
+  probe(f.bundle);
+  bump(f.bundle);
+  git(f.repo, 'add', '-A');
+  const r = f.check({ CHECK_BUNDLE_STAGED: '1' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('hook path: a bump left unstaged does not count', () => {
+  const f = fixture();
+  probe(f.bundle);
+  git(f.repo, 'add', '-A');
+  bump(f.bundle);
+  const r = f.check({ CHECK_BUNDLE_STAGED: '1' });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+});

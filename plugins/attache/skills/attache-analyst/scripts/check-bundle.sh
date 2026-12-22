@@ -6,6 +6,7 @@
 # Then, when the bundle's code differs from the base ref's copy, manifest.json's version must differ
 # too (OmniFocus reloads a plug-in only when the version changes). Base: $CHECK_BUNDLE_BASE, default
 # origin/main (a missing ref skips this check with a warning; set HEAD for a strict per-commit check).
+# CHECK_BUNDLE_STAGED=1 compares the staged (index) bundle instead of the working tree (pre-commit hook).
 # Test hooks: CHECK_BUNDLE_DIR (bundle path), CHECK_BUNDLE_VERSION_ONLY=1 (skip the rebuild check).
 set -euo pipefail
 
@@ -44,6 +45,11 @@ REL="${REL%/}"
 if ! git -C "$REPO" cat-file -e "${BASE}:${REL}/manifest.json" 2>/dev/null; then
   echo "check-bundle: skipping the version-bump check — no ${REL}/manifest.json at ${BASE} (set CHECK_BUNDLE_BASE)." >&2
   exit 0
+fi
+if [ "${CHECK_BUNDLE_STAGED:-}" = 1 ]; then
+  mkdir -p "${TMP}/staged"
+  git -C "$REPO" archive "$(git -C "$REPO" write-tree)" "$REL" | tar -x -C "${TMP}/staged"
+  COMMITTED="${TMP}/staged/${REL}"
 fi
 mkdir -p "${TMP}/base"
 git -C "$REPO" archive "${BASE}" "$REL" | tar -x -C "${TMP}/base"
