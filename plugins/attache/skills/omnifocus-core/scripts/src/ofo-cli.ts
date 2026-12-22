@@ -17,7 +17,7 @@ import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } fro
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
 import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
-import { writeDay, dailyNotePath } from './eod-write.js';
+import { writeDay, dailyNotePath, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
 import { buildWeekRecord, weekRange, weekNotePath, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek } from './weekly-write.js';
@@ -1563,12 +1563,15 @@ function cmdEndOfDay(args: string[]): void {
 
   // --print: exactly what --write would leave, merged with the current note when it can be read
   const note = dailyNotePath(date);
-  let current: string | null = null, state = 'not read';
+  let current: string | null = null, state = 'not read', lint = '';
   try {
     const session = openVault(vault);
-    try { current = session.io.read(note); state = current === null ? 'missing (--write needs --create)' : 'exists'; } finally { session.close(); }
+    try {
+      current = session.io.read(note); state = current === null ? 'missing (--write needs --create)' : 'exists';
+      lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec)));
+    } finally { session.close(); }
   } catch (e) { state = 'not read: ' + (e instanceof Error ? e.message : String(e)); }
-  process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
+  process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
 }
 
 function cmdWeeklyReview(args: string[]): void {
@@ -1617,7 +1620,8 @@ function cmdWeeklyReview(args: string[]): void {
       process.stdout.write(JSON.stringify({ success: true, ...rec }, null, 2) + '\n');
     } else {
       // --print: the four keys exactly as --write would leave them in the note (read-only)
-      process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(text, rec))}\n`);
+      const lint = lintHeader(introducedLint(session.io, note, text, mergeWeek(text, rec)));
+      process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(text, rec))}\n`);
     }
   } catch (e) {
     die(e instanceof Error ? e.message : String(e));

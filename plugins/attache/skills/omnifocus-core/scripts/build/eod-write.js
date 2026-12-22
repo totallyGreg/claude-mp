@@ -4,10 +4,60 @@
  * Rerun-safe: keys are replaced in place, the section is merged, and nothing is written when nothing changed.
  */
 import { createHash } from 'crypto';
-import { SECTION_HEADING, applySection, currentSection, mergeFrontmatter, renderSection, sectionBounds, localDate } from './eod.js';
+import { applySection, currentSection, mergeFrontmatter, renderKeys, renderSection, localDate } from './eod.js';
 import { setScalar } from './frontmatter.js';
+/** Lint errors a write of `after` over `before` would introduce (the guard ignores ones already in the note, so does this). */
+export function introducedLint(io, note, before, after) {
+    if (!io.lint)
+        return [];
+    const old = before === null ? [] : io.lint(note, before);
+    const key = (m) => m.replace(/^line \d+: /, '');
+    const budget = new Map();
+    for (const m of old)
+        budget.set(key(m), (budget.get(key(m)) ?? 0) + 1);
+    return io.lint(note, after).filter((m) => { const n = budget.get(key(m)) ?? 0; if (n)
+        budget.set(key(m), n - 1); return !n; });
+}
 export const dailyNotePath = (date) => `500 ♽ Cycles/520 🌄 Days/${date.slice(0, 4)}/${date}.md`;
 export const sha256 = (s) => createHash('sha256').update(s, 'utf-8').digest('hex');
+/**
+ * The hash vault-write accepts as `--base` that survives a `date modified` change: it hashes the text without
+ * that frontmatter key and without trailing whitespace (vault-write's stable_text; its default ignore_drift_keys).
+ * Obsidian's save hook (Linter) bumps that key at any moment, so the plain sha256 would refuse a write that changed nothing else.
+ */
+export function stableSha(text) {
+    const lines = text.split(/\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/).map((l) => l.replace(/\s+$/, ''));
+    if (lines.length && lines[0] === '---') {
+        const end = lines.indexOf('---', 1);
+        if (end > 0)
+            lines.splice(0, end, '---', ...lines.slice(1, end).filter((l) => !l.startsWith('date modified:')));
+    }
+    while (lines.length && !lines[lines.length - 1])
+        lines.pop();
+    return sha256(lines.join('\n') + '\n');
+}
+/**
+ * Compute the whole new note from the text just read and write it with ONE guarded apply. When vault-write reports
+ * drift (the note changed after the read, e.g. a save by Obsidian), read it again and rebuild from the fresh text, once.
+ * Returns what changed (empty: nothing written).
+ */
+export function applyWhole(io, note, text, build) {
+    for (let attempt = 0;; attempt++) {
+        const { next, wrote } = build(text);
+        if (norm(next) === norm(text))
+            return [];
+        try {
+            io.apply(note, next, { base: stableSha(text) });
+            return wrote;
+        }
+        catch (e) {
+            const fresh = attempt === 0 && /\bdrift:/.test(e instanceof Error ? e.message : String(e)) ? io.read(note) : null;
+            if (fresh === null)
+                throw e;
+            text = fresh;
+        }
+    }
+}
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** The 🌄 New Day template fills Month/Quarter/Year and the Yesterday/Tomorrow line from today; correct them for `date`. */
 export function fixNewDay(note, date) {
@@ -34,25 +84,27 @@ export function writeDay(io, rec, opts) {
             throw new Error(`Creating ${note} from the 🌄 New Day template did not produce the note. Check that the template exists in vault "${opts.vault}" and Templater is enabled there.`);
         created = true;
     }
-    const wrote = [];
-    let next = mergeFrontmatter(text, rec);
+    const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created));
+    return { note, created, wrote };
+}
+/** The whole new daily note from the note as read: keys merged, the section rebuilt (or appended). `wrote` names what changed. */
+export function buildDay(cur, rec, created) {
+    let next = mergeFrontmatter(cur, rec);
     if (created)
         next = fixNewDay(next, rec.date);
-    const hadSection = sectionBounds(next, SECTION_HEADING) !== null;
-    if (!hadSection)
-        next = applySection(next, renderSection(rec, null));
-    if (next !== text) {
-        io.apply(note, next, { base: sha256(text) });
-        wrote.push(hadSection ? 'frontmatter' : 'frontmatter+section');
-        text = next;
-    }
-    if (hadSection) {
-        const cur = currentSection(text);
-        const sec = renderSection(rec, cur);
-        if (norm(sec) !== norm(cur)) {
-            io.apply(note, sec, { base: sha256(text), section: SECTION_HEADING });
-            wrote.push('section');
-        }
-    }
-    return { note, created, wrote };
+    const keys = next !== cur;
+    const before = next;
+    const existing = currentSection(next);
+    next = applySection(next, renderSection(rec, existing));
+    if (existing === null)
+        return { next, wrote: ['frontmatter+section'] };
+    return { next, wrote: [...(keys ? ['frontmatter'] : []), ...(norm(next) !== norm(before) ? ['section'] : [])] };
+}
+/** The note as --write would leave it, for a preview; a missing note is previewed as keys plus section. */
+export function previewDay(current, rec) {
+    return current === null ? `---\n${renderKeys(rec)}\n---\n\n${renderSection(rec, null)}` : buildDay(current, rec, false).next;
+}
+/** The preview's top lines when the guard would refuse the write; '' when the text lints clean. */
+export function lintHeader(errors) {
+    return errors.length ? `LINT ERRORS (vault-write would refuse --write):\n${errors.map((e) => '  - ' + e).join('\n')}\n\n` : '';
 }

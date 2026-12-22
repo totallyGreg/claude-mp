@@ -3,7 +3,7 @@
  * vault-write is bound to one vault by its config (vault_path); for any other vault a temporary copy of
  * that config with vault_path swapped is passed through ARCHIVIST_LOCAL_MD, so zones and rules stay the user's.
  */
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
@@ -45,12 +45,12 @@ export function openVault(vault, env = process.env) {
             const p = join(root, note);
             return existsSync(p) ? readFileSync(p, 'utf-8') : null;
         },
-        apply(note, content, { base, section }) {
+        apply(note, content, { base }) {
             if (!tmp)
                 tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
             const src = join(tmp, 'content.md');
             writeFileSync(src, content);
-            const args = ['apply', note, '--from', src, '--base', base, ...(section ? ['--section', section] : [])];
+            const args = ['apply', note, '--from', src, '--base', base];
             const out = run(vw, args, vwEnv);
             let res = {};
             try {
@@ -59,6 +59,23 @@ export function openVault(vault, env = process.env) {
             catch { /* not JSON: trust the exit code */ }
             if (res.ok === false)
                 throw new Error('vault-write refused: ' + (res.error ?? out));
+        },
+        lint(note, content) {
+            if (!tmp)
+                tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+            const src = join(tmp, 'check.md');
+            writeFileSync(src, content);
+            const r = spawnSync(vw, ['check', src, '--as', note], { encoding: 'utf-8', env: vwEnv });
+            let res = {};
+            try {
+                res = JSON.parse(r.stdout);
+            }
+            catch { /* fall through */ }
+            if (res.ok === false && Array.isArray(res.errors))
+                return res.errors;
+            if (r.status !== 0)
+                return [`vault-write check could not run: ${res.detail ?? res.error ?? (r.stderr || r.stdout || `exit ${r.status}`).trim()}`];
+            return [];
         },
         createFromTemplate(note) {
             run('obsidian', [`vault=${vault}`, 'templater:create-from-template', `template=${TEMPLATE}`, `file=${note}`], env);

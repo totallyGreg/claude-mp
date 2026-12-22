@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWeekRecord, weekRange, isoWeekOf, isoWeekRange, rangeBounds, mergeWeek, weekKeysOf, weekNotePath } from '../build/weekly.js';
 import { writeWeek } from '../build/weekly-write.js';
-import { sha256 } from '../build/eod-write.js';
+import { sha256, stableSha } from '../build/eod-write.js';
 
 const at = (d, h = 9, m = 0) => new Date(2026, 11, d, h, m).toISOString();
 const task = (id, d, o = {}) => ({ id, name: o.name ?? 'Task ' + id, project: 'P', completionDate: at(d, o.h ?? 9), tags: o.tags ?? [], repeating: !!o.repeating });
@@ -130,7 +130,7 @@ test('existing keys are replaced in place, never appended twice', () => {
 
 function memoryIO(files) {
   const calls = [];
-  return { calls, files, read: (n) => files[n] ?? null, apply(n, c, { base }) { if (sha256(files[n]) !== base) throw new Error('drift'); files[n] = c; calls.push(n); } };
+  return { calls, files, read: (n) => files[n] ?? null, apply(n, c, { base }) { if (sha256(files[n]) !== base && stableSha(files[n]) !== base) throw new Error('drift'); files[n] = c; calls.push(n); } };
 }
 
 test('write fails clearly when the week note is missing, and never creates it', () => {
@@ -149,4 +149,19 @@ test('write twice: one copy of each key; the second run writes nothing', () => {
   assert.equal(io.files[weekNotePath('2026-W51')], after);
   assert.equal(io.calls.length, 1);
   assert.equal(weekKeysOf(after), 'completed_count: 1\ndropped_count: 0\nprojects_dropped_count: 0\nprojects_completed:\n  - "2026-12-16 · Real"');
+});
+
+test('weekly: a date-modified bump after the read lands in one write; a real drift is retried once from the fresh text', () => {
+  const stamped = NOTE.replace('---\n', '---\ndate modified: 2026-12-14T08:00:00+01:00\n');
+  const path = weekNotePath('2026-W51');
+  const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [task('a', 15)], projects: [], droppedTasks: [], droppedProjects: [] });
+  const io = memoryIO({ [path]: stamped });
+  const read = io.read; let first = true;
+  io.read = (n) => { const t = read(n); if (first) { first = false; io.files[n] = io.files[n].replace(/date modified:.*/, 'date modified: 2026-12-14T23:00:00+01:00'); } return t; };
+  assert.deepEqual(writeWeek(io, rec, 'Notes').wrote, ['frontmatter']);
+  assert.equal(io.calls.length, 1);
+  const io2 = memoryIO({ [path]: NOTE }); const apply = io2.apply; let n = 0;
+  io2.apply = (p, c, o) => { if (n++ === 0) io2.files[p] += 'human edit\n'; try { apply(p, c, o); } catch { throw new Error('vault-write apply failed: drift: changed since --base'); } };
+  assert.deepEqual(writeWeek(io2, rec, 'Notes').wrote, ['frontmatter']);
+  assert.ok(io2.files[path].includes('human edit') && /^completed_count: 1$/m.test(io2.files[path]));
 });
