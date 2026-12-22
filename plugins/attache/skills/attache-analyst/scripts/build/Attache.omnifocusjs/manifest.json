@@ -1,6 +1,6 @@
 {
   "identifier": "com.totallytools.omnifocus.attache",
-  "version": "2.62.0",
+  "version": "2.62.1",
   "defaultLocale": "en",
   "author": "totally-tools",
   "description": "Attache — your quiet diplomatic aide for GTD in OmniFocus. AI-powered daily and weekly reviews, project analysis, system discovery with persistent memory. Requires macOS 26+ for Apple Intelligence features.",
@@ -106,6 +106,7 @@
     {"identifier": "preferencesManager"},
     {"identifier": "applyForm"},
     {"identifier": "hierarchyAnalysis"},
-    {"identifier": "aiSchemas"}
+    {"identifier": "aiSchemas"},
+    {"identifier": "returnUrl"}
   ]
 }

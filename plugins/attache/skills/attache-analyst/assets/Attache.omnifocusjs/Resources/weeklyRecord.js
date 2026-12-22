@@ -17,7 +17,8 @@
 
     const action = new PlugIn.Action(async function(selection, sender) {
         try {
-            const back = encodeURIComponent("omnifocus:///");
+            // A bare "omnifocus:///" makes OmniFocus alert "Invalid URL"; returnUrl always gives a path.
+            const back = encodeURIComponent(this.plugIn.library("returnUrl").forWindow());
             const url = URL.fromString(
                 "shortcuts://x-callback-url/run-shortcut?name=" + encodeURIComponent(SHORTCUT) +
                 "&x-success=" + back + "&x-error=" + back
