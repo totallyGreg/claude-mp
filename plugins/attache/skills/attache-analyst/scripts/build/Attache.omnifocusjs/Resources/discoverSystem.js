@@ -85,7 +85,7 @@
         } catch (aiError) {
           // AI enhancement failed, continue with rule-based results
           console.error('AI enhancement failed:', aiError)
-          systemMap.aiError = aiError.message
+          systemMap.aiError = fmUtils.unavailableLine(aiError)
         }
       }
 
@@ -226,7 +226,10 @@
     }
 
     try {
-      prefsManager.write(systemMap)
+      // The failed-AI line is for the report only; never cache it in the map.
+      const cached = Object.assign({}, systemMap)
+      delete cached.aiError
+      prefsManager.write(cached)
       const successAlert = new Alert(
         'System Map Saved',
         'The discovered system map is now cached. Convention-dependent actions (Quick Organize, Monthly Review, Health Check) will read from it.'

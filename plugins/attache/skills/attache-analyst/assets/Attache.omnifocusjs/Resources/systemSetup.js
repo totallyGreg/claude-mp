@@ -100,6 +100,7 @@
             let systemMap = discovery.discoverSystem({ depth: depth, waitingPatterns: metrics.WAITING_PATTERNS });
 
             // AI enhancement if requested and available
+            let aiLine = "";
             if (useAI && fmUtils.isAvailable()) {
                 try {
                     const session = fmUtils.createSession();
@@ -107,6 +108,7 @@
                     systemMap = discovery.mergeAIInsights(systemMap, aiInsights);
                 } catch (aiError) {
                     console.error("AI enhancement failed:", aiError);
+                    aiLine = fmUtils.unavailableLine(aiError);
                 }
             }
 
@@ -114,7 +116,7 @@
             prefsManager.write(systemMap);
 
             // Show summary
-            const summary = discovery.generateSummary(systemMap);
+            const summary = discovery.generateSummary(systemMap) + (aiLine ? "\n\n" + aiLine : "");
             const alert = new Alert("Setup",
                 summary + "\n\nSystem map cached for future use."
             );

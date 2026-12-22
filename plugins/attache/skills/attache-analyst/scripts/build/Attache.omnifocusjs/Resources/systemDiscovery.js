@@ -1086,6 +1086,10 @@ Focus on semantic understanding - what do these names MEAN to the user, not just
         lines.push(`**Discovery Mode:** ${systemMap.discoveryMode}`);
         lines.push(`**Schema Version:** ${systemMap.schemaVersion || "(legacy — pre-D7.2)"}`);
         lines.push(`**AI Enhanced:** ${systemMap.aiEnhanced ? "Yes" : "No"}`);
+        if (systemMap.aiError) {
+            lines.push("");
+            lines.push(`> ⚠️ **${systemMap.aiError}**`);
+        }
         lines.push("");
         lines.push("---");
         lines.push("");
@@ -1240,6 +1244,10 @@ Focus on semantic understanding - what do these names MEAN to the user, not just
         if (systemMap.recommendations?.length > 0) {
             lines.push("");
             lines.push(`${systemMap.recommendations.length} recommendations available`);
+        }
+        if (systemMap.aiError) {
+            lines.push("");
+            lines.push(systemMap.aiError);
         }
         return lines.join("\n");
     };

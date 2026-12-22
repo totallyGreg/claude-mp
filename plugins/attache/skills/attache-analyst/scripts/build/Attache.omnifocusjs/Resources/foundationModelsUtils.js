@@ -203,6 +203,15 @@
         const n = typeof value === "number" ? value : parseFloat(String(value));
         return isFinite(n) ? n : fallback;
     };
+    /**
+     * The one line every action shows when a model call fails, so a failure is never a quiet fallback.
+     * @param {Error|string|null} err - what the model call threw
+     * @returns {string} "AI unavailable: <error>"
+     */
+    lib.unavailableLine = function (err) {
+        const text = err && err.message ? err.message : (err ? String(err) : "unknown error");
+        return "AI unavailable: " + text;
+    };
     /** Boolean from a model answer (true, "true", "yes"); anything else is false. */
     lib.toBool = function (value) {
         return value === true || /^(true|yes)$/i.test(String(value).trim());

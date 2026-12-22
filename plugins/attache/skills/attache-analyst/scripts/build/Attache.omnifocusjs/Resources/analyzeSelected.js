@@ -74,8 +74,16 @@
 
       const results = []
 
+      let failure = null
       for (const task of tasks) {
-        const analysis = await askAnalysis(task, session, categorizedTags, fmUtils)
+        let analysis
+        try {
+          analysis = await askAnalysis(task, session, categorizedTags, fmUtils)
+        } catch (e) {
+          console.error(e)
+          failure = e
+          break   // the tasks analysed so far still show below
+        }
 
         // Defence-in-depth: even with prompt + schema-description constraint,
         // the model can still hallucinate tags. Post-filter to only tags that
@@ -101,6 +109,9 @@
           analysis: analysis,
         })
       }
+
+      if (failure) await new Alert('Analyze Selected', fmUtils.unavailableLine(failure)).show()
+      if (results.length === 0) return
 
       // Display Results (with apply-path)
       const applyForm = this.plugIn.library('applyForm')

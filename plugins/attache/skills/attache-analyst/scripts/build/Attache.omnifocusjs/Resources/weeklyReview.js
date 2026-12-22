@@ -62,7 +62,7 @@
    */
   const KINDS = [
     { key: 'waiting', match: /waiting/i, dest: 'waiting', insight: true,
-      detail: (f, cache) => waitingDetail(f, cache.waiting) },
+      detail: (f, cache) => waitingDetail(f, cache.waiting) + failureNote(cache, 'waiting') },
     { key: 'stalled', match: /stalled/i, dest: 'stalled',
       detail: f => f.stalled.length ? `Stalled (no next action): ${f.stalled.length}\n` + list(f.stalled.map(p => p.name)) +
         '\n\nGive each a next action, put it on hold, or drop it.' : 'No stalled projects.',
@@ -78,7 +78,8 @@
       detail: f => pastWeek(f) },
     { key: 'prioritize', match: /prioriti/i, dest: 'active', priorities: true,
       detail: (f, cache) => (cache.priorities && cache.priorities.length
-        ? '💡  Priorities for the week\n' + cache.priorities.map((p, i) => `${i + 1}. ${p}`).join('\n') + '\n\n' : '') + comingWeek(f) },
+        ? '💡  Priorities for the week\n' + cache.priorities.map((p, i) => `${i + 1}. ${p}`).join('\n') + '\n\n' : '') +
+        (failureNote(cache, 'priorities') ? failureNote(cache, 'priorities').trim() + '\n\n' : '') + comingWeek(f) },
     { key: 'plan', match: /weekly plan|forecast|coming week/i, dest: 'forecast',
       detail: f => comingWeek(f) },
     { key: 'inbox', match: /get clear|inbox|brain dump|reminders|capture/i, dest: 'group',
@@ -118,11 +119,11 @@
 
         const kind = current.kind
         if (kind && kind.insight && !('waiting' in cache) && fmUtils.isAvailable()) {
-          try { cache.waiting = await waitingInsight(fmUtils, f) } catch (e) { cache.waiting = null; console.error('Weekly Review insight:', e) }
+          try { cache.waiting = await waitingInsight(fmUtils, f) } catch (e) { cache.waiting = null; noteFailure(cache, 'waiting', fmUtils, e); console.error('Weekly Review insight:', e) }
           saveCache(prefs, cache)
         }
         if (kind && kind.priorities && !('priorities' in cache) && fmUtils.isAvailable()) {
-          try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; console.error('Weekly Review priorities:', e) }
+          try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
           saveCache(prefs, cache)
         }
 
@@ -392,12 +393,12 @@ Return:
     const started = new Date(cache.startedAt)
     const f = gatherFacts(ofoCore, started)
     if (!('priorities' in cache) && fmUtils.isAvailable()) {
-      try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = [] }
+      try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
     }
     const items = checklist(routine)
     const skipped = items.filter(i => i.task.taskStatus === Task.Status.Dropped).map(i => i.label)
     const unticked = items.filter(i => i.open).map(i => i.label)
-    const report = buildReport(f, cache.priorities || [], started, skipped, unticked)
+    const report = buildReport(f, cache.priorities || [], started, skipped, unticked, Object.values(cache.aiFailures || {}))
 
     const form = new Form()
     form.addField(new Form.Field.String('friction', 'What got in the way?', ''))
@@ -429,7 +430,7 @@ Return:
     new Alert('Weekly Review saved', msg).show()
   }
 
-  function buildReport(f, priorities, started, skipped, unticked) {
+  function buildReport(f, priorities, started, skipped, unticked, aiLines) {
     const s = []
     const d = f.during
     const lines = [`Started ${started.toLocaleString()} · ${d.tasksCompleted} tasks completed · ${d.tasksAdded} added · ${d.reviewed.length} projects reviewed`]
@@ -443,6 +444,7 @@ Return:
       s.push('🧾  CHECKLIST\n' + skipped.map(x => '– dropped: ' + x).concat(unticked.map(x => '○ not done: ' + x)).join('\n'))
     }
     if (priorities.length) s.push('💡  PRIORITIES FOR THE WEEK\n' + priorities.map((p, i) => `${i + 1}. ${p}`).join('\n'))
+    if (aiLines && aiLines.length) s.push('🤖  AI\n' + aiLines.join('\n'))
     s.push('🏆  PAST WEEK\n' + pastWeek(f))
     s.push('📅  COMING WEEK\n' + comingWeek(f))
     return s.join('\n\n')
@@ -496,6 +498,16 @@ Return:
       saveCache(prefs, c)
     }
     return c
+  }
+
+  /** A failed model call: kept in the cache so the step and the report show "AI unavailable: <error>". */
+  function noteFailure(cache, key, fmUtils, err) {
+    cache.aiFailures = cache.aiFailures || {}
+    cache.aiFailures[key] = fmUtils.unavailableLine(err)
+  }
+
+  function failureNote(cache, key) {
+    return cache.aiFailures && cache.aiFailures[key] ? '\n\n' + cache.aiFailures[key] : ''
   }
 
   function saveCache(prefs, c) {

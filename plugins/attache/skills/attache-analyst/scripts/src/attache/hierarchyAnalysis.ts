@@ -380,7 +380,7 @@
 
         // Failed AI batches come first: the numbers below cover only the batches that were answered
         if (insights.batches && insights.batches.failed > 0) {
-            lines.push(`> ⚠️ **${insights.batches.failed} of ${insights.batches.total} AI batches failed.** First error: ${insights.batches.firstError}`);
+            lines.push(`> ⚠️ **${sibling("foundationModelsUtils").unavailableLine(insights.batches.firstError)}** (${insights.batches.failed} of ${insights.batches.total} AI batches failed)`);
             lines.push(`> The findings below cover only the ${insights.batches.total - insights.batches.failed} batches that were answered.`);
             lines.push("");
         }

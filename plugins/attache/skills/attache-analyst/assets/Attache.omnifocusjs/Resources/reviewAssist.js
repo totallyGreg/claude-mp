@@ -112,7 +112,7 @@
         analysis = await analyseProject(project, tasks, facts, fmUtils)
       } catch (e) {
         console.error('Review Assist model error:', e)
-        modelNote = 'On-device model unavailable for this project; facts only.'
+        modelNote = fmUtils.unavailableLine(e) + ' (facts only for this project)'
       }
     } else if (!useModel) {
       modelNote = 'Apple Intelligence unavailable; facts only.'

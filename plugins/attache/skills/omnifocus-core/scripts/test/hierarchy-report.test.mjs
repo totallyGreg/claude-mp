@@ -73,7 +73,7 @@ test('all batches failed: the report says so and prints no score', () => {
   assert.equal(insights.organizationalHealth, undefined);
   assert.equal(insights.flowAndBottlenecks, undefined);
   const report = analysis.generateReport(insights, 'folders-projects', 'Coding Projects');
-  assert.match(report, /2 of 2 AI batches failed\.\*\* First error: boom: first/);
+  assert.match(report, /AI unavailable: boom: first\*\* \(2 of 2 AI batches failed\)/);
   assert.match(report, /GTD Alignment Score:\*\* not available/);
   assert.doesNotMatch(report, /\/10/);
   assert.doesNotMatch(report, /Stalled Projects: 0/);
@@ -84,7 +84,7 @@ test('some batches failed: the report names the failures and covers only the ans
   const insights = analysis.aggregateInsights(results, parsed, 'folders-projects', folderParser);
   assert.equal(insights.gtdAlignmentScore, 6, 'the failed project batch does not drag the score to 3');
   const report = analysis.generateReport(insights, 'folders-projects', 'X');
-  assert.match(report, /1 of 2 AI batches failed\.\*\* First error: timed out/);
+  assert.match(report, /AI unavailable: timed out\*\* \(1 of 2 AI batches failed\)/);
   assert.match(report, /Score:\*\* 6\/10|GTD Alignment Score:\*\* 6\/10/);
 });
 

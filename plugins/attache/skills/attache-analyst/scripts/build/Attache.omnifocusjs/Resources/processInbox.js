@@ -91,6 +91,7 @@
             let skipped = 0;
             let stopped = false;
             const issues = [];
+            let aiIssueNoted = false;
 
             for (let i = 0; i < items.length; i++) {
                 const t = items[i];
@@ -100,6 +101,10 @@
                 let suggestion = null;
                 if (aiAssistEnabled && session) {
                     suggestion = await suggestForItem(t, session, categorizedTags, existingTagsByName, fmUtils);
+                    if (suggestion && suggestion.failure && !aiIssueNoted) {
+                        issues.push(suggestion.failure);
+                        aiIssueNoted = true;
+                    }
                 }
 
                 const decision = await promptForItem(t, i + 1, items.length, suggestion);
@@ -196,6 +201,8 @@
         let title = `Inbox ${position}/${total}: ${task.name}`;
         if (suggestion && suggestion.reasoning) {
             title += `\n\n🤖 AI suggests "${suggestion.action}": ${suggestion.reasoning}`;
+        } else if (suggestion && suggestion.failure) {
+            title += `\n\n${suggestion.failure}`;
         }
 
         // Defensive: Form.show() has been observed to REJECT rather than
@@ -405,7 +412,8 @@
             return { action, rename, tags, reasoning };
         } catch (e) {
             console.error("processInbox suggestForItem:", e);
-            return null;
+            // No suggestion, but the form says why (and the summary notes it once).
+            return { failure: fmUtils.unavailableLine(e) };
         }
     }
 

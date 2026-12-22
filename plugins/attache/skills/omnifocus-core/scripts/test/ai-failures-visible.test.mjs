@@ -49,7 +49,11 @@ function loadLib(name) {
 }
 for (const n of ['foundationModelsUtils', 'aiSchemas']) libs[n] = loadLib(n);
 libs.hierarchicalBatcher = { folderSpec: noop, projectSpec: noop, taskSpec: noop };
-libs.systemDiscovery = { discoverySpec: () => ({ name: 'unused', properties: [] }), discoverSystem: () => ({ structure: { topLevelFolders: [] } }), generateSummary: () => 'SUMMARY', discoverWithAI: async () => ({}), mergeAIInsights: (m) => m, enhanceWithAI: async () => { await libs.foundationModelsUtils.createSession().respondWithSchema('p', { name: 'discovery' }); } };
+const callModel = async () => { await libs.foundationModelsUtils.createSession().respondWithSchema('p', { name: 'discovery' }); return {}; };
+libs.systemDiscovery = Object.assign(loadLib('systemDiscovery'), {   // the real summary and report; only the discovery and the model call are stubbed
+  discoverSystem: () => ({ discoveryMode: 'rules', gtdHealth: { overallScore: 6, phases: {} }, structure: { totalFolders: 2, topLevelFolders: [] }, projects: { active: 1, total: 2 }, tags: { totalTags: 3 } }),
+  enhanceWithAI: async (m) => { await callModel(); return m; }, discoverWithAI: callModel, mergeAIInsights: (m) => m,
+});
 libs.preferencesManager = { hasPreferences: () => false, read: () => null, write: () => {} };
 libs.taskMetrics = { WAITING_PATTERNS: [], collectAllMetrics: () => ({ completedToday: [{ name: 'done', project: 'P' }], today: [{ name: 'due', project: 'P', flagged: true }], overdue: [], flagged: [], deferredToday: [], inbox: [] }) };
 libs.exportUtils = {};
@@ -115,9 +119,9 @@ const CASES = [
   ['horizonsReview', async () => run('horizonsReview'), /Purpose|Goals|Vision/, /Is this still true/],
   ['processInbox', async () => run('processInbox'), /buy milk/, /not actionable/],
   ['analyzeSelected', async () => run('analyzeSelected', { tasks: [task('write report')] }), null, null],
-  ['reviewAssist', async () => run('reviewAssist', { projects: [project] }), /call mum|Proj/, /moving/],
-  ['discoverSystem', async () => { formResult.value = { values: { depth: 'quick', useAI: true, output: 'alert' } }; try { return await run('discoverSystem'); } finally { formResult.value = null; } }, /SUMMARY/, null],
-  ['systemSetup', async () => { formResult.value = { values: { depth: 'quick', useAI: true, refresh: true } }; try { return await run('systemSetup'); } finally { formResult.value = null; } }, /SUMMARY/, null],
+  ['reviewAssist', async () => run('reviewAssist', { projects: [project] }), /1 remaining/, /moving/],
+  ['discoverSystem', async () => { formResult.value = { values: { depth: 'quick', useAI: true, output: 'alert' } }; try { return await run('discoverSystem'); } finally { formResult.value = null; } }, /GTD Health Score: 6\/10/, null],
+  ['systemSetup', async () => { formResult.value = { values: { depth: 'quick', useAI: true, refresh: true } }; try { return await run('systemSetup'); } finally { formResult.value = null; } }, /GTD Health Score: 6\/10/, null],
 ];
 for (const [name, go, fact, control] of CASES) {
   test(name + ': a failed model call shows "AI unavailable: <error>" and keeps the facts', async () => {
@@ -153,20 +157,11 @@ test('weeklyReview: failed priorities show in the priorities step', async () => 
 });
 test('weeklyReview: failed priorities show in the report at Finish', async () => {
   const text = await weekly(waitingTask, { ...GOOD, 'waiting-insight-schema': { summary: 'x', notWaiting: [], chase: [] }, 'weekly-priorities-schema': BAD }, { values: { next: 'finish' } });
-  assert.match(text.split('=====').pop(), LINE, text);
+  assert.match(text.split('=====').find((x) => /— REPORT/.test(x)), LINE, text);
   assert.match(text, /PAST WEEK/);
 });
 test('weeklyReview: a working model shows no such line', async () => {
   const text = await weekly(waitingTask, GOOD, { values: { next: 'finish' } });
   assert.doesNotMatch(text, /AI unavailable/);
   assert.match(text, /Clear the inbox/);
-});
-
-test('analyzeHierarchy report: failed batches are worded "AI unavailable: <error>"', async () => {
-  const lib = loadLib('hierarchyAnalysis');
-  libs.hierarchyAnalysis = lib;
-  const text = lib.generateMarkdownReport
-    ? lib.generateMarkdownReport({ batches: { total: 2, failed: 1, firstError: 'boom' }, folders: [], projects: [], tasks: [] }, 'folders')
-    : '';
-  assert.match(text, LINE, 'report names the failure with the shared wording');
 });

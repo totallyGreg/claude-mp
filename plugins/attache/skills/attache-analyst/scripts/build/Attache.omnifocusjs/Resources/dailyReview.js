@@ -132,10 +132,12 @@ Using GTD principles, provide:
 
             // FM coaching (optional - degrades gracefully)
             let review = null;
+            let aiLine = "";
             try {
                 review = await askReview(fmUtils, all);
             } catch (fmError) {
                 console.error("FM coaching unavailable:", fmError);
+                aiLine = fmUtils.unavailableLine(fmError);
             }
 
             // Format display message
@@ -167,6 +169,12 @@ Using GTD principles, provide:
             // alert invokes calshow: to launch Apple Calendar to today's view.
             message += "📅 Review your calendar for today's commitments. (Open Calendar button below.)\n\n";
             md += "> 📅 Review your calendar for today's commitments.\n\n";
+
+            // A failed coaching call shows here, above the facts that remain.
+            if (aiLine) {
+                message += aiLine + "\n\n";
+                md += `> ⚠️ ${aiLine}\n\n`;
+            }
 
             if (review) {
                 const healthIcon = {

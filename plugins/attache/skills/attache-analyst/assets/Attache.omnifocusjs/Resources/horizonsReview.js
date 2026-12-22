@@ -212,9 +212,9 @@
     }
 
     async function promptHorizon(horizon, currentValue, session, fmUtils) {
-        const reflectionPrompt = session
+        const reflection = session
             ? await getReflectionPrompt(session, horizon, currentValue, fmUtils)
-            : null;
+            : { text: null, failure: null };
 
         const lines = [];
         lines.push(section(horizon.label));
@@ -229,9 +229,12 @@
             lines.push("(not captured yet)");
             lines.push("");
         }
-        if (reflectionPrompt) {
+        if (reflection.text) {
             lines.push("Reflection:");
-            lines.push(`  ${reflectionPrompt}`);
+            lines.push(`  ${reflection.text}`);
+            lines.push("");
+        } else if (reflection.failure) {
+            lines.push(fmUtils.unavailableLine(reflection.failure));
             lines.push("");
         }
         lines.push(`Edit the field below (leave unchanged to keep, or clear to remove).`);
@@ -267,10 +270,10 @@
     async function getReflectionPrompt(session, horizon, currentValue, fmUtils) {
         try {
             const parsed = await askReflection(session, horizon, currentValue, fmUtils);
-            return parsed && parsed.question ? String(parsed.question).trim() : null;
+            return { text: parsed && parsed.question ? String(parsed.question).trim() : null, failure: null };
         } catch (e) {
             console.error("horizonsReview reflectionPrompt:", e);
-            return null;
+            return { text: null, failure: e };
         }
     }
 

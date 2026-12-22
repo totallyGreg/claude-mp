@@ -243,14 +243,21 @@
         lines.push("");
 
         // FM coaching
-        const coaching = await getCoaching(fmUtils, session, areaPrompt(area, areaOverdue), fmUtils.schema('monthlyReview'));
+        let coaching = null;
+        let failure = null;
+        try {
+            coaching = await askCoaching(fmUtils, session, areaPrompt(area, areaOverdue), fmUtils.schema('monthlyReview'));
+        } catch (e) {
+            console.error("monthlyReview coaching:", e);
+            failure = e;
+        }
 
         if (coaching) {
             if (coaching.health) lines.push(`Health: ${coaching.health}`);
             if (coaching.observation) lines.push(`Observation: ${coaching.observation}`);
             if (coaching.recommendation) lines.push(`Recommendation: ${coaching.recommendation}`);
         } else {
-            lines.push("(AI coaching unavailable for this area — review manually.)");
+            lines.push(fmUtils.unavailableLine(failure) + " (review this area manually)");
         }
         return lines.join("\n");
     }
@@ -275,15 +282,6 @@
     async function askCoaching(fmUtils, session, prompt, schema) {
         const response = await session.respondWithSchema(prompt, schema, fmUtils.generationOptions("coaching"));
         return JSON.parse(response);
-    }
-
-    async function getCoaching(fmUtils, session, prompt, schema) {
-        try {
-            return await askCoaching(fmUtils, session, prompt, schema);
-        } catch (e) {
-            console.error("monthlyReview coaching:", e);
-            return null;
-        }
     }
 
     async function showStep(stepNum, title, message) {
