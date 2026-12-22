@@ -126,6 +126,7 @@ ATTACHE_ACTIONS=(
   healthCheck dailyReview whatNow weeklyReview reviewAssist monthlyReview horizonsReview
   processInbox analyzeSelected analyzeHierarchy quickOrganize
   staleRoutineRecovery completedSummary systemSetup discoverSystem
+  endOfDayRecord weeklyRecord
 )
 for act in "${ATTACHE_ACTIONS[@]}"; do
   cp "${ASSETS_DIR}/Resources/${act}.js" "${BUNDLE_DIR}/Resources/${act}.js"
