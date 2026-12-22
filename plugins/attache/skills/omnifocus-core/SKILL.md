@@ -1,7 +1,7 @@
 ---
 name: omnifocus-core
 description: |
-  This skill should be used when querying OmniFocus data, managing tasks, running GTD diagnostics, or configuring perspectives. Triggers when user asks "show tasks", "overdue items", "check inbox", "stalled projects", "waiting for list", "someday maybe", "GTD health check", "AI Agent tasks", "publish plan to OmniFocus", "set up perspectives", "perspective inventory", "configure perspective", "quick stats", or "missing perspectives". Also triggers when the user pastes an `omnifocus://` URL — parse the entity type and ID from the URL, then use `/ofo:info <url>` to look it up directly.
+  This skill should be used when querying OmniFocus data, managing tasks, running GTD diagnostics, or configuring perspectives. Triggers when user asks "show tasks", "overdue items", "check inbox", "stalled projects", "waiting for list", "someday maybe", "GTD health check", "AI Agent tasks", "publish plan to OmniFocus", "set up perspectives", "perspective inventory", "configure perspective", "quick stats", or "missing perspectives". Also triggers when the user pastes an `omnifocus://` URL — parse the entity type and ID from the URL, then use `/ofo:info` with that URL to look it up directly.
 
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
@@ -145,6 +145,7 @@ See `references/perspective_creation.md` for the guided configuration workflow.
 
 - **Installed-app export (source of truth for the API):** `references/installed/` (`api.md`, `change-logs.md`, `help-chapters.md`, `shortcuts-actions.md`, and `omnifocus.d.ts` with full argument and return types), generated from the OmniFocus app bundle and, for `omnifocus.d.ts`, from `ofo api` in the running app. Each file's header names the OmniFocus version and build. If the installed app is newer than that header (`defaults read <app>/Contents/Info CFBundleShortVersionString`), run `mise run attache:of-reference` first; it prints what changed. The web pages below come second, and the hand-made references after them.
 - **[Official OmniFocus API](https://omni-automation.com/omnifocus/OF-API.html)** - Canonical API reference
+- `references/ofo_intent_map.md` - Which `ofo` verb or `/ofo-*` command answers a request
 - `references/api_reference.md` - Local quick lookup tables
 - `references/jxa_guide.md` - Command-line automation
 - `references/gtd_guide.md` - GTD-to-OmniFocus mapping
