@@ -86,17 +86,21 @@
     // is shared by the instructions, the input and the answer, so every action
     // derives its limits from contextSize() instead of hard-coding characters.
     //
-    // Where the numbers come from:
-    //   - 4096 tokens: macOS 26 (Apple's documentation for the on-device model).
-    //   - 8192 tokens: macOS 27, measured on macOS 27.2.1 with
-    //     SystemLanguageModel.contextSize (Omni's LanguageModel API exposes no
-    //     context size, so the plug-in works it out from the OS version).
-    //   - 3 characters per token: Apple's context-window guidance puts English at
-    //     roughly 3-4; we take the low end because JSON and task names tokenize
-    //     worse than prose. The earlier code used 4, which overflowed macOS 26.
-    //   - 800 tokens reserved for the instructions: system prompt, the fixed
-    //     prompt text and the response schema (the largest, the hierarchy
-    //     prompts, are ~1.1K characters of text plus a schema).
+    // Where the numbers come from (measured 2026-12-21 on macOS 27.2.1 build 26B131, outside OmniFocus;
+    // method and tables: plugins/local-inference/skills/local-inference/references/apple-fm.md):
+    //   - 8192 tokens: macOS 27, read from Apple's framework: SystemLanguageModel.default.contextSize
+    //     (a Swift snippet; the API is macOS 26.4+). Omni's LanguageModel API exposes no context size,
+    //     so the plug-in works it out from the OS version.
+    //   - 4096 tokens: macOS 26, Apple's documented size for the on-device model; not measured on this Mac.
+    //   - 2.4 characters per token: `fm count-tokens` on 30 AI-action prompts (OmniFocus data, emoji tags,
+    //     the real prompt templates). Prose 3.2-4.3, JSON-dense hierarchy batches 2.5-2.9 (a full-budget project
+    //     batch 2.51), ids-and-flags JSON 2.38, emoji tag lists 2.8. The budget limits the data, which is JSON,
+    //     so we take just under the dense end. The earlier 4 overflowed macOS 26; 3 would let a
+    //     full dense-JSON batch (19.2K chars at 2.5 = ~7.7K tokens) plus reserve and answer exceed 8192.
+    //   - 800 tokens reserved for the instructions: the largest fixed part measured is the project-batch
+    //     prompt template (221 tokens) + its schema (313, counted as compact JSON) = 534; the other actions
+    //     are system prompt (<=123) + schema (<=247) + template. 800 leaves ~250 tokens for the schema as the
+    //     model serializes it, which `fm` cannot show.
     //   - Answer sizes: the maximumResponseTokens each action asked for before;
     //     'report' (1000) is new, for the two structured-report actions that set
     //     no cap (hierarchy analysis, Map System), so their answers are bounded
@@ -105,7 +109,7 @@
     //     (`ofo ai-check`: answer 4370 chars, no organizationalStyle); its input list still fits the window.
     const WINDOW_MACOS_27 = 8192;
     const WINDOW_MACOS_26 = 4096;
-    const CHARS_PER_TOKEN = 3;
+    const CHARS_PER_TOKEN = 2.4;
     const INSTRUCTION_RESERVE_TOKENS = 800;
     const ANSWER_TOKENS = { question: 120, coaching: 250, priorities: 300, analysis: 400, review: 800, report: 1000, discovery: 2000 };
 
@@ -135,7 +139,7 @@
      */
     lib.promptCharBudget = function(answerKind) {
         const tokens = this.contextSize() - INSTRUCTION_RESERVE_TOKENS - answerTokens(answerKind);
-        return tokens * CHARS_PER_TOKEN;
+        return Math.floor(tokens * CHARS_PER_TOKEN);
     };
 
     /**

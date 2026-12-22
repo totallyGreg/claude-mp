@@ -60,12 +60,29 @@ test('promptCharBudget leaves room for instructions and the answer in the window
     const lib = fm(os);
     for (const kind of ['question', 'coaching', 'priorities', 'analysis', 'review', 'report', 'discovery']) {
       const answer = lib.generationOptions(kind).maximumResponseTokens;
-      const inputTokens = lib.promptCharBudget(kind) / 3;
+      const inputTokens = lib.promptCharBudget(kind) / 2.4;
       assert.ok(inputTokens + answer + 800 <= window, `${os} ${kind}: input ${inputTokens} + answer ${answer} + reserve 800 must fit ${window}`);
       assert.ok(inputTokens > 0, `${os} ${kind}: budget must stay positive`);
     }
   }
   assert.ok(fm('27.0').promptCharBudget('review') > fm('26.0').promptCharBudget('review'));
+});
+
+// Measured with `fm count-tokens` on 2026-12-21, macOS 27.2.1: the densest data (pretty-printed JSON of
+// ids, names, metrics) is 2.4-2.9 characters per token; a full-budget project batch measured 2.51 with its
+// template, and the schema plus fixed prompt text never took more than ~540 tokens.
+test('promptCharBudget uses the measured 2.4 characters per token', () => {
+  assert.equal(fm('27.2.1').promptCharBudget('report'), Math.floor((8192 - 800 - 1000) * 2.4));
+  assert.equal(fm('26.0').promptCharBudget('report'), Math.floor((4096 - 800 - 1000) * 2.4));
+  assert.equal(fm('27.2.1').promptCharBudget('review'), Math.floor((8192 - 800 - 800) * 2.4));
+});
+
+test('a prompt filling the budget at the measured worst density (2.38 chars/token) plus the measured reserve fits the window', () => {
+  for (const [os, window] of [['26.0', 4096], ['27.2.1', 8192]]) {
+    const lib = fm(os);
+    const tokens = lib.promptCharBudget('report') / 2.38 + 540 + lib.generationOptions('report').maximumResponseTokens;
+    assert.ok(tokens <= window, `${os}: ${Math.round(tokens)} tokens must fit ${window}`);
+  }
 });
 
 test('an unknown answer size is an error, not a silent default', () => {
