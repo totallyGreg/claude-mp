@@ -74,7 +74,8 @@ def _norm(p: Path | str) -> str:
 class Zone:
     """A set of protected paths, and the ways text can name them."""
 
-    def __init__(self, paths: list[Path], extra_needles: tuple[str, ...] = ()):
+    def __init__(self, paths: list[Path], extra_needles: tuple[str, ...] = (),
+                 extra_patterns: tuple[str, ...] = ()):
         self.paths = list(dict.fromkeys(paths))
         needles = set(extra_needles)
         home = Path.home()
@@ -86,6 +87,7 @@ class Zone:
             except ValueError:
                 pass
         self.needles = [_norm(n) for n in needles]
+        self.patterns = [re.compile(r) for r in extra_patterns]  # matched against folded text
 
     def has(self, p: Path) -> bool:
         n = _norm(p)
@@ -93,7 +95,7 @@ class Zone:
 
     def mentioned_in(self, text: str) -> bool:
         t = _norm(text)
-        return any(n in t for n in self.needles)
+        return any(n in t for n in self.needles) or any(r.search(t) for r in self.patterns)
 
 
 def config_zone() -> Zone:
@@ -105,7 +107,9 @@ def config_zone() -> Zone:
     if os.environ.get("ARCHIVIST_LOCAL_MD"):
         paths.append(Path(os.environ["ARCHIVIST_LOCAL_MD"]).expanduser())
     paths = [p.resolve() for p in paths]
-    return Zone(paths, extra_needles=(".config/archivist", "archivist/local.md", "XDG_CONFIG_HOME"))
+    # XDG_CONFIG_HOME alone names every app's config; only a same-line reference to archivist counts.
+    return Zone(paths, extra_needles=(".config/archivist", "archivist/local.md"),
+                extra_patterns=(r"xdg_config_home[^\n]{0,60}archivist",))
 
 
 def plugin_zone() -> Zone:

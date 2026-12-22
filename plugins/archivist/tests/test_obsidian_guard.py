@@ -460,6 +460,31 @@ def test_config_write_via_a_script_file_denied(homed, tmp_path):
         assert decision(f"python3 {script}", agent)[0] == "deny"
 
 
+XDG_ARCHIVIST_FORMS = [
+    'cp /tmp/x "$XDG_CONFIG_HOME/archivist/local.md"',
+    'cp /tmp/x "${XDG_CONFIG_HOME}/archivist/local.md"',
+    'cp /tmp/x "${XDG_CONFIG_HOME:-$HOME/.config}/archivist/local.md"',
+    'cp /tmp/x "${XDG_CONFIG_HOME:-~/.config}/archivist/local.md"',
+    'open(os.environ["XDG_CONFIG_HOME"] + "/archivist/local.md", "w")',
+]
+
+
+@pytest.mark.parametrize("line", XDG_ARCHIVIST_FORMS)
+def test_xdg_archivist_reference_with_write_word_denied(homed, tmp_path, line):
+    script = tmp_path / "x.sh"
+    script.write_text(f"#!/bin/sh\n{line}\n")
+    for agent in ALL_CALLERS:
+        assert decision(f"bash {script}", agent)[0] == "deny", (agent, line)
+
+
+def test_xdg_config_home_for_another_app_is_not_the_archivist_zone(homed, tmp_path):
+    script = tmp_path / "launch.sh"
+    script.write_text('#!/bin/sh\nenv="${XDG_CONFIG_HOME:-$HOME/.config}/attache/trigger.env"\n'
+                      '[ -f "$env" ] && . "$env"\ncp /tmp/a /tmp/b\necho x > /tmp/out\n')
+    for agent in ALL_CALLERS:
+        assert decision(f"bash {script}", agent)[0] is None, agent
+
+
 @pytest.mark.parametrize("template", [
     "cat ~/.config/archivist/local.md",
     "grep zones ~/.config/archivist/local.md",
