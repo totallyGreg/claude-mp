@@ -84,11 +84,7 @@
                 const sm = loadSystemMapSoft();
                 categorizedTags = collectCategorizedTags(sm);
                 existingTagsByName = buildTagNameMap();
-                session = fmUtils.createSession(
-                    "You are a GTD coach helping the user process their OmniFocus inbox. " +
-                    "Be concise and direct. Choose tags ONLY from the user's existing tag list. " +
-                    "Never invent new tags."
-                );
+                session = inboxSession(fmUtils);
             }
 
             let processed = 0;
@@ -391,23 +387,7 @@
      */
     async function suggestForItem(task, session, cats, existingTagsByName, fmUtils) {
         try {
-            const taskContext = buildTaskContext(task, fmUtils);
-            const tagSection = buildTagSection(cats);
-            const prompt =
-                `Help clarify this OmniFocus inbox item.\n\n` +
-                `TASK:\n${taskContext}\n\n` +
-                `${tagSection}\n\n` +
-                `Pick:\n` +
-                `1. action — one of: drop (not actionable), complete (already done), project (multi-step), clarify (single next action that needs refinement)\n` +
-                `2. rename — a clearer task name, OR empty string if current name is fine\n` +
-                `3. tags — 1-3 tag names from the EXISTING TAGS list above, OR empty array if none fit. Prefer one context, one energy, etc — different categories. Never invent.\n` +
-                `4. reasoning — one short sentence on why this action / these tags fit`;
-
-            const schema = fmUtils.schema('processInbox');
-
-            const opts = fmUtils.generationOptions("coaching");
-            const response = await session.respondWithSchema(prompt, schema, opts);
-            const parsed = JSON.parse(response);
+            const parsed = await askInbox(task, session, cats, fmUtils);
 
             // Normalize action to a picker key. Reject unknown values
             // (treat as "skip" — pick default).
@@ -427,6 +407,29 @@
             console.error("processInbox suggestForItem:", e);
             return null;
         }
+    }
+
+    /** The model call itself: the parsed answer. Throws when the call or the parse fails. */
+    async function askInbox(task, session, cats, fmUtils) {
+        const prompt =
+            `Help clarify this OmniFocus inbox item.\n\n` +
+            `TASK:\n${buildTaskContext(task, fmUtils)}\n\n` +
+            `${buildTagSection(cats)}\n\n` +
+            `Pick:\n` +
+            `1. action — one of: drop (not actionable), complete (already done), project (multi-step), clarify (single next action that needs refinement)\n` +
+            `2. rename — a clearer task name, OR empty string if current name is fine\n` +
+            `3. tags — 1-3 tag names from the EXISTING TAGS list above, OR empty array if none fit. Prefer one context, one energy, etc — different categories. Never invent.\n` +
+            `4. reasoning — one short sentence on why this action / these tags fit`;
+        const response = await session.respondWithSchema(prompt, fmUtils.schema('processInbox'), fmUtils.generationOptions("coaching"));
+        return JSON.parse(response);
+    }
+
+    function inboxSession(fmUtils) {
+        return fmUtils.createSession(
+            "You are a GTD coach helping the user process their OmniFocus inbox. " +
+            "Be concise and direct. Choose tags ONLY from the user's existing tag list. " +
+            "Never invent new tags."
+        );
     }
 
     function buildTaskContext(task, fmUtils) {
@@ -498,6 +501,16 @@
     }
 
     // Always available — no FM required
+    // `ofo ai-check processInbox`: the suggestion for the first available inbox item, nothing dispatched.
+    action.aiCheck = async function() {
+        const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
+        const fmUtils = installed.library('foundationModelsUtils');
+        const item = inbox.find(t => !t.completed && !t.dropped && t.taskStatus === Task.Status.Available);
+        if (!item) return { summary: 'inbox has no available item: the action makes no model call' };
+        const answer = await askInbox(item, inboxSession(fmUtils), collectCategorizedTags(loadSystemMapSoft()), fmUtils);
+        return installed.library('aiSchemas').outcome('processInbox', answer, `"${item.name}": action ${answer && answer.action}`);
+    };
+
     action.validate = function(selection, sender) {
         return true;
     };

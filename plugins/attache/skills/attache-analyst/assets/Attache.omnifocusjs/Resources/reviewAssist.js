@@ -581,8 +581,10 @@ Skip action-group headers (marked "group") except for rename.`
     const tasks = remainingTasks(project)
     if (tasks.length === 0) return { summary: 'project has no remaining tasks: the action makes no model call' }
     const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
-    const analysis = await analyseProject(project, tasks, computeFacts(project, tasks), installed.library('foundationModelsUtils'))
-    return { summary: `${tasks.length} tasks, structure ${analysis.structure}, ${analysis.suggestions.length} suggestions` }
+    const raw = await askModel(project, tasks, computeFacts(project, tasks), installed.library('foundationModelsUtils'))
+    const analysis = normalizeAnalysis(raw, tasks, project)
+    return installed.library('aiSchemas').outcome('reviewAssist', raw,
+      `${tasks.length} tasks, structure ${analysis.structure}, ${analysis.suggestions.length} suggestions`)
   }
 
   action.validate = function (selection, sender) {

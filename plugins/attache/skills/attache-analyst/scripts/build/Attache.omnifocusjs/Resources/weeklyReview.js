@@ -338,6 +338,14 @@
   async function waitingInsight(fmUtils, f) {
     const stale = (f.waiting && f.waiting.stale) || []
     if (!stale.length) return null
+    const raw = await askWaiting(fmUtils, stale)
+    const idx = a => (Array.isArray(a) ? a : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < stale.length)
+    const names = a => idx(a).map(i => stale[i].name)
+    return { summary: typeof raw.summary === 'string' ? raw.summary.trim() : '', notWaiting: names(raw.notWaiting), chase: names(raw.chase) }
+  }
+
+  /** The waiting-for model call: the parsed answer. Throws when the call or the parse fails. */
+  async function askWaiting(fmUtils, stale) {
     const session = fmUtils.createSession('You are a GTD coach. A waiting-for item means someone else owes the user something. Be concise.')
     // The rest of the prompt (fixed text) is in the instruction reserve; the list gets the remaining budget.
     const charBudget = fmUtils.promptCharBudget('analysis')
@@ -353,13 +361,16 @@ Return:
 - summary: one or two sentences on the state of this list and what to do about it.
 - notWaiting: indexes of items that look like the user's own work (no other person, company or delivery involved), so they don't belong on a waiting list.
 - chase: up to three indexes of real waiting items most worth following up now.`
-    const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
-    const idx = a => (Array.isArray(a) ? a : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < stale.length)
-    const names = a => idx(a).map(i => stale[i].name)
-    return { summary: typeof raw.summary === 'string' ? raw.summary.trim() : '', notWaiting: names(raw.notWaiting), chase: names(raw.chase) }
+    return JSON.parse(await session.respondWithSchema(prompt, schema, opts))
   }
 
   async function askPriorities(fmUtils, f) {
+    const raw = await askPrioritiesRaw(fmUtils, f)
+    return (Array.isArray(raw.priorities) ? raw.priorities : []).filter(p => typeof p === 'string' && p.trim()).map(p => p.trim()).slice(0, 3)
+  }
+
+  /** The priorities model call: the parsed answer. Throws when the call or the parse fails. */
+  async function askPrioritiesRaw(fmUtils, f) {
     const session = fmUtils.createSession('You are a GTD coach helping with a weekly review. Be concrete and brief.')
     const facts = [
       `Inbox ${f.inbox}; waiting ${f.waiting ? f.waiting.count : '?'} (stale: ${f.waiting ? f.waiting.stale.slice(0, fmUtils.scaled(5)).map(t => t.name).join('; ') : ''})`,
@@ -372,8 +383,7 @@ Return:
     const schema = fmUtils.schema('weeklyReviewPriorities')
     const opts = fmUtils.generationOptions('priorities')
     const prompt = facts + '\n\nGive at most three priorities for the coming week, each one sentence naming the specific task or project and the action. Prefer clearing stale waiting items, stalled projects and overdue work over new work.'
-    const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
-    return (Array.isArray(raw.priorities) ? raw.priorities : []).filter(p => typeof p === 'string' && p.trim()).map(p => p.trim()).slice(0, 3)
+    return JSON.parse(await session.respondWithSchema(prompt, schema, opts))
   }
 
   // ──────── Finish: report ────────
@@ -550,17 +560,32 @@ Return:
     const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
     const ofoCore = installed.library('ofoCore')
     const fmUtils = installed.library('foundationModelsUtils')
+    const aiSchemas = installed.library('aiSchemas')
     const f = gatherFacts(ofoCore, new Date(Date.now() - 7 * DAY))
-    const parts = []
-    for (const [label, ask] of [['waiting', waitingInsight], ['priorities', askPriorities]]) {
+    const stale = (f.waiting && f.waiting.stale) || []
+    const asks = [
+      ['waiting', 'weeklyReviewWaiting', stale.length ? () => askWaiting(fmUtils, stale) : null],
+      ['priorities', 'weeklyReviewPriorities', () => askPrioritiesRaw(fmUtils, f)]
+    ]
+    const parts = [], problems = [], keys = []
+    let calls = 0, chars = 0, problemCall
+    for (const [label, schemaName, ask] of asks) {
+      if (!ask) { parts.push(label + ': no stale waiting items, no model call'); continue }
+      calls++
+      let problem = null
       try {
-        const out = await ask(fmUtils, f)
-        parts.push(label + ': ' + (out === null ? 'no stale waiting items, no model call' : Array.isArray(out) ? out.length + ' priorities' : 'ok'))
+        const raw = await ask()
+        const out = aiSchemas.outcome(schemaName, raw, '')
+        out.answer.keys.forEach(k => keys.push(label + '.' + k))
+        chars += out.answer.chars
+        problem = out.problem
       } catch (e) {
-        parts.push(label + ': failed')   // the error text is in the recorded model call
+        problem = String(e && e.message ? e.message : e)
       }
+      parts.push(label + ': ' + (problem ? 'failed' : 'ok'))
+      if (problem) { problems.push(label + ': ' + problem); if (!problemCall) problemCall = calls }
     }
-    return { summary: parts.join('; ') }
+    return { summary: parts.join('; '), answer: { keys, chars }, problem: problems.length ? problems.join('; ') : null, problemCall }
   }
 
   action.validate = function (selection, sender) {

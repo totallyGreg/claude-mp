@@ -201,6 +201,47 @@
         all.systemDiscovery = sibling("systemDiscovery").discoverySpec();
         return all;
     };
+    /**
+     * What is wrong with a parsed model answer, or null. Judged by the schema's required (non-optional)
+     * top-level properties: one missing, or every one empty, means the action would show nothing real.
+     * @param {string} name - schema name, as foundationModelsUtils.schema(name)
+     * @param {Object} answer - the parsed answer
+     * @returns {string|null}
+     */
+    lib.answerProblem = function (name, answer) {
+        const spec = own[name] ? own[name]() : this.specs()[name];
+        if (!spec) {
+            throw new Error("No schema named " + name);
+        }
+        if (!answer || typeof answer !== "object" || Array.isArray(answer)) {
+            return "no answer from the model";
+        }
+        const required = spec.properties.filter(p => !p.isOptional).map(p => p.name);
+        const missing = required.filter(k => answer[k] === undefined || answer[k] === null);
+        if (missing.length > 0) {
+            return "answer is missing " + missing.join(", ") + " (keys: " + (Object.keys(answer).join(", ") || "none") + ")";
+        }
+        const isEmpty = v => (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
+        if (required.length > 0 && required.every(k => isEmpty(answer[k]))) {
+            return "answer is empty (keys: " + Object.keys(answer).join(", ") + ")";
+        }
+        return null;
+    };
+    /**
+     * What an action's aiCheck hook returns: the summary line, the answer's shape, and its problem.
+     * @param {string} name - schema name
+     * @param {Object} answer - the parsed answer
+     * @param {string} summary
+     * @returns {{summary: string, answer: {keys: string[], chars: number}, problem: string|null}}
+     */
+    lib.outcome = function (name, answer, summary) {
+        const isObject = answer && typeof answer === "object";
+        return {
+            summary: summary,
+            answer: { keys: isObject ? Object.keys(answer) : [], chars: JSON.stringify(answer === undefined ? null : answer).length },
+            problem: this.answerProblem(name, answer)
+        };
+    };
     /** Compiled schema for an action script. Throws with fromJSON's own message when the spec is invalid. */
     lib.compile = function (name) {
         const specs = this.specs();

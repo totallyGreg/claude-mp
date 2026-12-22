@@ -2017,10 +2017,12 @@ function actionHookRunner(actionId) {
         if (outcome && outcome.answer)
             report.answer = outcome.answer;
         // The call answered but the answer is unusable: the batch failed, whatever the model call itself reported
+        // (the call it names with problemCall, 1-based; the last one otherwise)
         if (outcome && outcome.problem && report.batches.length > 0) {
-            const last = report.batches[report.batches.length - 1];
-            last.ok = false;
-            last.error = outcome.problem;
+            const named = outcome.problemCall !== undefined ? report.batches[outcome.problemCall - 1] : undefined;
+            const failed = named ?? report.batches[report.batches.length - 1];
+            failed.ok = false;
+            failed.error = outcome.problem;
         }
         // A hook that threw before or between calls: the failure is real even when every recorded call was ok
         if (hookError !== undefined && calls.every(function (c) { return c.ok; }))
@@ -2035,6 +2037,11 @@ const AI_CHECK_RUNNERS = {
     weeklyReview: actionHookRunner('weeklyReview'),
     reviewAssist: actionHookRunner('reviewAssist'),
     discoverSystem: actionHookRunner('discoverSystem'),
+    dailyReview: actionHookRunner('dailyReview'),
+    monthlyReview: actionHookRunner('monthlyReview'),
+    horizonsReview: actionHookRunner('horizonsReview'),
+    processInbox: actionHookRunner('processInbox'),
+    analyzeSelected: actionHookRunner('analyzeSelected'),
 };
 /** Compile every action's response schema inside OmniFocus (LanguageModel.Schema.fromJSON); no model call. */
 function aiCheckSchemas() {

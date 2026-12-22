@@ -16,6 +16,66 @@
         return `── ${title}`;
     }
 
+    /**
+     * The model step of the daily review: today's metrics in, the parsed answer out. Throws when the call fails.
+     * Shared by the action (which degrades without it) and `ofo ai-check dailyReview`.
+     */
+    async function askReview(fmUtils, all) {
+        const completedTasks = all.completedToday;
+        const todayTasks = all.today;
+        const overdueTasks = all.overdue;
+        const flaggedTasks = all.flagged;
+        const inboxTasks = all.inbox;
+
+        // Limit inputs to what the model's window holds (10 each fits macOS 27's)
+        const maxEach = fmUtils.scaled(10);
+        const limitedCompleted = completedTasks.slice(0, maxEach);
+        const limitedToday = todayTasks.slice(0, maxEach);
+        const limitedOverdue = overdueTasks.slice(0, maxEach);
+
+        // Build concise prompt sections
+        const completedSummary = limitedCompleted.length > 0
+            ? limitedCompleted.map(t => `- ${t.name} [${t.project || "Inbox"}]`).join('\n')
+            : "(none yet today)";
+
+        const todaySummary = limitedToday.length > 0
+            ? limitedToday.map(t => `- ${t.flagged ? "* " : ""}${t.name} [${t.project || "Inbox"}]`).join('\n')
+            : "(no tasks due today)";
+
+        const overdueSummary = limitedOverdue.length > 0
+            ? limitedOverdue.map(t => {
+                const days = Math.floor((+new Date() - +new Date(t.dueDate)) / (1000 * 60 * 60 * 24));
+                return `- ${t.name} [${t.project || "Inbox"}] (${days}d overdue)`;
+            }).join('\n')
+            : "(none)";
+
+        const prompt = `GTD daily review for OmniFocus:
+
+COMPLETED TODAY (${completedTasks.length} total, showing ${limitedCompleted.length}):
+${completedSummary}
+
+TODAY'S NEXT ACTIONS (${todayTasks.length} total, showing ${limitedToday.length}):
+${todaySummary}
+
+OVERDUE (${overdueTasks.length} total, showing ${limitedOverdue.length}):
+${overdueSummary}
+
+FLAGGED: ${flaggedTasks.length} tasks
+INBOX: ${inboxTasks.length} items
+
+Using GTD principles, provide:
+1. Brief celebration of completed work
+2. Top 3 concrete next actions for now (specific, physical, doable)
+3. Overdue triage: do today / defer / drop
+4. Workload assessment: in-control or overwhelmed?`;
+
+        const session = fmUtils.createSession(
+            "You are a GTD productivity coach. Be concise and direct. Use specific GTD vocabulary: next actions, projects, contexts. Focus on what is actionable right now."
+        );
+        const response = await session.respondWithSchema(prompt, fmUtils.schema('dailyReview'), fmUtils.generationOptions("priorities"));
+        return JSON.parse(response);
+    }
+
     const action = new PlugIn.Action(async function(selection, sender) {
         const fmUtils = this.plugIn.library("foundationModelsUtils");
 
@@ -70,60 +130,10 @@
             const deferredTasks = all.deferredToday;
             const inboxTasks = all.inbox;
 
-            // Limit inputs to what the model's window holds (10 each fits macOS 27's)
-            const maxEach = fmUtils.scaled(10);
-            const limitedCompleted = completedTasks.slice(0, maxEach);
-            const limitedToday = todayTasks.slice(0, maxEach);
-            const limitedOverdue = overdueTasks.slice(0, maxEach);
-
-            // Build concise prompt sections
-            const completedSummary = limitedCompleted.length > 0
-                ? limitedCompleted.map(t => `- ${t.name} [${t.project || "Inbox"}]`).join('\n')
-                : "(none yet today)";
-
-            const todaySummary = limitedToday.length > 0
-                ? limitedToday.map(t => `- ${t.flagged ? "* " : ""}${t.name} [${t.project || "Inbox"}]`).join('\n')
-                : "(no tasks due today)";
-
-            const overdueSummary = limitedOverdue.length > 0
-                ? limitedOverdue.map(t => {
-                    const days = Math.floor((+new Date() - +new Date(t.dueDate)) / (1000 * 60 * 60 * 24));
-                    return `- ${t.name} [${t.project || "Inbox"}] (${days}d overdue)`;
-                }).join('\n')
-                : "(none)";
-
-            const prompt = `GTD daily review for OmniFocus:
-
-COMPLETED TODAY (${completedTasks.length} total, showing ${limitedCompleted.length}):
-${completedSummary}
-
-TODAY'S NEXT ACTIONS (${todayTasks.length} total, showing ${limitedToday.length}):
-${todaySummary}
-
-OVERDUE (${overdueTasks.length} total, showing ${limitedOverdue.length}):
-${overdueSummary}
-
-FLAGGED: ${flaggedTasks.length} tasks
-INBOX: ${inboxTasks.length} items
-
-Using GTD principles, provide:
-1. Brief celebration of completed work
-2. Top 3 concrete next actions for now (specific, physical, doable)
-3. Overdue triage: do today / defer / drop
-4. Workload assessment: in-control or overwhelmed?`;
-
-            const schema = fmUtils.schema('dailyReview');
-
-            const opts = fmUtils.generationOptions("priorities");
-
             // FM coaching (optional - degrades gracefully)
             let review = null;
             try {
-                const session = fmUtils.createSession(
-                    "You are a GTD productivity coach. Be concise and direct. Use specific GTD vocabulary: next actions, projects, contexts. Focus on what is actionable right now."
-                );
-                const response = await session.respondWithSchema(prompt, schema, opts);
-                review = JSON.parse(response);
+                review = await askReview(fmUtils, all);
             } catch (fmError) {
                 console.error("FM coaching unavailable:", fmError);
             }
@@ -294,6 +304,17 @@ Using GTD principles, provide:
         }
         return badges;
     }
+
+    // `ofo ai-check dailyReview`: the model step on today's metrics, no alert or form.
+    action.aiCheck = async function() {
+        const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
+        const fmUtils = installed.library('foundationModelsUtils');
+        const all = installed.library('taskMetrics').collectAllMetrics(installed.library('ofoCore'));
+        const review = await askReview(fmUtils, all);
+        return installed.library('aiSchemas').outcome('dailyReview', review,
+            `${all.completedToday.length} done, ${all.today.length} today, ${all.overdue.length} overdue; health ${review && review.systemHealth}, ` +
+            `${review && Array.isArray(review.topNextActions) ? review.topNextActions.length : 0} next actions`);
+    };
 
     action.validate = function(selection, sender) {
         return Device.current.operatingSystemVersion.atLeast(new Version("26"));

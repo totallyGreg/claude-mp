@@ -982,7 +982,7 @@ Commands:
   ai-check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
   ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
-                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem
+                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem, dailyReview, monthlyReview, horizonsReview, processInbox, analyzeSelected (--project <id> or the first inbox task)
   plugin-install [--print|--open|--target <dir>]
                                     Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
                                     its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,

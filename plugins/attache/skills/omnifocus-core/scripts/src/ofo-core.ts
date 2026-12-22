@@ -1872,10 +1872,10 @@ async function aiCheckAnalyzeHierarchy(args: OfoArgs, report: AiCheckReport): Pr
 /**
  * Runner for an action that carries an `aiCheck` hook (see weeklyReview.js, reviewAssist.js, discoverSystem.js):
  * the hook runs the action's own AI code with no form; every model call it makes is recorded as one row.
- * Options reach the hook by name: project (reviewAssist), depth (discoverSystem).
+ * Options reach the hook by name: project (reviewAssist, analyzeSelected), depth (discoverSystem).
  */
 /** What an action's aiCheck hook returns: a summary line, the raw answer's shape, and what is wrong with the answer, if anything. */
-interface AiHookOutcome { summary?: string; answer?: { keys: string[]; chars: number }; problem?: string | null }
+interface AiHookOutcome { summary?: string; answer?: { keys: string[]; chars: number }; problem?: string | null; problemCall?: number }
 
 function actionHookRunner(actionId: string): AiCheckRunner {
   return async function(args: OfoArgs, report: AiCheckReport): Promise<void> {
@@ -1904,10 +1904,12 @@ function actionHookRunner(actionId: string): AiCheckRunner {
     if (outcome && outcome.summary) report.summary = outcome.summary;
     if (outcome && outcome.answer) report.answer = outcome.answer;
     // The call answered but the answer is unusable: the batch failed, whatever the model call itself reported
+    // (the call it names with problemCall, 1-based; the last one otherwise)
     if (outcome && outcome.problem && report.batches.length > 0) {
-      const last = report.batches[report.batches.length - 1]!;
-      last.ok = false;
-      last.error = outcome.problem;
+      const named = outcome.problemCall !== undefined ? report.batches[outcome.problemCall - 1] : undefined;
+      const failed = named ?? report.batches[report.batches.length - 1]!;
+      failed.ok = false;
+      failed.error = outcome.problem;
     }
     // A hook that threw before or between calls: the failure is real even when every recorded call was ok
     if (hookError !== undefined && calls.every(function(c) { return c.ok; })) throw new Error(hookError);
@@ -1921,6 +1923,11 @@ const AI_CHECK_RUNNERS: { [target: string]: AiCheckRunner } = {
   weeklyReview: actionHookRunner('weeklyReview'),
   reviewAssist: actionHookRunner('reviewAssist'),
   discoverSystem: actionHookRunner('discoverSystem'),
+  dailyReview: actionHookRunner('dailyReview'),
+  monthlyReview: actionHookRunner('monthlyReview'),
+  horizonsReview: actionHookRunner('horizonsReview'),
+  processInbox: actionHookRunner('processInbox'),
+  analyzeSelected: actionHookRunner('analyzeSelected'),
 };
 
 interface SchemaCheck { name: string; ok: boolean; error?: string }

@@ -160,6 +160,13 @@ test('a hook that reports a problem turns its last model call into a failed batc
   assert.deepEqual([v.ok, v.failedBatches, v.firstError], [false, 1, 'answer has no organizationalStyle']);
 });
 
+test('a problem names the model call it belongs to, not always the last one', async () => {
+  const action = { aiCheck: async () => ({ summary: 's', problem: 'priorities: missing priorities', problemCall: 1 }) };
+  const calls = [{ promptChars: 10, ms: 1, ok: true }, { promptChars: 20, ms: 1, ok: true }];
+  const r = await loadCore(omniWithAction(action, calls)).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
+  assert.deepEqual(r.batches.map((b) => b.ok), [false, true]);
+});
+
 test('a plug-in without the hook says so, naming the install', async () => {
   const r = await loadCore(omniWithAction({}, [])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
   assert.match(r.error, /no aiCheck hook.*ofo plugin-install/);
@@ -167,8 +174,9 @@ test('a plug-in without the hook says so, naming the install', async () => {
 
 test('the supported actions are exactly the ones with a runner or hook', async () => {
   const r = await loadCore(fakeOmni({})).dispatch({ action: 'ofo-ai-check', target: 'x' });
-  assert.deepEqual(r.supported, ['analyzeHierarchy', 'weeklyReview', 'reviewAssist', 'discoverSystem']);
-  for (const a of ['weeklyReview', 'reviewAssist', 'discoverSystem']) {
+  const hooked = ['weeklyReview', 'reviewAssist', 'discoverSystem', 'dailyReview', 'monthlyReview', 'horizonsReview', 'processInbox', 'analyzeSelected'];
+  assert.deepEqual(r.supported, ['analyzeHierarchy', ...hooked]);
+  for (const a of hooked) {
     const src = readFileSync(join(here, '..', '..', '..', 'attache-analyst', 'assets', 'Attache.omnifocusjs', 'Resources', a + '.js'), 'utf-8');
     assert.match(src, /action\.aiCheck = async function/, a);
   }
