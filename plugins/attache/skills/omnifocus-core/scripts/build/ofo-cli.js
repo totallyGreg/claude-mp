@@ -17,6 +17,8 @@ import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readM
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
 import { writeDay, dailyNotePath } from './eod-write.js';
 import { openVault } from './eod-vault.js';
+import { buildWeekRecord, weekRange, weekNotePath, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
+import { writeWeek } from './weekly-write.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
@@ -1174,6 +1176,14 @@ Commands:
                                     leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
                                     place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
                                     change nothing. --create: make a missing note from the 🌄 New Day template. Never edits files itself.
+  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write] [--vault NAME] [--exclude-tag NAME]...
+                                    The week's OmniFocus numbers for the existing weekly note (default: the current ISO week, vault Notes).
+                                    Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
+                                    Writes four keys only: completed_count, dropped_count, projects_dropped_count, projects_completed
+                                    ("YYYY-MM-DD · Project"); routine (Routine🔁) work is left out; a key with no source stays absent, a real
+                                    zero is 0. --json: the record; --print (default): the keys as --write would leave them, merged with the
+                                    note (read-only); --write: through vault-write, keys replaced in place, body untouched, reruns change
+                                    nothing. The note must exist: it is never created.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1764,6 +1774,26 @@ function cmdDropped(args) {
         process.stderr.write(w + '\n');
     process.stdout.write(JSON.stringify(r));
 }
+/** What OmniFocus closed in [since, until): completed tasks and projects, dropped tasks and projects. Keys an older plug-in cannot answer stay undefined. */
+function readPeriod(since, until) {
+    const inRange = (iso) => iso >= since && iso < until;
+    const done = JSON.parse(runActionCapture('ofo-list-recently-completed', { sinceDate: since, untilDate: until, includeProjects: true, limit: 5000 }));
+    if (!done.success)
+        die('Reading completed tasks failed: ' + (done.error ?? 'unknown error'));
+    // An older plug-in ignores untilDate and --projects: filter the window here, and leave the keys it cannot answer absent.
+    const data = { tasks: (done.tasks ?? []).filter((t) => inRange(t.completionDate)) };
+    if (Array.isArray(done.projects))
+        data.projects = done.projects.filter((p) => inRange(p.completionDate));
+    const drops = JSON.parse(runActionCapture('ofo-list-dropped', { sinceDate: since, untilDate: until }));
+    if (drops.success && Array.isArray(drops.tasks) && Array.isArray(drops.projects)) {
+        data.droppedTasks = drops.tasks.filter((t) => inRange(t.dropDate));
+        data.droppedProjects = drops.projects.filter((p) => inRange(p.dropDate));
+    }
+    const missing = [data.projects ? '' : 'projects_completed', data.droppedTasks ? '' : 'dropped_count, projects_dropped_count'].filter(Boolean);
+    if (missing.length)
+        process.stderr.write('note: the installed Attache plug-in is older than this CLI, so ' + missing.join(' and ') + ' are left out. ' + DEPLOY_HINT + '\n');
+    return data;
+}
 function cmdEndOfDay(args) {
     let date = localDate(new Date());
     let mode = 'print';
@@ -1806,23 +1836,8 @@ function cmdEndOfDay(args) {
     if (create && !write)
         die('--create only applies with --write');
     const { since, until } = dayBounds(date);
-    const inDay = (iso) => iso >= since && iso < until;
-    const done = JSON.parse(runActionCapture('ofo-list-recently-completed', { sinceDate: since, untilDate: until, includeProjects: true, limit: 5000 }));
-    if (!done.success)
-        die('Reading completed tasks failed: ' + (done.error ?? 'unknown error'));
-    // An older plug-in ignores untilDate and --projects: filter the window here, and leave the keys it cannot answer absent.
-    const data = { tasks: (done.tasks ?? []).filter((t) => inDay(t.completionDate)) };
-    if (Array.isArray(done.projects))
-        data.projects = done.projects.filter((p) => inDay(p.completionDate));
-    const drops = JSON.parse(runActionCapture('ofo-list-dropped', { sinceDate: since, untilDate: until }));
-    if (drops.success && Array.isArray(drops.tasks) && Array.isArray(drops.projects)) {
-        data.droppedTasks = drops.tasks.filter((t) => inDay(t.dropDate));
-        data.droppedProjects = drops.projects.filter((p) => inDay(p.dropDate));
-    }
-    const missing = [data.projects ? '' : 'projects_completed', data.droppedTasks ? '' : 'dropped_count, projects_dropped_count'].filter(Boolean);
-    if (missing.length)
-        process.stderr.write('note: the installed Attache plug-in is older than this CLI, so ' + missing.join(' and ') + ' are left out. ' + DEPLOY_HINT + '\n');
     const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const data = readPeriod(since, until);
     const warnings = routineWarnings(tags);
     for (const w of warnings)
         process.stderr.write(w + '\n');
@@ -1866,6 +1881,88 @@ function cmdEndOfDay(args) {
         state = 'not read: ' + (e instanceof Error ? e.message : String(e));
     }
     process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
+}
+function cmdWeeklyReview(args) {
+    let week = '';
+    let date = '';
+    let mode = 'print';
+    let write = false;
+    let vault = 'Notes';
+    const excludeTags = [];
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            case '--week':
+                week = args[++i] || '';
+                break;
+            case '--date':
+                date = args[++i] || '';
+                break;
+            case '--json':
+                mode = 'json';
+                break;
+            case '--print':
+                mode = 'print';
+                break;
+            case '--write':
+                write = true;
+                break;
+            case '--vault':
+                vault = args[++i] || '';
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
+    }
+    if (week && date)
+        die('Give --week or --date, not both');
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+        die('--date must be YYYY-MM-DD');
+    if (!vault)
+        die('--vault needs a name');
+    if (!week)
+        week = isoWeekOf(date || localDate(new Date()));
+    try {
+        isoWeekRange(week);
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+    const note = weekNotePath(week);
+    const session = openVault(vault);
+    try {
+        const text = session.io.read(note);
+        if (text === null)
+            die(`The weekly note ${note} does not exist in vault "${vault}". weekly-review never creates it: create the week note first.`);
+        const range = weekRange(text, week);
+        if (range.source === 'iso-week')
+            process.stderr.write(`note: ${week} has no usable journal-start-date/journal-end-date; using the ISO week ${range.start}..${range.end}\n`);
+        const { since, until } = rangeBounds(range);
+        const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+        const data = readPeriod(since, until);
+        const warnings = routineWarnings(tags);
+        for (const w of warnings)
+            process.stderr.write(w + '\n');
+        const rec = buildWeekRecord(week, range, data, tags);
+        if (write) {
+            const r = writeWeek(session.io, rec, vault);
+            process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
+        }
+        else if (mode === 'json') {
+            process.stdout.write(JSON.stringify({ success: true, ...rec }, null, 2) + '\n');
+        }
+        else {
+            // --print: the four keys exactly as --write would leave them in the note (read-only)
+            process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(text, rec))}\n`);
+        }
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+    finally {
+        session.close();
+    }
 }
 function cmdFolders(args) {
     let withProjects = false;
@@ -1973,6 +2070,9 @@ switch (command) {
         break;
     case 'end-of-day':
         cmdEndOfDay(commandArgs);
+        break;
+    case 'weekly-review':
+        cmdWeeklyReview(commandArgs);
         break;
     case 'folders':
         cmdFolders(commandArgs);
