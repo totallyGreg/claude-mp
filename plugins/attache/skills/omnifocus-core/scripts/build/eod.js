@@ -1,0 +1,203 @@
+/**
+ * End-of-day record: what a local day closed in OmniFocus, as daily-note frontmatter keys and the
+ * "## 🌒 Evening Wind Down" section. Pure (no OmniFocus, no I/O): unit-testable under plain node.
+ *
+ * Contract: frontmatter keys are replaced in place and never appended twice; a key whose source is
+ * unavailable is left out; the section keeps what a human wrote (Summary callout, Ran overnight,
+ * Needs you tomorrow, Usage, unknown subsections) and replaces only "### Closed today".
+ */
+import { isRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
+import { listBlock, scalarBlock, mergeBlocks } from './frontmatter.js';
+export const SECTION_HEADING = '## 🌒 Evening Wind Down';
+export const SUMMARY_PLACEHOLDER = '> [!ai]- Summary\n> none yet';
+const OURS = '### Closed today';
+const HUMAN_SUBSECTIONS = ['### Ran overnight', '### Needs you tomorrow', '### Usage'];
+const SEP = '·'; // U+00B7
+const pad = (n) => (n < 10 ? '0' : '') + n;
+/** Local midnight to the next local midnight for YYYY-MM-DD, as ISO instants (the window is [since, until)). */
+export function dayBounds(date) {
+    const [y, m, d] = date.split('-').map(Number);
+    return { since: new Date(y, m - 1, d).toISOString(), until: new Date(y, m - 1, d + 1).toISOString() };
+}
+export function localDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+const localTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+const plural = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
+/** Routine work: carries the routine tag (Routine🔁; tag only, a repeat rule alone does not count). Not part of the day's history. */
+function routine(i, tag) { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
+export function summarize(data, excludeTag = DEFAULT_EXCLUDE_TAG) {
+    const doneProjectIds = new Set((data.projects ?? []).map((p) => p.id));
+    const tasks = data.tasks
+        .filter((t) => !routine(t, excludeTag) && !doneProjectIds.has(t.id))
+        .sort((a, b) => a.completionDate.localeCompare(b.completionDate) || a.name.localeCompare(b.name));
+    const out = { tasks };
+    if (data.projects) {
+        const seen = new Set();
+        out.projects_completed = data.projects.filter((p) => !routine(p, excludeTag) && !seen.has(p.id) && seen.add(p.id))
+            .sort((a, b) => a.completionDate.localeCompare(b.completionDate) || a.name.localeCompare(b.name))
+            .map((p) => `${localDate(new Date(p.completionDate))} ${SEP} ${oneLine(p.name)}`);
+    }
+    if (data.droppedTasks)
+        out.dropped_count = data.droppedTasks.filter((t) => !routine(t, excludeTag)).length;
+    if (data.droppedProjects)
+        out.projects_dropped_count = data.droppedProjects.filter((p) => !routine(p, excludeTag)).length;
+    return out;
+}
+export function buildRecord(date, data, excludeTag = DEFAULT_EXCLUDE_TAG) {
+    const s = summarize(data, excludeTag);
+    const closed = s.tasks.map((t) => ({ time: localTime(new Date(t.completionDate)), project: t.project || 'Inbox', task: oneLine(t.name), id: t.id }));
+    const counts = new Map();
+    for (const c of closed)
+        counts.set(c.project, (counts.get(c.project) ?? 0) + 1);
+    const wins = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([p, n]) => `${oneLine(p)} ${SEP} ${plural(n)}`);
+    const rec = { date, wins, completed_count: closed.length, closed };
+    if (s.projects_completed)
+        rec.projects_completed = s.projects_completed;
+    if (s.dropped_count !== undefined)
+        rec.dropped_count = s.dropped_count;
+    if (s.projects_dropped_count !== undefined)
+        rec.projects_dropped_count = s.projects_dropped_count;
+    return rec;
+}
+// --- Frontmatter ---
+/** The managed keys as YAML lines, in contract order; keys without a source are not rendered. */
+export function renderKeys(rec) {
+    return keyBlocks(rec).map((b) => b.lines.join('\n')).join('\n');
+}
+function keyBlocks(rec) {
+    const out = [listBlock('wins', rec.wins), scalarBlock('completed_count', rec.completed_count)];
+    if (rec.projects_completed)
+        out.push(listBlock('projects_completed', rec.projects_completed));
+    if (rec.dropped_count !== undefined)
+        out.push(scalarBlock('dropped_count', rec.dropped_count));
+    if (rec.projects_dropped_count !== undefined)
+        out.push(scalarBlock('projects_dropped_count', rec.projects_dropped_count));
+    return out;
+}
+export function mergeFrontmatter(note, rec) { return mergeBlocks(note, keyBlocks(rec)); }
+// --- Section ---
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const HEADING = /^(#{1,6})\s/;
+function outsideFences(lines) {
+    let fence = null;
+    return lines.map((l) => {
+        const m = FENCE.exec(l);
+        if (m) {
+            if (fence === null) {
+                fence = m[1];
+                return false;
+            }
+            if (m[1][0] === fence[0]) {
+                fence = null;
+                return false;
+            }
+        }
+        return fence === null;
+    });
+}
+/** Line range [start, end) of the section under `heading` (to the next heading of the same or higher level), or null. */
+export function sectionBounds(text, heading) {
+    const lines = text.split('\n');
+    const outside = outsideFences(lines);
+    const starts = lines.map((l, i) => (outside[i] && l.trimEnd() === heading ? i : -1)).filter((i) => i >= 0);
+    if (starts.length !== 1)
+        return null;
+    const start = starts[0];
+    const level = (HEADING.exec(heading)?.[1] ?? '##').length;
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+        const m = HEADING.exec(lines[i]);
+        if (outside[i] && m && m[1].length <= level) {
+            end = i;
+            break;
+        }
+    }
+    return { start, end };
+}
+function esc(s) { return oneLine(s).replace(/([[\]])/g, '\\$1'); }
+function renderClosed(rec) {
+    if (!rec.closed.length)
+        return 'none';
+    const groups = new Map();
+    for (const c of rec.closed)
+        groups.set(c.project, [...(groups.get(c.project) ?? []), c]);
+    return [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+        .map(([p, cs]) => [`**${oneLine(p)} (${cs.length})**`, ...cs.map((c) => `- ${c.time} ${SEP} [${esc(c.task)}](omnifocus:///task/${c.id})`)].join('\n'))
+        .join('\n\n');
+}
+const SUMMARY_CALLOUT = /^>\s*\[!ai\][+-]?\s*Summary/im;
+/** The section for the note: ours rebuilt, the rest kept from `existing` (the current section text, or null). */
+export function renderSection(rec, existing) {
+    let preamble = '';
+    const kept = new Map();
+    const extra = [];
+    let separator = false;
+    if (existing !== null) {
+        let lines = existing.split('\n').slice(1); // drop the heading line
+        while (lines.length && lines[0]?.trim() === '')
+            lines.shift();
+        if (lines[0]?.trim() === '---') {
+            separator = true;
+            lines.shift();
+        }
+        while (lines.length && lines[lines.length - 1]?.trim() === '')
+            lines.pop();
+        if (lines[lines.length - 1]?.trim() === '---') {
+            separator = true;
+            lines.pop();
+        }
+        const outside = outsideFences(lines);
+        let cur = null;
+        let buf = [];
+        const flush = () => {
+            const body = buf.join('\n').trim();
+            if (cur === null)
+                preamble = body;
+            else if (cur === OURS) { /* rebuilt below */ }
+            else if (HUMAN_SUBSECTIONS.includes(cur))
+                kept.set(cur, body);
+            else
+                extra.push([cur, body]);
+        };
+        lines.forEach((l, i) => {
+            if (outside[i] && /^### /.test(l)) {
+                flush();
+                cur = l.trimEnd();
+                buf = [];
+            }
+            else
+                buf.push(l);
+        });
+        flush();
+    }
+    const parts = [SECTION_HEADING, ''];
+    if (!SUMMARY_CALLOUT.test(preamble))
+        parts.push(SUMMARY_PLACEHOLDER, '');
+    if (preamble)
+        parts.push(preamble, '');
+    parts.push(OURS, renderClosed(rec), '');
+    for (const h of HUMAN_SUBSECTIONS) {
+        const body = kept.get(h) ?? '';
+        parts.push(h, body === '' || body === 'none' ? 'none' : body, '');
+    }
+    for (const [h, body] of extra)
+        parts.push(h, body, '');
+    if (separator)
+        parts.push('---', '');
+    return parts.join('\n');
+}
+/** Put `section` into the note: replace the existing one, or append at the end when missing. */
+export function applySection(note, section) {
+    const b = sectionBounds(note, SECTION_HEADING);
+    if (!b)
+        return (note.endsWith('\n') ? note : note + '\n') + '\n' + section;
+    const lines = note.split('\n');
+    const tail = lines.slice(b.end);
+    const block = section.replace(/\n+$/, '').split('\n');
+    return [...lines.slice(0, b.start), ...block, ...(tail.length ? ['', ...tail] : [''])].join('\n');
+}
+/** The current section text (heading to the line before the next heading), or null. */
+export function currentSection(note) {
+    const b = sectionBounds(note, SECTION_HEADING);
+    return b ? note.split('\n').slice(b.start, b.end).join('\n') : null;
+}

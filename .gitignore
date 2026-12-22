@@ -49,6 +49,8 @@ htmlcov/
 # The built Attache plug-in ships with the plugin (like the CLI build in omnifocus-core/scripts/build);
 # check-bundle.sh fails when it is stale against its sources.
 !plugins/attache/skills/attache-analyst/scripts/build/Attache.omnifocusjs
+# Every ofo CLI build file ships (ofo-cli.js imports its siblings); test/cli-build-tracked.test.mjs fails on an untracked import.
+!plugins/attache/skills/omnifocus-core/scripts/build/*.js
 
 # Skillsmith eval adapter build output
 eval-build/
