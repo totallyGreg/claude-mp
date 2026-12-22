@@ -41,8 +41,8 @@ function loadLib(name, os) {
 const task = (name, extra = {}) => ({ name, note: '', completed: false, dropped: false, taskStatus: 1, tags: [], flagged: false, project: null, containsSingletonActions: false, hasChildren: false, children: [], id: { primaryKey: name }, ...extra });
 const tag = (name, used) => ({ name, status: 1, children: [], availableTasks: Array.from({ length: used }, () => ({})) });
 const EMOJI = ['🏠', '💼', '🧠', '⚡', '🔥', '📞', '🛒', '🚗', '📚', '🎯'];
-// 500 emoji-heavy tags; tag i has i available tasks, so the highest numbers are the most used.
-const manyTags = () => Array.from({ length: 500 }, (_, i) => tag(`${EMOJI[i % 10]}${EMOJI[(i * 7) % 10]} Tag ${i}`, i));
+// 1200 emoji-heavy tags (500 still fit the 8192 window); tag i has i available tasks, so the highest numbers are the most used.
+const manyTags = () => Array.from({ length: 1200 }, (_, i) => tag(`${EMOJI[i % 10]}${EMOJI[(i * 7) % 10]} Tag ${i}`, i));
 
 function load(name, os, dbTags) {
   const world = {
@@ -68,7 +68,7 @@ const ACTIONS = [['processInbox', 'coaching', () => ({ inbox: true })], ['analyz
 
 for (const [name, kind, selection] of ACTIONS) {
   for (const os of ['26.0', '27.2.1']) {
-    test(`${name} on macOS ${os}: 500 emoji tags keep the whole prompt within the budget`, async () => {
+    test(`${name} on macOS ${os}: 1200 emoji tags keep the whole prompt within the budget`, async () => {
       prompts.length = 0;
       const a = load(name, os, manyTags());
       await a.run(selection());
@@ -81,7 +81,7 @@ for (const [name, kind, selection] of ACTIONS) {
       prompts.length = 0;
       const a = load(name, os, manyTags());
       await a.run(selection());
-      assert.match(prompts[0], /Tag 499\b/, 'the most-used tag stays');
+      assert.match(prompts[0], /Tag 1199\b/, 'the most-used tag stays');
       assert.doesNotMatch(prompts[0], /Tag 0\b/, 'the least-used tag is dropped');
     });
   }
@@ -99,6 +99,8 @@ test('boundList keeps usage order, drops the rest, and leaves a short list alone
   const fm = loadLib('foundationModelsUtils', '27.0');
   const use = { a: 1, b: 5, c: 3 };
   assert.deepEqual(fm.boundList(['a', 'b', 'c'], (n) => use[n], 1000), ['a', 'b', 'c']);
-  assert.deepEqual(fm.boundList(['a', 'b', 'c'], (n) => use[n], 5), ['b', 'c']);
-  assert.deepEqual(fm.boundList(['😀', 'a'], (n) => ({ '😀': 1, a: 2 })[n], 3), ['a'], 'an emoji weighs a token (2.4 characters), not 1');
+  assert.deepEqual(fm.boundList(['a', 'b', 'c'], (n) => use[n], 6), ['b', 'c']);
+  const emojiUse = (n) => ({ '😀': 5, a: 1 })[n];
+  assert.deepEqual(fm.boundList(['😀', 'a'], emojiUse, 4), [], 'an emoji weighs a token (2.4 characters) plus the separator');
+  assert.deepEqual(fm.boundList(['😀', 'a'], emojiUse, 5), ['😀']);
 });

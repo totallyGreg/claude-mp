@@ -70,7 +70,7 @@
       // AI invents new tags every call, producing unbounded tag sprawl over
       // time. (User feedback on v2.5.0; design principle: automated actions
       // use the user's existing organization, not invented structure.)
-      const { existingTagsByName, categorizedTags } = tagContext()
+      const { existingTagsByName, categorizedTags } = tagContext(fmUtils)
 
       const results = []
 
@@ -169,11 +169,11 @@ Be specific and practical in your suggestions.`
   }
 
   /** The user's existing tags (canonical case by lowercase name) and the System Map's categorized tag list. */
-  function tagContext() {
+  function tagContext(fmUtils) {
     const existingTagNames = collectExistingTagNames()
     const existingTagsByName = {}
     existingTagNames.forEach(n => { existingTagsByName[n.toLowerCase()] = n })
-    return { existingTagsByName, categorizedTags: collectCategorizedTags(loadSystemMapSoft(), existingTagNames) }
+    return { existingTagsByName, categorizedTags: collectCategorizedTags(loadSystemMapSoft(), existingTagNames, fmUtils) }
   }
 
   // Helper Functions
@@ -236,21 +236,32 @@ Be specific and practical in your suggestions.`
    * user-managed; AI shouldn't auto-assign Waiting:Sarah or @hold without
    * explicit signal. Same exclusion as processInbox v2.12.0.
    */
-  function collectCategorizedTags(sm, existingTagNames) {
+  function collectCategorizedTags(sm, existingTagNames, fmUtils) {
+    // The tag lists may use half the prompt; each of the four categories a quarter of that.
+    // The most-used tags (by available task count) stay when a list has to be cut.
+    const share = Math.floor(fmUtils.promptCharBudget('analysis') / 2)
+    const bound = (names, charShare) => fmUtils.boundList(names, tagUse, charShare)
     const result = {
       contexts: [],
       energy: [],
       duration: [],
       areas: [],
-      flat: existingTagNames || []
+      flat: bound(existingTagNames || [], share)
     }
     if (!sm || !sm.tags || !sm.tags.categories) return result
     const cats = sm.tags.categories
-    result.contexts = extractCategoryNames(cats.contexts)
-    result.energy = extractCategoryNames(cats.energy)
-    result.duration = extractCategoryNames(cats.duration)
-    result.areas = extractCategoryNames(cats.areas)
+    const perCategory = Math.floor(share / 4)
+    result.contexts = bound(extractCategoryNames(cats.contexts), perCategory)
+    result.energy = bound(extractCategoryNames(cats.energy), perCategory)
+    result.duration = bound(extractCategoryNames(cats.duration), perCategory)
+    result.areas = bound(extractCategoryNames(cats.areas), perCategory)
     return result
+  }
+
+  /** How much a tag is used: its available tasks. */
+  function tagUse(name) {
+    const tag = flattenedTags.byName(name)
+    return tag && tag.availableTasks ? tag.availableTasks.length : 0
   }
 
   function extractCategoryNames(catList) {
@@ -587,7 +598,7 @@ Be specific and practical in your suggestions.`
     }
     const task = pool.find(t => !t.completed && !t.dropped)
     if (!task) return { summary: 'no open task to analyze: the action makes no model call' }
-    const answer = await askAnalysis(task, analysisSession(fmUtils), tagContext().categorizedTags, fmUtils)
+    const answer = await askAnalysis(task, analysisSession(fmUtils), tagContext(fmUtils).categorizedTags, fmUtils)
     return installed.library('aiSchemas').outcome('analyzeSelected', answer, `"${task.name}": clarity ${answer && answer.clarity}`)
   }
 

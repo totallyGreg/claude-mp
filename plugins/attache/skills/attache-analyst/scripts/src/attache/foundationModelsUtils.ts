@@ -143,6 +143,41 @@
     };
 
     /**
+     * Keep the most-used items of a list that fits `charShare` characters
+     * (items joined by ", "), so a list that grows with the user's data cannot
+     * grow the prompt. A list that already fits comes back unchanged; a longer
+     * one comes back most-used first (ties keep their order). A character
+     * outside the basic plane (an emoji) is about one token, so it weighs
+     * CHARS_PER_TOKEN characters, not the 2 that JS length counts.
+     * @param {string[]} items
+     * @param {function(string): number} usageOf - how much an item is used (e.g. its available task count)
+     * @param {number} charShare - characters of the prompt this list may use
+     * @returns {string[]}
+     */
+    lib.boundList = function(items, usageOf, charShare) {
+        const cost = (item) => {
+            let weight = 2; // the ", " separator
+            for (const ch of item) {
+                weight += ch.codePointAt(0) > 0xFFFF ? CHARS_PER_TOKEN : 1;
+            }
+            return weight;
+        };
+        if (items.reduce((sum, item) => sum + cost(item), 0) <= charShare) {
+            return items.slice();
+        }
+        const ranked = items.map((item, i) => ({ item, i, use: usageOf(item) }))
+            .sort((a, b) => b.use - a.use || a.i - b.i);
+        const kept = [];
+        let used = 0;
+        for (const { item } of ranked) {
+            used += cost(item);
+            if (used > charShare) break;
+            kept.push(item);
+        }
+        return kept;
+    };
+
+    /**
      * Generation options whose answer size is one of the named sizes, so the
      * answer reserve in promptCharBudget() matches what the model may write.
      * @param {string} answerKind - key of ANSWER_TOKENS

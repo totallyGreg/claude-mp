@@ -82,7 +82,7 @@
             let existingTagsByName = null;
             if (aiAssistEnabled) {
                 const sm = loadSystemMapSoft();
-                categorizedTags = collectCategorizedTags(sm);
+                categorizedTags = collectCategorizedTags(sm, fmUtils);
                 existingTagsByName = buildTagNameMap();
                 session = inboxSession(fmUtils);
             }
@@ -328,21 +328,32 @@
      * suggestion-time (those are user-managed; AI shouldn't auto-assign
      * "Waiting:Sarah" or "@hold" without explicit signal).
      */
-    function collectCategorizedTags(sm) {
+    function collectCategorizedTags(sm, fmUtils) {
+        // The tag lists may use half the prompt; each of the four categories a quarter of that.
+        // The most-used tags (by available task count) stay when a list has to be cut.
+        const share = Math.floor(fmUtils.promptCharBudget("coaching") / 2);
+        const bound = (names, charShare) => fmUtils.boundList(names, tagUse, charShare);
         const result = {
             contexts: [],
             energy: [],
             duration: [],
             areas: [],
-            flat: collectAllTagNames()
+            flat: bound(collectAllTagNames(), share)
         };
         if (!sm || !sm.tags || !sm.tags.categories) return result;
         const cats = sm.tags.categories;
-        result.contexts = extractCategoryNames(cats.contexts);
-        result.energy = extractCategoryNames(cats.energy);
-        result.duration = extractCategoryNames(cats.duration);
-        result.areas = extractCategoryNames(cats.areas);
+        const perCategory = Math.floor(share / 4);
+        result.contexts = bound(extractCategoryNames(cats.contexts), perCategory);
+        result.energy = bound(extractCategoryNames(cats.energy), perCategory);
+        result.duration = bound(extractCategoryNames(cats.duration), perCategory);
+        result.areas = bound(extractCategoryNames(cats.areas), perCategory);
         return result;
+    }
+
+    /** How much a tag is used: its available tasks. */
+    function tagUse(name) {
+        const tag = flattenedTags.byName(name);
+        return tag && tag.availableTasks ? tag.availableTasks.length : 0;
     }
 
     function extractCategoryNames(catList) {
@@ -515,7 +526,7 @@
         const fmUtils = installed.library('foundationModelsUtils');
         const item = inbox.find(t => !t.completed && !t.dropped && t.taskStatus === Task.Status.Available);
         if (!item) return { summary: 'inbox has no available item: the action makes no model call' };
-        const answer = await askInbox(item, inboxSession(fmUtils), collectCategorizedTags(loadSystemMapSoft()), fmUtils);
+        const answer = await askInbox(item, inboxSession(fmUtils), collectCategorizedTags(loadSystemMapSoft(), fmUtils), fmUtils);
         return installed.library('aiSchemas').outcome('processInbox', answer, `"${item.name}": action ${answer && answer.action}`);
     };
 
