@@ -99,6 +99,7 @@
       if (!routine) return
       const cache = loadCache(prefs, routine)
 
+      const tried = {}            // in memory: ask the model once per open, even when it fails
       const skippedThisRun = {}   // in memory only: Skip changes nothing in OmniFocus
       for (;;) {
         const f = gatherFacts(ofoCore, new Date(cache.startedAt))
@@ -115,15 +116,15 @@
           current.open = false
           current = next()
         }
-        if (!current) return await finish(ofoCore, fmUtils, prefs, routine, cache)
+        if (!current) return await finish(ofoCore, fmUtils, prefs, routine, cache, tried)
 
         const kind = current.kind
-        if (kind && kind.insight && !('waiting' in cache) && fmUtils.isAvailable()) {
-          try { cache.waiting = await waitingInsight(fmUtils, f) } catch (e) { cache.waiting = null; noteFailure(cache, 'waiting', fmUtils, e); console.error('Weekly Review insight:', e) }
+        if (kind && kind.insight && shouldAsk(cache, 'waiting', tried) && fmUtils.isAvailable()) {
+          try { cache.waiting = await waitingInsight(fmUtils, f); clearFailure(cache, 'waiting') } catch (e) { cache.waiting = null; noteFailure(cache, 'waiting', fmUtils, e); console.error('Weekly Review insight:', e) }
           saveCache(prefs, cache)
         }
-        if (kind && kind.priorities && !('priorities' in cache) && fmUtils.isAvailable()) {
-          try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
+        if (kind && kind.priorities && shouldAsk(cache, 'priorities', tried) && fmUtils.isAvailable()) {
+          try { cache.priorities = await askPriorities(fmUtils, f); clearFailure(cache, 'priorities') } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
           saveCache(prefs, cache)
         }
 
@@ -153,7 +154,7 @@
         if (!result) return
         const v = result.values
         if (v.next === 'open') { if (perspective) openPerspective(perspective); else openTask(container); return }
-        if (v.next === 'finish') return await finish(ofoCore, fmUtils, prefs, routine, cache)
+        if (v.next === 'finish') return await finish(ofoCore, fmUtils, prefs, routine, cache, tried)
         const id = current.task.id.primaryKey
         if (v.next === 'skip') {
           skippedThisRun[id] = true
@@ -389,11 +390,11 @@ Return:
 
   // ──────── Finish: report ────────
 
-  async function finish(ofoCore, fmUtils, prefs, routine, cache) {
+  async function finish(ofoCore, fmUtils, prefs, routine, cache, tried) {
     const started = new Date(cache.startedAt)
     const f = gatherFacts(ofoCore, started)
-    if (!('priorities' in cache) && fmUtils.isAvailable()) {
-      try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
+    if (shouldAsk(cache, 'priorities', tried) && fmUtils.isAvailable()) {
+      try { cache.priorities = await askPriorities(fmUtils, f); clearFailure(cache, 'priorities') } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
     }
     const items = checklist(routine)
     const skipped = items.filter(i => i.task.taskStatus === Task.Status.Dropped).map(i => i.label)
@@ -504,6 +505,17 @@ Return:
   function noteFailure(cache, key, fmUtils, err) {
     cache.aiFailures = cache.aiFailures || {}
     cache.aiFailures[key] = fmUtils.unavailableLine(err)
+  }
+
+  /** Ask when there is no answer yet, or the last answer was a failure; once per open. */
+  function shouldAsk(cache, key, tried) {
+    if (tried[key]) return false
+    tried[key] = true
+    return !(key in cache) || !!(cache.aiFailures && cache.aiFailures[key])
+  }
+
+  function clearFailure(cache, key) {
+    if (cache.aiFailures) delete cache.aiFailures[key]
   }
 
   function failureNote(cache, key) {
