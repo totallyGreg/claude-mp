@@ -40,3 +40,10 @@ test('the check catches an untracked import (red proof)', () => {
   const probe = join(build, 'zz-untracked-probe.js');
   assert.deepEqual(untracked([probe]), [probe]);
 });
+
+test('ofo <verb> --help prints the help (no OmniFocus needed)', () => {
+  for (const verb of ['weekly-review', 'end-of-day']) {
+    const out = execFileSync('node', [join(build, 'ofo-cli.js'), verb, '--help'], { encoding: 'utf-8' });
+    assert.match(out, /weekly-review \[--week/);
+  }
+});

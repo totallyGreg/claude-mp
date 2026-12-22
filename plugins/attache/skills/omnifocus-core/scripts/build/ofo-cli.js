@@ -1979,114 +1979,118 @@ if (command === '--version' || command === '-V') {
     process.stdout.write(`ofo ${VERSION} (TypeScript plugin library architecture)\n`);
     process.exit(0);
 }
-if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install') {
+const verbHelp = commandArgs[0] === '--help' || commandArgs[0] === '-h'; // `ofo <verb> --help` prints the help
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && !verbHelp) {
     checkOmniFocus();
 }
-switch (command) {
-    case 'info':
-        cmdInfo(commandArgs);
-        break;
-    case 'complete':
-        cmdComplete(commandArgs);
-        break;
-    case 'drop':
-        cmdDrop(commandArgs);
-        break;
-    case 'create':
-        cmdCreate(commandArgs);
-        break;
-    case 'update':
-        cmdUpdate(commandArgs);
-        break;
-    case 'move':
-        cmdMove(commandArgs);
-        break;
-    case 'search':
-        cmdSearch(commandArgs);
-        break;
-    case 'list':
-        cmdList(commandArgs);
-        break;
-    case 'tag':
-        cmdTag(commandArgs);
-        break;
-    case 'tags':
-        cmdTags();
-        break;
-    case 'tagged':
-        cmdTagged(commandArgs);
-        break;
-    case 'similar':
-        cmdSimilar(commandArgs);
-        break;
-    case 'perspective':
-        cmdPerspective(commandArgs);
-        break;
-    case 'perspective-configure':
-        cmdPerspectiveConfigure(commandArgs);
-        break;
-    case 'perspective-rules':
-        cmdPerspectiveRules(commandArgs);
-        break;
-    case 'completed-today':
-        cmdCompletedToday(commandArgs);
-        break;
-    case 'dump':
-        cmdDump();
-        break;
-    case 'stats':
-        cmdStats();
-        break;
-    case 'api':
-        cmdApi(commandArgs);
-        break;
-    case 'ai-check':
-        cmdAiCheck(commandArgs);
-        break;
-    case 'plugin-install':
-        cmdPluginInstall(commandArgs);
-        break;
-    case 'clarity':
-        cmdClarity(commandArgs);
-        break;
-    case 'stalled':
-        cmdStalled(commandArgs);
-        break;
-    case 'health':
-        cmdHealth();
-        break;
-    // D6.3 — GTD-essential commands
-    case 'projects':
-        cmdProjects(commandArgs);
-        break;
-    case 'project':
-        cmdProject(commandArgs);
-        break;
-    case 'completed':
-        cmdCompleted(commandArgs);
-        break;
-    case 'dropped':
-        cmdDropped(commandArgs);
-        break;
-    case 'end-of-day':
-        cmdEndOfDay(commandArgs);
-        break;
-    case 'weekly-review':
-        cmdWeeklyReview(commandArgs);
-        break;
-    case 'folders':
-        cmdFolders(commandArgs);
-        break;
-    case 'folder':
-        cmdFolder(commandArgs);
-        break;
-    case 'system-map':
-        cmdSystemMap(commandArgs);
-        break;
-    case 'help':
-    case '--help':
-    case '-h':
-        cmdHelp();
-        break;
-    default: die('Unknown command: ' + command + '. Run \'ofo help\' for usage.');
-}
+if (verbHelp)
+    cmdHelp();
+else
+    switch (command) {
+        case 'info':
+            cmdInfo(commandArgs);
+            break;
+        case 'complete':
+            cmdComplete(commandArgs);
+            break;
+        case 'drop':
+            cmdDrop(commandArgs);
+            break;
+        case 'create':
+            cmdCreate(commandArgs);
+            break;
+        case 'update':
+            cmdUpdate(commandArgs);
+            break;
+        case 'move':
+            cmdMove(commandArgs);
+            break;
+        case 'search':
+            cmdSearch(commandArgs);
+            break;
+        case 'list':
+            cmdList(commandArgs);
+            break;
+        case 'tag':
+            cmdTag(commandArgs);
+            break;
+        case 'tags':
+            cmdTags();
+            break;
+        case 'tagged':
+            cmdTagged(commandArgs);
+            break;
+        case 'similar':
+            cmdSimilar(commandArgs);
+            break;
+        case 'perspective':
+            cmdPerspective(commandArgs);
+            break;
+        case 'perspective-configure':
+            cmdPerspectiveConfigure(commandArgs);
+            break;
+        case 'perspective-rules':
+            cmdPerspectiveRules(commandArgs);
+            break;
+        case 'completed-today':
+            cmdCompletedToday(commandArgs);
+            break;
+        case 'dump':
+            cmdDump();
+            break;
+        case 'stats':
+            cmdStats();
+            break;
+        case 'api':
+            cmdApi(commandArgs);
+            break;
+        case 'ai-check':
+            cmdAiCheck(commandArgs);
+            break;
+        case 'plugin-install':
+            cmdPluginInstall(commandArgs);
+            break;
+        case 'clarity':
+            cmdClarity(commandArgs);
+            break;
+        case 'stalled':
+            cmdStalled(commandArgs);
+            break;
+        case 'health':
+            cmdHealth();
+            break;
+        // D6.3 — GTD-essential commands
+        case 'projects':
+            cmdProjects(commandArgs);
+            break;
+        case 'project':
+            cmdProject(commandArgs);
+            break;
+        case 'completed':
+            cmdCompleted(commandArgs);
+            break;
+        case 'dropped':
+            cmdDropped(commandArgs);
+            break;
+        case 'end-of-day':
+            cmdEndOfDay(commandArgs);
+            break;
+        case 'weekly-review':
+            cmdWeeklyReview(commandArgs);
+            break;
+        case 'folders':
+            cmdFolders(commandArgs);
+            break;
+        case 'folder':
+            cmdFolder(commandArgs);
+            break;
+        case 'system-map':
+            cmdSystemMap(commandArgs);
+            break;
+        case 'help':
+        case '--help':
+        case '-h':
+            cmdHelp();
+            break;
+        default: die('Unknown command: ' + command + '. Run \'ofo help\' for usage.');
+    }

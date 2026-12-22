@@ -1641,11 +1641,13 @@ if (command === '--version' || command === '-V') {
   process.exit(0);
 }
 
-if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install') {
+const verbHelp = commandArgs[0] === '--help' || commandArgs[0] === '-h'; // `ofo <verb> --help` prints the help
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && !verbHelp) {
   checkOmniFocus();
 }
 
-switch (command) {
+if (verbHelp) cmdHelp();
+else switch (command) {
   case 'info':        cmdInfo(commandArgs); break;
   case 'complete':    cmdComplete(commandArgs); break;
   case 'drop':        cmdDrop(commandArgs); break;
