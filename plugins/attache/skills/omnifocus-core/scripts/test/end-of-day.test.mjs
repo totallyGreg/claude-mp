@@ -12,17 +12,17 @@ const DATA = {
     t('a1', 'Alpha', 9, 5), t('a2', 'Alpha', 10, 0), t('b1', 'Beta', 8, 0),
     t('i1', null, 23, 1),
     t('r1', 'Alpha', 7, 0, { tags: ['Routine🔁'] }),
-    t('m1', 'Alpha', 7, 15, { tags: ['Maintain👷'] }),
+    t('m1', 'Alpha', 7, 15, { tags: ['Maintain♾️'] }),
     t('r2', 'Alpha', 7, 30, { repeating: true }),
     t('p1', 'Done Project', 12, 0),
   ],
-  projects: [{ id: 'p1', name: 'Done Project', completionDate: at(12, 0) }, { id: 'p0', name: 'Earlier, with comma', completionDate: at(6, 30), repeating: true, tags: ['Maintain👷'] }, { id: 'pr', name: 'Routine project', completionDate: at(13, 0), tags: ['Routine🔁'] }],
+  projects: [{ id: 'p1', name: 'Done Project', completionDate: at(12, 0) }, { id: 'p0', name: 'Earlier, with comma', completionDate: at(6, 30), repeating: true, tags: ['Maintain♾️'] }, { id: 'pr', name: 'Routine project', completionDate: at(13, 0), tags: ['Routine🔁'] }],
   droppedTasks: [
     { id: 'd1', name: 'x', project: 'Alpha', dropDate: at(9, 0), tags: [], repeating: false },
     { id: 'd2', name: 'y', project: 'Alpha', dropDate: at(9, 1), tags: ['Routine🔁'], repeating: false },
     { id: 'd3', name: 'z', project: 'Alpha', dropDate: at(9, 2), tags: [], repeating: true },
   ],
-  droppedProjects: [{ id: 'dp', name: 'Gone', dropDate: at(9, 0), tags: ['Maintain👷'] }, { id: 'dr', name: 'Gone routine', dropDate: at(9, 0), tags: ['Routine🔁'] }],
+  droppedProjects: [{ id: 'dp', name: 'Gone', dropDate: at(9, 0), tags: ['Maintain♾️'] }, { id: 'dr', name: 'Gone routine', dropDate: at(9, 0), tags: ['Routine🔁'] }],
 };
 
 test('dayBounds is local midnight to next local midnight', () => {
@@ -31,13 +31,13 @@ test('dayBounds is local midnight to next local midnight', () => {
   assert.equal(b.until, new Date(2026, 11, 21).toISOString());
 });
 
-test('record: Routine🔁 tasks and projects are excluded; Maintain👷 and repeating-untagged count; a completed project is not also a task', () => {
+test('record: Routine🔁 tasks and projects are excluded; Maintain♾️ and repeating-untagged count; a completed project is not also a task', () => {
   const r = buildRecord('2026-12-20', DATA);
-  assert.equal(r.completed_count, 6); // a1 a2 b1 i1 r2 (repeating, untagged) m1 (Maintain👷); r1 is Routine🔁; p1 is the project
+  assert.equal(r.completed_count, 6); // a1 a2 b1 i1 r2 (repeating, untagged) m1 (Maintain♾️); r1 is Routine🔁; p1 is the project
   assert.deepEqual(r.wins, ['Alpha · 4 tasks', 'Beta · 1 task', 'Inbox · 1 task']);
-  assert.deepEqual(r.projects_completed, ['2026-12-20 · Earlier, with comma', '2026-12-20 · Done Project'], 'repeating project tagged Maintain👷 is listed; Routine🔁 project is not');
+  assert.deepEqual(r.projects_completed, ['2026-12-20 · Earlier, with comma', '2026-12-20 · Done Project'], 'repeating project tagged Maintain♾️ is listed; Routine🔁 project is not');
   assert.equal(r.dropped_count, 2); // d1, d3 (repeating untagged counts); d2 is Routine🔁
-  assert.equal(r.projects_dropped_count, 1); // Maintain👷 project counts, Routine🔁 does not
+  assert.equal(r.projects_dropped_count, 1); // Maintain♾️ project counts, Routine🔁 does not
   assert.deepEqual(r.closed.map((c) => c.time), ['07:15', '07:30', '08:00', '09:05', '10:00', '23:01']);
   assert.deepEqual(r.closed[2], { time: '08:00', project: 'Beta', task: 'Task b1', id: 'b1' });
 });
@@ -123,17 +123,17 @@ test('a repeating project without the routine tag is listed', () => {
 });
 
 test('--exclude-tag overrides the default and can repeat', () => {
-  const data = { tasks: [t('a', 'P', 1, 0, { tags: ['Routine🔁'] }), t('b', 'P', 1, 1, { tags: ['Maintain👷'] }), t('c', 'P', 1, 2, { tags: ['Chore'] })] };
+  const data = { tasks: [t('a', 'P', 1, 0, { tags: ['Routine🔁'] }), t('b', 'P', 1, 1, { tags: ['Maintain♾️'] }), t('c', 'P', 1, 2, { tags: ['Chore'] })] };
   assert.equal(buildRecord('2026-12-20', data).completed_count, 2);
-  assert.equal(buildRecord('2026-12-20', data, ['Maintain👷', 'Chore']).completed_count, 1);
+  assert.equal(buildRecord('2026-12-20', data, ['Maintain♾️', 'Chore']).completed_count, 1);
 });
 
 test('record: a completed or dropped project copy is routine when its live project is tagged Routine🔁', () => {
   const data = {
     tasks: [],
     projects: [
-      { id: 'fsENgFL5Oic.535', name: 'Begin the day', completionDate: at(8, 0), tags: ['Maintain👷'], liveTags: ['Routine🔁', 'Maintain👷'] },
-      { id: 'tax.12', name: 'Taxes', completionDate: at(9, 0), tags: ['Maintain👷'], liveTags: ['Maintain👷'] },
+      { id: 'fsENgFL5Oic.535', name: 'Begin the day', completionDate: at(8, 0), tags: ['Maintain♾️'], liveTags: ['Routine🔁', 'Maintain♾️'] },
+      { id: 'tax.12', name: 'Taxes', completionDate: at(9, 0), tags: ['Maintain♾️'], liveTags: ['Maintain♾️'] },
       { id: 'solo', name: 'Solo', completionDate: at(10, 0), tags: [] },
     ],
     droppedTasks: [],
@@ -145,4 +145,17 @@ test('record: a completed or dropped project copy is routine when its live proje
   const r = buildRecord('2026-12-20', data);
   assert.deepEqual(r.projects_completed, ['2026-12-20 · Taxes', '2026-12-20 · Solo']);
   assert.equal(r.projects_dropped_count, 1);
+});
+
+test('record: tasks inside a routine project (or a copy of one) are left out; inside an untagged project they count', () => {
+  const data = { tasks: [
+    t('x1', 'Begin the day', 8, 0, { projectTags: ['Routine🔁'] }),
+    t('x2', 'Begin the day', 8, 5, { projectTags: ['Maintain♾️', 'Routine🔁'] }),
+    t('x3', 'Taxes', 9, 0, { projectTags: ['Maintain♾️'] }),
+    t('x4', 'Taxes', 9, 5, { projectTags: [] }),
+  ] };
+  const r = buildRecord('2026-12-20', data);
+  assert.equal(r.completed_count, 2);
+  assert.deepEqual(r.wins, ['Taxes · 2 tasks']);
+  assert.deepEqual(r.closed.map((c) => c.id), ['x3', 'x4']);
 });

@@ -1574,6 +1574,23 @@ function liveTagsField(p) {
     return t ? { liveTags: t } : {};
 }
 /**
+ * projectTagsField — `{ projectTags }`: the tags of the project holding a task, plus those of its live project
+ * when it is a copy of a repeating project. Cached per project, so a day of tasks costs one lookup per project.
+ */
+function makeProjectTagsField() {
+    const cache = {};
+    return function (t) {
+        const p = t.containingProject;
+        if (!p)
+            return {};
+        const key = p.id.primaryKey;
+        if (!cache[key]) {
+            cache[key] = p.tags.map(function (tag) { return tag.name; }).concat(liveTagNames(p) || []);
+        }
+        return { projectTags: cache[key] };
+    };
+}
+/**
  * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
  * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
@@ -1586,6 +1603,7 @@ function listRecentlyCompleted(args) {
     const limit = args['limit'] || 200;
     const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
     const until = untilDateStr ? parseDate(untilDateStr) : null;
+    const projectTagsOf = makeProjectTagsField();
     const results = [];
     flattenedTasks.forEach(function (t) {
         if (results.length >= limit)
@@ -1604,7 +1622,8 @@ function listRecentlyCompleted(args) {
             project: t.containingProject ? t.containingProject.name : null,
             completionDate: t.completionDate.toISOString(),
             tags: t.tags.map(function (tag) { return tag.name; }),
-            repeating: !!t.repetitionRule
+            repeating: !!t.repetitionRule,
+            ...projectTagsOf(t)
         });
     });
     if (groupByTag) {
@@ -1658,6 +1677,7 @@ function listDropped(args) {
     const inWindow = function (d) {
         return !!d && d >= since && (!until || d < until);
     };
+    const projectTagsOf = makeProjectTagsField();
     const tasks = [];
     flattenedTasks.forEach(function (t) {
         if (tasks.length >= limit)
@@ -1672,7 +1692,8 @@ function listDropped(args) {
             project: t.containingProject ? t.containingProject.name : null,
             dropDate: t.dropDate.toISOString(),
             tags: t.tags.map(function (tag) { return tag.name; }),
-            repeating: !!t.repetitionRule
+            repeating: !!t.repetitionRule,
+            ...projectTagsOf(t)
         });
     });
     const projects = [];

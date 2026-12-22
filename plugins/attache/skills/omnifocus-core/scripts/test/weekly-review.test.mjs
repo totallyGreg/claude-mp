@@ -67,7 +67,7 @@ test('the window runs from local midnight of start to local midnight after end',
 
 test('routine is excluded on tasks and projects; Maintain counts; a repeat rule alone counts', () => {
   const rec = buildWeekRecord('2026-W51', RANGE, {
-    tasks: [task('a', 15), task('b', 15, { tags: ['Routine🔁'] }), task('c', 16, { tags: ['Maintain👷'] }), task('d', 17, { repeating: true })],
+    tasks: [task('a', 15), task('b', 15, { tags: ['Routine🔁'] }), task('c', 16, { tags: ['Maintain♾️'] }), task('d', 17, { repeating: true })],
     projects: [proj('p1', 'Real', 16), proj('p2', 'Chore', 16, 9, ['Routine🔁'])],
     droppedTasks: [{ id: 'x', name: 'x', dropDate: at(15), tags: ['Routine🔁'] }, { id: 'y', name: 'y', dropDate: at(15), tags: [] }],
     droppedProjects: [{ id: 'q', name: 'q', dropDate: at(15), tags: ['Routine🔁'] }, { id: 'r', name: 'r', dropDate: at(15), tags: [] }, { id: 's', name: 's', dropDate: at(16), tags: [] }],

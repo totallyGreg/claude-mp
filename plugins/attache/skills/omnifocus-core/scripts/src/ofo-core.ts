@@ -1427,6 +1427,23 @@ function liveTagsField(p: Project): { liveTags?: string[] } {
 }
 
 /**
+ * projectTagsField — `{ projectTags }`: the tags of the project holding a task, plus those of its live project
+ * when it is a copy of a repeating project. Cached per project, so a day of tasks costs one lookup per project.
+ */
+function makeProjectTagsField(): (t: Task) => { projectTags?: string[] } {
+  const cache: Record<string, string[]> = {};
+  return function(t: Task) {
+    const p = t.containingProject;
+    if (!p) return {};
+    const key = p.id.primaryKey;
+    if (!cache[key]) {
+      cache[key] = p.tags.map(function(tag: Tag) { return tag.name; }).concat(liveTagNames(p) || []);
+    }
+    return { projectTags: cache[key] };
+  };
+}
+
+/**
  * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
  * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
@@ -1440,6 +1457,7 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
   const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
   const until = untilDateStr ? parseDate(untilDateStr) : null;
 
+  const projectTagsOf = makeProjectTagsField();
   const results: any[] = [];
   flattenedTasks.forEach(function(t: Task) {
     if (results.length >= limit) return;
@@ -1453,7 +1471,8 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
       project: t.containingProject ? t.containingProject.name : null,
       completionDate: t.completionDate.toISOString(),
       tags: t.tags.map(function(tag: Tag) { return tag.name; }),
-      repeating: !!t.repetitionRule
+      repeating: !!t.repetitionRule,
+      ...projectTagsOf(t)
     });
   });
 
@@ -1506,6 +1525,7 @@ function listDropped(args: OfoArgs): OfoResult {
     return !!d && d >= since && (!until || d < until);
   };
 
+  const projectTagsOf = makeProjectTagsField();
   const tasks: any[] = [];
   flattenedTasks.forEach(function(t: Task) {
     if (tasks.length >= limit) return;
@@ -1517,7 +1537,8 @@ function listDropped(args: OfoArgs): OfoResult {
       project: t.containingProject ? t.containingProject.name : null,
       dropDate: (t.dropDate as Date).toISOString(),
       tags: t.tags.map(function(tag: Tag) { return tag.name; }),
-      repeating: !!t.repetitionRule
+      repeating: !!t.repetitionRule,
+      ...projectTagsOf(t)
     });
   });
   const projects: any[] = [];

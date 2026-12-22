@@ -12,7 +12,7 @@ const js = ts.transpileModule(readFileSync(src, 'utf-8'), { compilerOptions: { t
 
 const D = (s) => new Date(s);
 const task = (o) => ({ id: { primaryKey: o.id }, name: o.name ?? o.id, taskStatus: o.status ?? 'Completed', completionDate: o.done ?? null, dropDate: o.drop ?? null,
-  containingProject: o.project ? { name: o.project } : null, project: o.root ?? null, tags: (o.tags ?? []).map((name) => ({ name })), repetitionRule: o.repeat ? { ruleString: 'FREQ=DAILY' } : null });
+  containingProject: o.project ? { name: o.project, id: { primaryKey: o.pid ?? o.project }, tags: (o.ptags ?? []).map((name) => ({ name })) } : null, project: o.root ?? null, tags: (o.tags ?? []).map((name) => ({ name })), repetitionRule: o.repeat ? { ruleString: 'FREQ=DAILY' } : null });
 const proj = (o) => ({ id: { primaryKey: o.id }, name: o.name, completionDate: o.done ?? null, dropDate: o.drop ?? null, parentFolder: o.folder ? { name: o.folder } : null, tags: (o.tags ?? []).map((name) => ({ name })) });
 
 function load(tasks, projects) {
@@ -65,25 +65,43 @@ test('without untilDate the window is open-ended (existing behaviour)', () => {
 test('dropped lists tasks with their own drop date and projects dropped in the window', () => {
   const r = load(tasks, projects)({ action: 'ofo-list-dropped', ...DAY });
   assert.deepEqual(r.tasks.map((t) => t.id), ['d1']);
-  assert.deepEqual(r.tasks[0], { id: 'd1', name: 'dropped direct', project: 'P', dropDate: '2026-12-20T21:00:00.000Z', tags: [], repeating: false });
+  assert.deepEqual(r.tasks[0], { id: 'd1', name: 'dropped direct', project: 'P', dropDate: '2026-12-20T21:00:00.000Z', tags: [], repeating: false, projectTags: [] });
   assert.deepEqual(r.projects.map((p) => p.id), ['p3']);
 });
 
 test('a completed or dropped copy of a repeating project carries its live project\'s tags; non-copies and orphans do not', () => {
   const ps = [
-    proj({ id: 'live', name: 'Begin the day', tags: ['Routine🔁', 'Maintain👷'] }),
-    proj({ id: 'live.535', name: 'Begin the day', done: D('2026-12-20T08:00:00Z'), tags: ['Maintain👷'] }),
-    proj({ id: 'tax', name: 'Taxes', tags: ['Maintain👷'] }),
-    proj({ id: 'tax.7', name: 'Taxes', done: D('2026-12-20T09:00:00Z'), tags: ['Maintain👷'] }),
+    proj({ id: 'live', name: 'Begin the day', tags: ['Routine🔁', 'Maintain♾️'] }),
+    proj({ id: 'live.535', name: 'Begin the day', done: D('2026-12-20T08:00:00Z'), tags: ['Maintain♾️'] }),
+    proj({ id: 'tax', name: 'Taxes', tags: ['Maintain♾️'] }),
+    proj({ id: 'tax.7', name: 'Taxes', done: D('2026-12-20T09:00:00Z'), tags: ['Maintain♾️'] }),
     proj({ id: 'gone.3', name: 'Orphan', done: D('2026-12-20T10:00:00Z') }),
     proj({ id: 'plain', name: 'Plain', done: D('2026-12-20T11:00:00Z') }),
     proj({ id: 'live.536', name: 'Begin the day', drop: D('2026-12-20T12:00:00Z') }),
   ];
   const d = load([], ps);
   const done = Object.fromEntries(d({ action: 'ofo-list-recently-completed', includeProjects: true, ...DAY }).projects.map((p) => [p.id, p]));
-  assert.deepEqual(done['live.535'].liveTags, ['Routine🔁', 'Maintain👷']);
-  assert.deepEqual(done['tax.7'].liveTags, ['Maintain👷']);
+  assert.deepEqual(done['live.535'].liveTags, ['Routine🔁', 'Maintain♾️']);
+  assert.deepEqual(done['tax.7'].liveTags, ['Maintain♾️']);
   assert.equal('liveTags' in done['gone.3'], false);
   assert.equal('liveTags' in done['plain'], false);
-  assert.deepEqual(d({ action: 'ofo-list-dropped', ...DAY }).projects[0].liveTags, ['Routine🔁', 'Maintain👷']);
+  assert.deepEqual(d({ action: 'ofo-list-dropped', ...DAY }).projects[0].liveTags, ['Routine🔁', 'Maintain♾️']);
+});
+
+test('a task carries its project\'s tags and its live project\'s tags as projectTags; inbox tasks carry none', () => {
+  const ts = [
+    task({ id: 'a', project: 'Weekly Review', pid: 'wr', ptags: ['Routine🔁'], done: D('2026-12-20T10:00:00Z') }),
+    task({ id: 'b', project: 'Begin the day', pid: 'live.535', ptags: ['Maintain♾️'], done: D('2026-12-20T11:00:00Z') }),
+    task({ id: 'c', project: 'Taxes', pid: 'tax', ptags: [], done: D('2026-12-20T12:00:00Z') }),
+    task({ id: 'd', done: D('2026-12-20T13:00:00Z') }),
+    task({ id: 'e', project: 'Begin the day', pid: 'live.536', ptags: [], status: 'Dropped', drop: D('2026-12-20T14:00:00Z') }),
+  ];
+  const ps = [proj({ id: 'live', name: 'Begin the day', tags: ['Routine🔁'] })];
+  const d = load(ts, ps);
+  const by = Object.fromEntries(d({ action: 'ofo-list-recently-completed', ...DAY }).tasks.map((t) => [t.id, t]));
+  assert.deepEqual(by.a.projectTags, ['Routine🔁']);
+  assert.deepEqual(by.b.projectTags, ['Maintain♾️', 'Routine🔁']);
+  assert.deepEqual(by.c.projectTags, []);
+  assert.equal('projectTags' in by.d, false);
+  assert.deepEqual(d({ action: 'ofo-list-dropped', ...DAY }).tasks[0].projectTags, ['Routine🔁']);
 });

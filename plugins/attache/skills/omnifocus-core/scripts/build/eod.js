@@ -24,7 +24,9 @@ const localTime = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
 const plural = (n) => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 /** Routine work: carries the routine tag (Routine🔁; tag only, a repeat rule alone does not count). Not part of the day's history. */
-function routine(i, tag) { return isRoutine({ name: i.name, tags: i.tags ?? [], ...(i.liveTags ? { liveTags: i.liveTags } : {}) }, tag); }
+function routine(i, tag) {
+    return isRoutine({ name: i.name, tags: i.tags ?? [], ...(i.liveTags ? { liveTags: i.liveTags } : {}), ...(i.projectTags ? { projectTags: i.projectTags } : {}) }, tag);
+}
 export function summarize(data, excludeTag = DEFAULT_EXCLUDE_TAG) {
     const doneProjectIds = new Set((data.projects ?? []).map((p) => p.id));
     const tasks = data.tasks
