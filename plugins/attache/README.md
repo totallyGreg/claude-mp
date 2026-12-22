@@ -38,6 +38,25 @@ Pure GTD methodology coaching without OmniFocus automation.
 ### Commands (14)
 `/ofo-today`, `/ofo-overdue`, `/ofo-inbox`, `/ofo-health`, `/ofo-search`, `/ofo-info`, `/ofo-tagged`, `/ofo-plan`, `/ofo-work`, `/ofo-expound`, `/ofo-analyze-projects`, `/ofo-analyze-habits`, `/ofo-end-of-day`, `/ofo-weekly-review`
 
+### Triggers: Claude, OmniFocus, Siri
+
+End of day and the weekly review run the same `ofo` command whoever starts them, so the note comes out identical.
+
+| From | How | Runs |
+|------|-----|------|
+| Claude | `/ofo-end-of-day`, `/ofo-weekly-review` (they preview, then write) | `ofo end-of-day` / `ofo weekly-review` |
+| OmniFocus | Automation menu > **End of Day** and **Weekly Review: Record the Week** (Customize Toolbar > Automation puts them on the toolbar) | the Shortcut of the same name, which runs `~/.local/bin/attache-trigger` |
+| Siri | "Hey Siri, Attache End of Day" or "Attache Weekly Review"; Type to Siri takes the same names | the same Shortcuts |
+
+The OmniFocus and Siri triggers have no Claude to ask, so they write without a preview, which is safe: `--write` changes nothing on a rerun, refuses when the note changed under it, and `--keep-summary` keeps a Summary that is already there. End of day creates a missing daily note from the New Day template; the weekly review never creates its note and reports it missing. A notification carries the one-line result.
+
+**Once, by you:**
+1. `ofo trigger-install` (installs the launcher, builds and signs both Shortcuts into `~/Library/Caches/ofo/shortcuts/`, prints two `open` commands).
+2. Run each `open` command and click **Add Shortcut** (tick Shortcuts > Settings > Advanced > Allow Running Scripts if it asks).
+3. Optional: Customize Toolbar in OmniFocus and drag the two actions on; Accessibility > Siri > Type to Siri for typing.
+
+The launcher finds the newest Attache and archivist install each run, so a plugin update needs nothing; rerun `ofo trigger-install` only if the launcher itself changes.
+
 ## Changelog
 
 | Version | Changes |

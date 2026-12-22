@@ -38,6 +38,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | A custom perspective's contents | `ofo perspective "<name>" [--id ID]` |
 | End of day (preview, summary, write to the daily note) | `/ofo-end-of-day [YYYY-MM-DD]` |
 | Weekly review (walks the Weekly Review checklist; ticks only what you confirm) | `/ofo-weekly-review [YYYY-Www]` |
+| End of day or the weekly numbers without Claude (OmniFocus Automation menu / toolbar, Siri "Attache End of Day", Type to Siri) | One-time setup `ofo trigger-install`, then `attache-trigger end-of-day` / `attache-trigger weekly-review` (the launcher those triggers run; same `ofo ... --write` as the slash commands, `--keep-summary` so a rerun changes nothing) |
 
 ## Writes (classify with Write Safety first)
 
