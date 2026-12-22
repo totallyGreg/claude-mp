@@ -121,16 +121,54 @@
     };
 
     /**
+     * Ask the model about the system map; returns its parsed answer, unmerged. Throws when the model call fails.
+     * @param {Object} systemMap - from discoverSystem()
+     * @returns {Promise<Object>} the model's insights
+     */
+    lib.askDiscovery = async function(systemMap) {
+        const utils = fm();
+        const session = utils.createSession();
+        return this.discoverWithAI(session, systemMap, utils.promptCharBudget("report"), utils.generationOptions("report"));
+    };
+
+    /**
      * The AI step of System Discovery: ask the model about the system map and merge its answer in.
      * Shared by the discoverSystem action and `ofo ai-check discoverSystem`. Throws when the model call fails.
      * @param {Object} systemMap - from discoverSystem()
      * @returns {Promise<Object>} the enhanced system map
      */
     lib.enhanceWithAI = async function(systemMap) {
-        const utils = fm();
-        const session = utils.createSession();
-        const aiInsights = await this.discoverWithAI(session, systemMap, utils.promptCharBudget("report"), utils.generationOptions("report"));
-        return this.mergeAIInsights(systemMap, aiInsights);
+        return this.mergeAIInsights(systemMap, await this.askDiscovery(systemMap));
+    };
+
+    /**
+     * What is wrong with a model answer, or null. An answer that parses but has no organizationalStyle
+     * (or no score in it) leaves the report empty, so it counts as a failure, not as a pass.
+     * @param {Object} insights - the parsed model answer
+     * @returns {string|null}
+     */
+    lib.answerProblem = function(insights) {
+        if (!insights || typeof insights !== "object") {
+            return "no answer from the model";
+        }
+        const style = insights.organizationalStyle;
+        if (!style) {
+            return "answer has no organizationalStyle (keys: " + (Object.keys(insights).join(", ") || "none") + ")";
+        }
+        if (!style.gtdAlignment) {
+            return "organizationalStyle has no gtdAlignment (keys: " + Object.keys(style).join(", ") + ")";
+        }
+        return null;
+    };
+
+    /**
+     * Folders that carry an AI insight: mergeAIInsights copies insights onto structure.topLevelFolders.
+     * @param {Object} enhancedMap - from mergeAIInsights()
+     * @returns {number}
+     */
+    lib.countMergedFolders = function(enhancedMap) {
+        const list = (enhancedMap.structure && enhancedMap.structure.topLevelFolders) || [];
+        return list.filter(f => f.aiInferredType).length;
     };
 
     /**

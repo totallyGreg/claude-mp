@@ -151,6 +151,15 @@ test('a hook runner passes project and depth to the hook and fails when no model
   assert.match(r.error, /made no model call \(project has no remaining tasks\)/);
 });
 
+test('a hook that reports a problem turns its last model call into a failed batch and shows what the answer held', async () => {
+  const action = { aiCheck: async () => ({ summary: 'alignment undefined/10', answer: { keys: ['folderInsights'], chars: 812 }, problem: 'answer has no organizationalStyle' }) };
+  const r = await loadCore(omniWithAction(action, [{ promptChars: 2735, ms: 24000, ok: true }])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
+  assert.deepEqual([r.batches[0].ok, r.batches[0].error], [false, 'answer has no organizationalStyle']);
+  assert.deepEqual(r.answer, { keys: ['folderInsights'], chars: 812 });
+  const v = verdict(r);
+  assert.deepEqual([v.ok, v.failedBatches, v.firstError], [false, 1, 'answer has no organizationalStyle']);
+});
+
 test('a plug-in without the hook says so, naming the install', async () => {
   const r = await loadCore(omniWithAction({}, [])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
   assert.match(r.error, /no aiCheck hook.*ofo plugin-install/);

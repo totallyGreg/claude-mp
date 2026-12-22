@@ -1797,6 +1797,8 @@ interface AiCheckReport {
   target: string;
   /** What the action's own code reported after its model calls (action hooks only). */
   summary?: string;
+  /** What the model's raw answer held (top-level keys, JSON length), so a thin answer can be told from a cut one. */
+  answer?: { keys: string[]; chars: number };
   scope: Record<string, unknown>;
   window?: number;
   promptCharBudget?: number;
@@ -1872,10 +1874,13 @@ async function aiCheckAnalyzeHierarchy(args: OfoArgs, report: AiCheckReport): Pr
  * the hook runs the action's own AI code with no form; every model call it makes is recorded as one row.
  * Options reach the hook by name: project (reviewAssist), depth (discoverSystem).
  */
+/** What an action's aiCheck hook returns: a summary line, the raw answer's shape, and what is wrong with the answer, if anything. */
+interface AiHookOutcome { summary?: string; answer?: { keys: string[]; chars: number }; problem?: string | null }
+
 function actionHookRunner(actionId: string): AiCheckRunner {
   return async function(args: OfoArgs, report: AiCheckReport): Promise<void> {
     const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
-    const action = plugin ? (plugin.action(actionId) as unknown as { aiCheck?: (a: Record<string, unknown>) => Promise<{ summary?: string }> } | null) : null;
+    const action = plugin ? (plugin.action(actionId) as unknown as { aiCheck?: (a: Record<string, unknown>) => Promise<AiHookOutcome> } | null) : null;
     if (!action || typeof action.aiCheck !== 'function') {
       throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo plugin-install).');
     }
@@ -1885,7 +1890,7 @@ function actionHookRunner(actionId: string): AiCheckRunner {
     if (typeof args['project'] === 'string') hookArgs['project'] = args['project'];
     if (typeof args['depth'] === 'string') hookArgs['depth'] = args['depth'];
     report.scope = hookArgs;
-    let outcome: { summary?: string } | undefined;
+    let outcome: AiHookOutcome | undefined;
     let hookError: string | undefined;
     const calls = await fm.recordCalls(async function() {
       try { outcome = await action.aiCheck!(hookArgs); }
@@ -1897,6 +1902,13 @@ function actionHookRunner(actionId: string): AiCheckRunner {
       report.batches.push(row);
     });
     if (outcome && outcome.summary) report.summary = outcome.summary;
+    if (outcome && outcome.answer) report.answer = outcome.answer;
+    // The call answered but the answer is unusable: the batch failed, whatever the model call itself reported
+    if (outcome && outcome.problem && report.batches.length > 0) {
+      const last = report.batches[report.batches.length - 1]!;
+      last.ok = false;
+      last.error = outcome.problem;
+    }
     // A hook that threw before or between calls: the failure is real even when every recorded call was ok
     if (hookError !== undefined && calls.every(function(c) { return c.ok; })) throw new Error(hookError);
     if (calls.length === 0) throw new Error('The action made no model call' + (report.summary ? ' (' + report.summary + ')' : ''));

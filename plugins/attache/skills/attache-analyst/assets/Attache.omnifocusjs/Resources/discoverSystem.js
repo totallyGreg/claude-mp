@@ -303,10 +303,15 @@
     const discovery = installed.library('systemDiscovery')
     const metrics = installed.library('taskMetrics')
     const base = discovery.discoverSystem({ depth: args.depth || 'quick', waitingPatterns: metrics.WAITING_PATTERNS })
-    const map = await discovery.enhanceWithAI(base)
+    const insights = await discovery.askDiscovery(base)
+    const map = discovery.mergeAIInsights(base, insights)
     const style = map.organizationalStyle || {}
-    return { summary: `alignment ${style.gtdAlignment}/10, ${(style.strengths || []).length} strengths, ${(style.suggestions || []).length} suggestions, ` +
-      `${(map.folderInsights || []).length} folder insights` }
+    return {
+      summary: `alignment ${style.gtdAlignment}/10, ${(style.strengths || []).length} strengths, ${(style.suggestions || []).length} suggestions, ` +
+        `${discovery.countMergedFolders(map)} folders with an AI type`,
+      answer: { keys: Object.keys(insights), chars: JSON.stringify(insights).length },
+      problem: discovery.answerProblem(insights)
+    }
   }
 
   // Validation - always available since discovery works without AI

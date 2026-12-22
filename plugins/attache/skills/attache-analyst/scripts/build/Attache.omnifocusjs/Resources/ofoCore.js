@@ -1980,11 +1980,6 @@ async function aiCheckAnalyzeHierarchy(args, report) {
     });
     report.promptCharBudget = run.budget;
 }
-/**
- * Runner for an action that carries an `aiCheck` hook (see weeklyReview.js, reviewAssist.js, discoverSystem.js):
- * the hook runs the action's own AI code with no form; every model call it makes is recorded as one row.
- * Options reach the hook by name: project (reviewAssist), depth (discoverSystem).
- */
 function actionHookRunner(actionId) {
     return async function (args, report) {
         const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
@@ -2019,6 +2014,14 @@ function actionHookRunner(actionId) {
         });
         if (outcome && outcome.summary)
             report.summary = outcome.summary;
+        if (outcome && outcome.answer)
+            report.answer = outcome.answer;
+        // The call answered but the answer is unusable: the batch failed, whatever the model call itself reported
+        if (outcome && outcome.problem && report.batches.length > 0) {
+            const last = report.batches[report.batches.length - 1];
+            last.ok = false;
+            last.error = outcome.problem;
+        }
         // A hook that threw before or between calls: the failure is real even when every recorded call was ok
         if (hookError !== undefined && calls.every(function (c) { return c.ok; }))
             throw new Error(hookError);
