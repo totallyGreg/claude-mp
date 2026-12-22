@@ -3,7 +3,7 @@
 # the OmniFocus Automation menu / toolbar, Siri, a Shortcut. `ofo trigger-install` copies it to ~/.local/bin.
 #
 #   attache-trigger end-of-day     ofo end-of-day --vault Notes --summarize --keep-summary --write --create
-#   attache-trigger weekly-review  ofo weekly-review --vault Notes --write
+#   attache-trigger weekly-review  ofo weekly-review --vault Notes --write --create
 #   attache-trigger --resolve      print what it would run; changes nothing
 #
 # Always exits 0 and prints ONE line: a Shortcut stops at a non-zero exit and would swallow the message, and the
@@ -71,7 +71,7 @@ case "${1:-}" in
     print "obsidian=$(command -v obsidian || print 'not found')"
     exit 0 ;;
   end-of-day)    LABEL="End of day";     ARGS=(end-of-day --vault "$VAULT" --summarize --keep-summary --write --create) ;;
-  weekly-review) LABEL="Weekly review";  ARGS=(weekly-review --vault "$VAULT" --write) ;;
+  weekly-review) LABEL="Weekly review";  ARGS=(weekly-review --vault "$VAULT" --write --create) ;;
   *) print "attache-trigger: usage: end-of-day | weekly-review | --resolve"; exit 0 ;;
 esac
 

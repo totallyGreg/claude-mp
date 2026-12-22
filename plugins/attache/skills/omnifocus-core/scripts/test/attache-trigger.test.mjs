@@ -61,12 +61,11 @@ test('end-of-day runs the one command with the cache vault-write; one line, exit
   assert.equal(c.log(), `13.10.0 end-of-day --vault Notes --summarize --keep-summary --write --create VW=${c.cache}/archivist/2.8.1/bin/vault-write\n`);
 });
 
-test('weekly-review runs ofo weekly-review --vault Notes --write (never --create)', () => {
+test('weekly-review runs ofo weekly-review --vault Notes --write --create', () => {
   const c = fakeCache(['13.10.0'], ['2.8.1'], DONE);
   const r = run(c, ['weekly-review']);
   assert.match(r.stdout, /^Weekly review: wrote /);
-  assert.match(c.log(), /^13\.10\.0 weekly-review --vault Notes --write VW=/);
-  assert.ok(!c.log().includes('--create'));
+  assert.match(c.log(), /^13\.10\.0 weekly-review --vault Notes --write --create VW=/);
 });
 
 test('nothing to write is "already up to date"; a created note says so', () => {

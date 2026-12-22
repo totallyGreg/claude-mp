@@ -48,7 +48,7 @@ End of day and the weekly review run the same `ofo` command whoever starts them,
 | OmniFocus | Automation menu > **End of Day** and **Weekly Review: Record the Week** (Customize Toolbar > Automation puts them on the toolbar) | the Shortcut of the same name, which runs `~/.local/bin/attache-trigger` |
 | Siri | "Hey Siri, Attache End of Day" or "Attache Weekly Review"; Type to Siri takes the same names | the same Shortcuts |
 
-The OmniFocus and Siri triggers have no Claude to ask, so they write without a preview, which is safe: `--write` changes nothing on a rerun, refuses when the note changed under it, and `--keep-summary` keeps a Summary that is already there. End of day creates a missing daily note from the New Day template; the weekly review never creates its note and reports it missing. A notification carries the one-line result.
+The OmniFocus and Siri triggers have no Claude to ask, so they write without a preview, which is safe: `--write` changes nothing on a rerun, refuses when the note changed under it, and `--keep-summary` keeps a Summary that is already there. End of day creates a missing daily note from the New Day template; the weekly review does the same for a missing week note (New Week template, dates set from the week, not today). A notification carries the one-line result.
 
 **Once, by you:**
 1. `ofo trigger-install` (installs the launcher, builds and signs both Shortcuts into `~/Library/Caches/ofo/shortcuts/`, prints two `open` commands).

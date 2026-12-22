@@ -12,8 +12,8 @@ export interface NoteIO {
   read(note: string): string | null;
   /** Guarded whole-note write. `base` is the hash of the text this write was computed from (see stableSha). */
   apply(note: string, content: string, opts: { base: string }): void;
-  /** Create the note from the 🌄 New Day template. */
-  createFromTemplate(note: string): void;
+  /** Create the note from a Templater template (a vault path such as NEW_DAY_TEMPLATE). */
+  createFromTemplate(note: string, template: string): void;
   /** vault-write's lint (`check`) of `content` as it would be written to `note`: the error lines, or [] when clean. */
   lint?(note: string, content: string): string[];
 }
@@ -28,6 +28,8 @@ export function introducedLint(io: Pick<NoteIO, 'lint'>, note: string, before: s
   return io.lint(note, after).filter((m) => { const n = budget.get(key(m)) ?? 0; if (n) budget.set(key(m), n - 1); return !n; });
 }
 
+export const NEW_DAY_TEMPLATE = '900 📐Templates/910 File Templates/🌄 New Day.md';
+export const NEW_WEEK_TEMPLATE = '900 📐Templates/910 File Templates/🗓 New Week.md';
 export const dailyNotePath = (date: string): string => `500 ♽ Cycles/520 🌄 Days/${date.slice(0, 4)}/${date}.md`;
 export const sha256 = (s: string): string => createHash('sha256').update(s, 'utf-8').digest('hex');
 
@@ -68,14 +70,18 @@ export function applyWhole(io: Pick<NoteIO, 'read' | 'apply'>, note: string, tex
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+/** Month/Quarter/Year links of `date`: the templates fill them from today, so a note made for another day gets them reset. */
+export function setPeriodLinks(note: string, date: string): string {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  let out = setScalar(note, 'Month', `"[[${date.slice(0, 7)}|${MONTHS[m - 1]}]]"`);
+  out = setScalar(out, 'Quarter', `"[[${y}Q${Math.ceil(m / 3)}]]"`);
+  return setScalar(out, 'Year', `"[[${y}]]"`);
+}
+
 /** The 🌄 New Day template fills Month/Quarter/Year and the Yesterday/Tomorrow line from today; correct them for `date`. */
 export function fixNewDay(note: string, date: string): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  const ym = date.slice(0, 7);
-  let out = setScalar(note, 'journal-date', date);
-  out = setScalar(out, 'Month', `"[[${ym}|${MONTHS[m - 1]}]]"`);
-  out = setScalar(out, 'Quarter', `"[[${y}Q${Math.ceil(m / 3)}]]"`);
-  out = setScalar(out, 'Year', `"[[${y}]]"`);
+  const out = setPeriodLinks(setScalar(note, 'journal-date', date), date);
   const prev = localDate(new Date(y, m - 1, d - 1)), next = localDate(new Date(y, m - 1, d + 1));
   return out.replace(/^\[\[\d{4}-\d{2}-\d{2}\|Yesterday\]\] <=> \[\[\d{4}-\d{2}-\d{2}\|Tomorrow\]\]$/m, `[[${prev}|Yesterday]] <=> [[${next}|Tomorrow]]`);
 }
@@ -84,17 +90,20 @@ const norm = (s: string): string => s.replace(/\s+$/, '');
 
 export interface WriteResult { note: string; created: boolean; wrote: string[] }
 
+/** The note's text, making it from `template` first when it is missing and `create` is set (shared by the daily and weekly writers). */
+export function readOrCreate(io: Pick<NoteIO, 'read' | 'createFromTemplate'>, note: string, opts: { create: boolean; vault: string; template: string; kind: string; label: string }): { text: string; created: boolean } {
+  const text = io.read(note);
+  if (text !== null) return { text, created: false };
+  if (!opts.create) throw new Error(`The ${opts.kind} note ${note} does not exist in vault "${opts.vault}". Run again with --create to make it from the ${opts.label} template.`);
+  io.createFromTemplate(note, opts.template);
+  const made = io.read(note);
+  if (made === null) throw new Error(`Creating ${note} from the ${opts.label} template did not produce the note. Check that the template exists in vault "${opts.vault}" and Templater is enabled there.`);
+  return { text: made, created: true };
+}
+
 export function writeDay(io: NoteIO, rec: EodRecord, opts: { create: boolean; vault: string; summary?: string | null }): WriteResult {
   const note = dailyNotePath(rec.date);
-  let text = io.read(note);
-  let created = false;
-  if (text === null) {
-    if (!opts.create) throw new Error(`The daily note ${note} does not exist in vault "${opts.vault}". Run again with --create to make it from the 🌄 New Day template.`);
-    io.createFromTemplate(note);
-    text = io.read(note);
-    if (text === null) throw new Error(`Creating ${note} from the 🌄 New Day template did not produce the note. Check that the template exists in vault "${opts.vault}" and Templater is enabled there.`);
-    created = true;
-  }
+  const { text, created } = readOrCreate(io, note, { ...opts, template: NEW_DAY_TEMPLATE, kind: 'daily', label: '🌄 New Day' });
 
   const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created, opts.summary));
   return { note, created, wrote };

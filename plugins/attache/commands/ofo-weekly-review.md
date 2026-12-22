@@ -56,7 +56,7 @@ Show what it would leave in the weekly note. With the user's OK:
 ofo weekly-review [--week W] --write
 ```
 
-The weekly note must already exist; if ofo says it does not, tell the user to create it. This is the only vault write.
+If the weekly note does not exist, ofo says so; run it again with `--write --create` to make it from the New Week template (dates come from the week, not today). This is the only vault write.
 
 ## Rules
 

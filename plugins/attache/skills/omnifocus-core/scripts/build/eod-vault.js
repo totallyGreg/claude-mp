@@ -7,7 +7,6 @@ import { execFileSync, spawnSync } from 'child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
-const TEMPLATE = '900 📐Templates/910 File Templates/🌄 New Day.md';
 function configPath(env) {
     if (env['ARCHIVIST_LOCAL_MD'])
         return env['ARCHIVIST_LOCAL_MD'];
@@ -77,8 +76,8 @@ export function openVault(vault, env = process.env) {
                 return [`vault-write check could not run: ${res.detail ?? res.error ?? (r.stderr || r.stdout || `exit ${r.status}`).trim()}`];
             return [];
         },
-        createFromTemplate(note) {
-            run('obsidian', [`vault=${vault}`, 'templater:create-from-template', `template=${TEMPLATE}`, `file=${note}`], env);
+        createFromTemplate(note, template) {
+            run('obsidian', [`vault=${vault}`, 'templater:create-from-template', `template=${template}`, `file=${note}`], env);
             for (let i = 0; i < 25 && !existsSync(join(root, note)); i++)
                 execFileSync('sleep', ['0.2']);
         },

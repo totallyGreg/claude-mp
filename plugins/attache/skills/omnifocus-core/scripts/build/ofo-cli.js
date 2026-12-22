@@ -1230,14 +1230,16 @@ Commands:
                                     callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
                                     --keep-summary (with --summarize): a Summary that already has real text (not "none yet", not "AI unavailable") is
                                     kept and fm is not asked, so a rerun from the OmniFocus button or Siri writes nothing.
-  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write] [--vault NAME] [--exclude-tag NAME]...
-                                    The week's OmniFocus numbers for the existing weekly note (default: the current ISO week, vault Notes).
+  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]...
+                                    The week's OmniFocus numbers for the weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
                                     Writes four keys only: completed_count, dropped_count, projects_dropped_count, projects_completed
                                     ("YYYY-MM-DD · Project"); routine (Routine🔁) work is left out; a key with no source stays absent, a real
                                     zero is 0. --json: the record; --print (default): the keys as --write would leave them, merged with the
                                     note (read-only); --write: through vault-write, keys replaced in place, body untouched, reruns change
-                                    nothing. The note must exist: it is never created.
+                                    nothing. --create: make a missing note from the 🗓 New Week template, then set journal-date and
+                                    journal-start-date (Monday), journal-end-date (Sunday) and Month/Quarter/Year (the Monday's) from the
+                                    week, not from today. Without --create a missing note is an error. Never edits files itself.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1993,12 +1995,16 @@ function cmdWeeklyReview(args) {
     let date = '';
     let mode = 'print';
     let write = false;
+    let create = false;
     let vault = 'Notes';
     const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
             case '--exclude-tag':
                 excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            case '--create':
+                create = true;
                 break;
             case '--week':
                 week = args[++i] || '';
@@ -2027,6 +2033,8 @@ function cmdWeeklyReview(args) {
         die('--date must be YYYY-MM-DD');
     if (!vault)
         die('--vault needs a name');
+    if (create && !write)
+        die('--create only applies with --write');
     if (!week)
         week = isoWeekOf(date || localDate(new Date()));
     try {
@@ -2039,10 +2047,11 @@ function cmdWeeklyReview(args) {
     const session = openVault(vault);
     try {
         const text = session.io.read(note);
-        if (text === null)
-            die(`The weekly note ${note} does not exist in vault "${vault}". weekly-review never creates it: create the week note first.`);
-        const range = weekRange(text, week);
-        if (range.source === 'iso-week')
+        if (text === null && !write)
+            die(`The weekly note ${note} does not exist in vault "${vault}". Run again with --write --create to make it from the 🗓 New Week template.`);
+        // a missing note is made by --write --create with the ISO week's dates, so that is the range it will hold
+        const range = text === null ? { ...isoWeekRange(week), source: 'iso-week' } : weekRange(text, week);
+        if (text !== null && range.source === 'iso-week')
             process.stderr.write(`note: ${week} has no usable journal-start-date/journal-end-date; using the ISO week ${range.start}..${range.end}\n`);
         const { since, until } = rangeBounds(range);
         const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
@@ -2052,7 +2061,7 @@ function cmdWeeklyReview(args) {
             process.stderr.write(w + '\n');
         const rec = buildWeekRecord(week, range, data, tags);
         if (write) {
-            const r = writeWeek(session.io, rec, vault);
+            const r = writeWeek(session.io, rec, { vault, create });
             process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
         }
         else if (mode === 'json') {
@@ -2060,8 +2069,9 @@ function cmdWeeklyReview(args) {
         }
         else {
             // --print: the four keys exactly as --write would leave them in the note (read-only)
-            const lint = lintHeader(introducedLint(session.io, note, text, mergeWeek(text, rec)));
-            process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(text, rec))}\n`);
+            const cur = text; // the print path returned above for a missing note
+            const lint = lintHeader(introducedLint(session.io, note, cur, mergeWeek(cur, rec)));
+            process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(cur, rec))}\n`);
         }
     }
     catch (e) {

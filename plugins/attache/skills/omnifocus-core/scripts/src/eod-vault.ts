@@ -9,8 +9,6 @@ import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 import type { NoteIO } from './eod-write.js';
 
-const TEMPLATE = '900 📐Templates/910 File Templates/🌄 New Day.md';
-
 function configPath(env: NodeJS.ProcessEnv): string {
   if (env['ARCHIVIST_LOCAL_MD']) return env['ARCHIVIST_LOCAL_MD'];
   return join(env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'archivist', 'local.md');
@@ -72,8 +70,8 @@ export function openVault(vault: string, env: NodeJS.ProcessEnv = process.env): 
       if (r.status !== 0) return [`vault-write check could not run: ${res.detail ?? res.error ?? (r.stderr || r.stdout || `exit ${r.status}`).trim()}`];
       return [];
     },
-    createFromTemplate(note) {
-      run('obsidian', [`vault=${vault}`, 'templater:create-from-template', `template=${TEMPLATE}`, `file=${note}`], env);
+    createFromTemplate(note, template) {
+      run('obsidian', [`vault=${vault}`, 'templater:create-from-template', `template=${template}`, `file=${note}`], env);
       for (let i = 0; i < 25 && !existsSync(join(root, note)); i++) execFileSync('sleep', ['0.2']);
     },
   };

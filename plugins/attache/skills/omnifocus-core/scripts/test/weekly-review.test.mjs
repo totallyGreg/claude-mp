@@ -128,24 +128,111 @@ test('existing keys are replaced in place, never appended twice', () => {
   assert.equal(mergeWeek(out, rec), out);
 });
 
+const V = { vault: 'Notes' };
 function memoryIO(files) {
   const calls = [];
   return { calls, files, read: (n) => files[n] ?? null, apply(n, c, { base }) { if (sha256(files[n]) !== base && stableSha(files[n]) !== base) throw new Error('drift'); files[n] = c; calls.push(n); } };
 }
 
-test('write fails clearly when the week note is missing, and never creates it', () => {
-  const io = memoryIO({});
+test('write fails clearly when the week note is missing and --create is not given; nothing is made', () => {
+  const io = memoryIO({}); let made = 0; io.createFromTemplate = () => { made++; };
   const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [] });
-  assert.throws(() => writeWeek(io, rec, 'Notes'), /weekly note .*2026-W51\.md does not exist in vault "Notes".*never creates/);
+  assert.throws(() => writeWeek(io, rec, V), /weekly note .*2026-W51\.md does not exist in vault "Notes".*--create.*🗓 New Week/);
   assert.deepEqual(io.files, {});
+  assert.equal(made, 0);
+});
+
+// what Templater leaves for a week: the date fields come from TODAY (2026-12-22) or are absent
+const TPL = `---
+aliases:
+  - 🗓 2026-W52
+tags:
+  - 📓/week
+fileClass: journal
+journal-date: 2026-12-22
+Year: "[[2026]]"
+Quarter: "[[2026Q4]]"
+Month: "[[2026-12|December]]"
+focus:
+wins: []
+completed_count:
+dropped_count:
+projects_dropped_count:
+projects_completed: []
+---
+# 🗓 2026-W52
+
+body
+`;
+function createIO(tpl = TPL) {
+  const io = memoryIO({}); io.templates = [];
+  io.createFromTemplate = (n, t) => { io.templates.push(t); io.files[n] = tpl; };
+  return io;
+}
+
+test('--create makes the note from the New Week template and sets the dates from the week, not today', () => {
+  const io = createIO();
+  const rec = buildWeekRecord('2026-W10', { ...isoWeekRange('2026-W10'), source: 'iso-week' }, { tasks: [task('a', 15)], projects: [], droppedTasks: [], droppedProjects: [] });
+  const r = writeWeek(io, rec, { vault: 'Notes', create: true });
+  const t = io.files[weekNotePath('2026-W10')];
+  assert.equal(r.created, true);
+  assert.deepEqual(io.templates, ['900 📐Templates/910 File Templates/🗓 New Week.md']);
+  for (const line of ['journal-date: 2026-03-02', 'journal-start-date: 2026-03-02', 'journal-end-date: 2026-03-08', 'Month: "[[2026-03|March]]"', 'Quarter: "[[2026Q1]]"', 'Year: "[[2026]]"', 'completed_count: 1']) assert.ok(t.includes(line + '\n'), line);
+  assert.ok(!t.includes('2026-12-22') && t.endsWith('body\n'));
+  assert.equal(t.match(/^journal-date:/gm).length, 1);
+});
+
+test('--create names the note: an unrendered {{date}} in aliases and the heading becomes the week', () => {
+  const io = createIO(TPL.replace('🗓 2026-W52', '🗓 {{date}}').replace('# 🗓 2026-W52', '# 🗓 {{date}}'));
+  writeWeek(io, buildWeekRecord('2026-W07', { ...isoWeekRange('2026-W07'), source: 'iso-week' }, { tasks: [] }), { vault: 'Notes', create: true });
+  const t = io.files[weekNotePath('2026-W07')];
+  assert.ok(t.includes('  - 🗓 2026-W07\n') && t.includes('# 🗓 2026-W07\n') && !t.includes('{{date}}'));
+});
+
+test('--create: a week across a year edge takes the Monday\'s month and year (2026-W53 / 2027-W01 boundary)', () => {
+  const io = createIO();
+  const rec = buildWeekRecord('2026-W53', { ...isoWeekRange('2026-W53'), source: 'iso-week' }, { tasks: [] });
+  writeWeek(io, rec, { vault: 'Notes', create: true });
+  const t = io.files[weekNotePath('2026-W53')];
+  for (const line of ['journal-start-date: 2026-12-28', 'journal-end-date: 2027-01-03', 'Month: "[[2026-12|December]]"', 'Quarter: "[[2026Q4]]"', 'Year: "[[2026]]"']) assert.ok(t.includes(line + '\n'), line);
+  const io2 = createIO();
+  writeWeek(io2, buildWeekRecord('2027-W01', { ...isoWeekRange('2027-W01'), source: 'iso-week' }, { tasks: [] }), { vault: 'Notes', create: true });
+  const u = io2.files[weekNotePath('2027-W01')];
+  assert.ok(u.includes('journal-start-date: 2027-01-04\n') && u.includes('Month: "[[2027-01|January]]"') && u.includes('Quarter: "[[2027Q1]]"') && u.includes('Year: "[[2027]]"'));
+});
+
+test('--create fills date keys the template lacks, and a rerun neither recreates nor writes', () => {
+  const io = createIO(TPL.replace('journal-date: 2026-12-22\n', ''));
+  const rec = buildWeekRecord('2026-W51', { ...isoWeekRange('2026-W51'), source: 'iso-week' }, { tasks: [task('a', 15)], projects: [], droppedTasks: [], droppedProjects: [] });
+  assert.equal(writeWeek(io, rec, { vault: 'Notes', create: true }).created, true);
+  const t = io.files[weekNotePath('2026-W51')];
+  assert.ok(t.includes('journal-date: 2026-12-14\n') && t.includes('journal-end-date: 2026-12-20\n'));
+  const again = writeWeek(io, rec, { vault: 'Notes', create: true });
+  assert.deepEqual(again, { note: weekNotePath('2026-W51'), created: false, wrote: [] });
+  assert.equal(io.templates.length, 1);
+  assert.equal(io.files[weekNotePath('2026-W51')], t);
+  assert.equal(io.calls.length, 1);
+});
+
+test('--create on an existing note leaves its dates alone', () => {
+  const io = createIO(); io.files[weekNotePath('2026-W51')] = NOTE;
+  const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [] });
+  writeWeek(io, rec, { vault: 'Notes', create: true });
+  assert.ok(io.files[weekNotePath('2026-W51')].includes('journal-start-date: 2026-12-14\n'));
+  assert.equal(io.templates.length, 0);
+});
+
+test('--create fails clearly when the template produced no note', () => {
+  const io = memoryIO({}); io.createFromTemplate = () => {};
+  assert.throws(() => writeWeek(io, buildWeekRecord('2026-W51', RANGE, { tasks: [] }), { vault: 'Notes', create: true }), /🗓 New Week template did not produce the note/);
 });
 
 test('write twice: one copy of each key; the second run writes nothing', () => {
   const io = memoryIO({ [weekNotePath('2026-W51')]: NOTE });
   const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [task('a', 15)], projects: [proj('p', 'Real', 16)], droppedTasks: [], droppedProjects: [] });
-  assert.deepEqual(writeWeek(io, rec, 'Notes').wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter']);
   const after = io.files[weekNotePath('2026-W51')];
-  assert.deepEqual(writeWeek(io, rec, 'Notes').wrote, []);
+  assert.deepEqual(writeWeek(io, rec, V).wrote, []);
   assert.equal(io.files[weekNotePath('2026-W51')], after);
   assert.equal(io.calls.length, 1);
   assert.equal(weekKeysOf(after), 'completed_count: 1\ndropped_count: 0\nprojects_dropped_count: 0\nprojects_completed:\n  - "2026-12-16 · Real"');
@@ -158,10 +245,10 @@ test('weekly: a date-modified bump after the read lands in one write; a real dri
   const io = memoryIO({ [path]: stamped });
   const read = io.read; let first = true;
   io.read = (n) => { const t = read(n); if (first) { first = false; io.files[n] = io.files[n].replace(/date modified:.*/, 'date modified: 2026-12-14T23:00:00+01:00'); } return t; };
-  assert.deepEqual(writeWeek(io, rec, 'Notes').wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter']);
   assert.equal(io.calls.length, 1);
   const io2 = memoryIO({ [path]: NOTE }); const apply = io2.apply; let n = 0;
   io2.apply = (p, c, o) => { if (n++ === 0) io2.files[p] += 'human edit\n'; try { apply(p, c, o); } catch { throw new Error('vault-write apply failed: drift: changed since --base'); } };
-  assert.deepEqual(writeWeek(io2, rec, 'Notes').wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io2, rec, V).wrote, ['frontmatter']);
   assert.ok(io2.files[path].includes('human edit') && /^completed_count: 1$/m.test(io2.files[path]));
 });

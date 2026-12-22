@@ -1,9 +1,9 @@
 /**
- * Weekly-review record: what OmniFocus closed in the week of an existing weekly note, as four frontmatter keys.
+ * Weekly-review record: what OmniFocus closed in the week of a weekly note, as four frontmatter keys.
  * Pure (no OmniFocus, no I/O). Shares the routine rule, the project-not-also-task rule and the key editing
  * with end-of-day (summarize in eod.ts, mergeBlocks in frontmatter.ts).
  *
- * Contract: the note must exist (never created); the range is its journal-start-date..journal-end-date, both
+ * Contract: the note is made only by `--write --create` (weekly-write.ts); the range is its journal-start-date..journal-end-date, both
  * inclusive local days, else the ISO week Monday..Sunday; only these four keys are touched; a key whose source
  * is unavailable stays absent; a real zero is 0.
  */
