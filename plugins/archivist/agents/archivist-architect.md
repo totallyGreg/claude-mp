@@ -83,6 +83,7 @@ If the vault-architect skill isn't already in your context (preloading applies t
 
 ## Writing
 
+- **No shell inside the vault folder, even to read.** Don't `cd` into it, and don't run Python, `sed`, `cut` or other commands against its files. The archivist guard asks the user to confirm every such command as a direct write. Read with Read, Grep and Glob, or a standalone `obsidian read/search/base:query`. Write only with Write/Edit (structure) or `vault-write` (content), as described below.
 - **Create or change templates, `.base` files, fileClass notes, folder notes and canvas JSON** with Write/Edit inside the write zones. The `vault_file_guard` hook denies anything outside them.
 - **Note content you author** (folder-note prose, the profile): prefer `vault-write apply … --role architect --from -` (drift check, lint, snapshot).
 - **Always pass `--role architect`** to `vault-write apply`/`force`. Without it vault-write applies the curator's zones and refuses yours.

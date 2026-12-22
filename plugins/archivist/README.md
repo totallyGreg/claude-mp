@@ -182,6 +182,7 @@ Overall score: **71%** ([#160](https://github.com/totallyGreg/claude-mp/issues/1
 
 | Version | Date | Issue | Summary |
 |---------|------|-------|---------|
+| 2.8.4 | 2026-12-22 | - | archivist-architect: no shell inside the vault folder, even to read (no `cd` + Python/`sed`/`cut`; the guard asks the user to confirm each as a direct write). Read with Read/Grep/Glob or a standalone `obsidian` call; write with Write/Edit or `vault-write`. |
 | 2.8.3 | 2026-12-22 | - | `vault-write` lint allows inline Dataview queries (`` `= this.focus` ``, read-only) so notes rendered from templates can be written; inline `` `$= …` `` (DataviewJS, runs JavaScript) is still blocked. Fenced `dataviewjs` blocks were never linted; unchanged. |
 | 2.8.2 | 2026-12-22 | - | Config guard: a bare `XDG_CONFIG_HOME` in a script no longer trips the zone-config deny (any app's launcher reading `${XDG_CONFIG_HOME:-$HOME/.config}/<app>/...` was blocked). Only `XDG_CONFIG_HOME` followed by `archivist` on the same line (within 60 chars) counts as naming the zone. |
 | 2.8.1 | 2026-12-13 | - | Untrusted-zone reads tell subagents by the hook's `agent_id`, not `agent_type`: a main session started with `claude --agent` is asked again instead of denied. |
