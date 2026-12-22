@@ -9,11 +9,13 @@
 
 import { execSync, execFileSync } from 'child_process';
 import { readFileSync, existsSync } from 'fs';
+import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv } from './plugin-install.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
@@ -758,14 +760,53 @@ function cmdStats(): void {
 /** Attache skill dir holding the plug-in sources and its shipped build (same layout in the repo and the plugin cache). */
 const ATTACHE_ANALYST_DIR = join(__dirname, '..', '..', '..', 'attache-analyst');
 
+/** Where the replaced bundle is kept: outside Plug-Ins, or OmniFocus would load the backup as a plug-in too. */
+const PLUGIN_BACKUP_DIR = join(homedir(), 'Library', 'Caches', 'ofo', 'plugin-backups');
+
+/** Plug-in version OmniFocus reports. A timeout throws (the install stops); any other failure reads as "not yet" (null). */
+function reportedPluginVersion(): string | null {
+  const argJson = JSON.stringify({ action: 'ofo-stats' });
+  let raw: string;
+  try {
+    raw = transport({ urlScript: readFileSync(join(__dirname, 'ofo-stub.js'), 'utf-8'), argJson, returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson), timeoutMs: 90000 });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/timed out|timeout|-1712/i.test(msg)) throw new Error(msg);
+    return null;
+  }
+  try { return (JSON.parse(raw) as { pluginVersion?: string | null }).pluginVersion ?? null; } catch { return null; }
+}
+
+function sleepSeconds(s: number): void { execFileSync('sleep', [String(s)]); }
+
+function processRunning(): boolean {
+  try { execFileSync('pgrep', ['-x', 'OmniFocus'], { stdio: 'ignore' }); return true; } catch { return false; }
+}
+
+const REAL_INSTALL_ENV: InstallEnv = {
+  quit: () => { try { execFileSync('pkill', ['-TERM', '-x', 'OmniFocus'], { stdio: 'ignore' }); } catch { /* not running */ } },
+  isRunning: processRunning,
+  sleep: sleepSeconds,
+  open: () => { execFileSync('open', ['-g', '-a', 'OmniFocus']); },
+  pluginVersion: reportedPluginVersion,
+  log: (step) => { process.stderr.write('ofo plugin-install: ' + step + '\n'); },
+};
+
 /**
- * Install the matching Attache plug-in: open the shipped Attache.omnifocusjs so OmniFocus shows its
- * Install dialog (Omni's documented install path). We never write into OmniFocus's folders ourselves.
- * --print only reports what would be opened. A dev checkout without the shipped bundle builds it first.
+ * Install the matching Attache plug-in from the shipped build: quit OmniFocus, swap the bundle into the Plug-Ins folder
+ * that holds the installed one (old bundle backed up), reopen OmniFocus, wait for the new version.
+ * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
+ * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
  */
 function cmdPluginInstall(args: string[]): void {
-  const printOnly = args.includes('--print');
-  for (const a of args) if (a !== '--print') die('Unknown flag: ' + a);
+  let printOnly = false, openDialog = false, target: string | null = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === '--print') printOnly = true;
+    else if (a === '--open') openDialog = true;
+    else if (a === '--target') { target = args[++i] ?? null; if (!target) die('--target needs a Plug-Ins folder'); }
+    else die('Unknown flag: ' + a);
+  }
   const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', 'Attache.omnifocusjs');
   const buildScript = join(ATTACHE_ANALYST_DIR, 'scripts', 'build-attache.sh');
   let source = 'shipped';
@@ -777,19 +818,51 @@ function cmdPluginInstall(args: string[]): void {
       catch { die('Building the plug-in failed (needs node and tsc); see the output above.'); }
     }
   }
-  let version: string | null = null;
-  try { version = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf-8')).version ?? null; } catch { /* not built yet */ }
-  const result: Record<string, unknown> = { success: true, bundle, source, version, wouldRun: ['open', bundle] };
-  if (printOnly) {
-    result['dryRun'] = true;
-    if (source === 'built') result['note'] = 'The bundle is not shipped here; a real run builds it first.';
+  const version = readManifest(bundle)?.version ?? null;
+  const result: Record<string, unknown> = { success: true, bundle, source, version };
+
+  if (openDialog) {
+    result['wouldRun'] = ['open', bundle];
+    if (printOnly) {
+      result['dryRun'] = true;
+      if (source === 'built') result['note'] = 'The bundle is not shipped here; a real run builds it first.';
+      process.stdout.write(JSON.stringify(result));
+      return;
+    }
+    try { execFileSync('open', [bundle]); } catch { die('Could not open ' + bundle); }
+    delete result['wouldRun'];
+    result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
     process.stdout.write(JSON.stringify(result));
     return;
   }
-  try { execFileSync('open', [bundle]); } catch { die('Could not open ' + bundle); }
-  delete result['wouldRun'];
-  result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
-  process.stdout.write(JSON.stringify(result));
+
+  let pluginsDir = target;
+  if (!pluginsDir) {
+    const holding = foldersHolding(pluginDirCandidates(homedir()));
+    if (holding.length > 1) die('Two Plug-Ins folders hold ' + BUNDLE_NAME + ': ' + holding.join(' and ') + '. Pick one with --target <folder>.');
+    pluginsDir = holding[0] ?? null;
+  }
+  if (!pluginsDir) die('No installed ' + BUNDLE_NAME + ' found in ' + pluginDirCandidates(homedir()).join(' or ') + '. Install it once with `ofo plugin-install --open`, or name the folder with --target.');
+  if (!existsSync(join(pluginsDir, BUNDLE_NAME))) die('No installed ' + BUNDLE_NAME + ' in ' + pluginsDir + '. Install it once with `ofo plugin-install --open`.');
+  const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR };
+  result['pluginsDir'] = pluginsDir;
+  result['backupDir'] = PLUGIN_BACKUP_DIR;
+  if (printOnly) {
+    result['dryRun'] = true;
+    result['steps'] = installPlan(options);
+    result['bundleProblems'] = existsSync(bundle) ? bundleProblems(bundle) : ['bundle not built yet'];
+    process.stdout.write(JSON.stringify(result));
+    return;
+  }
+  try {
+    const done = runInstall(options, REAL_INSTALL_ENV, new Date().toISOString().replace(/[:.]/g, '-'));
+    result['installedVersion'] = done.installedVersion;
+    result['backup'] = done.backup;
+    process.stdout.write(JSON.stringify(result));
+  } catch (e) {
+    process.stdout.write(JSON.stringify({ ...result, success: false, error: e instanceof Error ? e.message : String(e) }));
+    process.exit(1);
+  }
 }
 
 function cmdApi(args: string[]): void {
@@ -910,8 +983,11 @@ Commands:
   ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
                                     its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem
-  plugin-install [--print]          Install the matching Attache plug-in: opens the shipped Attache.omnifocusjs so OmniFocus offers
-                                    Install (--print: show the bundle path, open nothing). Then run "ofo stats" to confirm
+  plugin-install [--print|--open|--target <dir>]
+                                    Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
+                                    its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
+                                    reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
+                                    --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call

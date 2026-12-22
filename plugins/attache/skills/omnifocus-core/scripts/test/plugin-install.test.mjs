@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const ofo = join(dirname(fileURLToPath(import.meta.url)), '..', 'ofo');
 
-test('plugin-install --print reports the shipped bundle and does not open it', () => {
-  const r = spawnSync(ofo, ['plugin-install', '--print'], { encoding: 'utf8' });
+test('plugin-install --open --print reports the shipped bundle and does not open it', () => {
+  const r = spawnSync(ofo, ['plugin-install', '--open', '--print'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.success, true);
