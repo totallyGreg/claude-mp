@@ -13,6 +13,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } from './completed-filter.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
 import { writeDay, dailyNotePath, previewDay, introducedLint, lintHeader } from './eod-write.js';
@@ -937,6 +938,39 @@ const REAL_INSTALL_ENV = {
  * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
  * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
  */
+function cmdTriggerInstall(args) {
+    let printOnly = false, open = false;
+    for (const a of args) {
+        if (a === '--print')
+            printOnly = true;
+        else if (a === '--open')
+            open = true;
+        else
+            die('Unknown flag: ' + a);
+    }
+    try {
+        const result = runTriggerInstall({
+            home: process.env['OFO_HOME'] || homedir(),
+            launcherSource: join(__dirname, '..', 'attache-trigger'),
+            shortcutsBin: process.env['OFO_SHORTCUTS_BIN'] || 'shortcuts',
+            run(cmd, cmdArgs) {
+                try {
+                    execFileSync(cmd, cmdArgs, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf-8' });
+                }
+                catch (e) {
+                    const err = e;
+                    throw new Error(`${cmd} ${cmdArgs.slice(0, 1).join(' ')} failed: ${(err.stderr || err.message).trim()}`);
+                }
+            },
+            uuid: defaultUuid,
+            now: () => new Date(),
+        }, { printOnly, open });
+        process.stdout.write(JSON.stringify(result) + '\n');
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+}
 function cmdPluginInstall(args) {
     let printOnly = false, openDialog = false, target = null;
     for (let i = 0; i < args.length; i++) {
@@ -1161,6 +1195,10 @@ Commands:
                                     its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
                                     reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
                                     --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
+  trigger-install [--print] [--open] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher to
+                                    ~/.local/bin/attache-trigger (a different one is backed up), builds the two Shortcuts ("Attache End of Day",
+                                    "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
+                                    that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
@@ -2041,7 +2079,7 @@ if (command === '--version' || command === '-V') {
     process.exit(0);
 }
 const verbHelp = commandArgs[0] === '--help' || commandArgs[0] === '-h'; // `ofo <verb> --help` prints the help
-if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && !verbHelp) {
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && command !== 'trigger-install' && !verbHelp) {
     checkOmniFocus();
 }
 if (verbHelp)
@@ -2110,6 +2148,9 @@ else
             break;
         case 'plugin-install':
             cmdPluginInstall(commandArgs);
+            break;
+        case 'trigger-install':
+            cmdTriggerInstall(commandArgs);
             break;
         case 'clarity':
             cmdClarity(commandArgs);
