@@ -108,10 +108,17 @@ def test_path_escape_refused(vault, tmp_path):
     assert code == 2 and "outside the vault" in out["detail"]
 
 
-def test_dataview_inline_code_blocks(vault, tmp_path):
-    code, out = run("apply", "Notes/n.md", "--from", staged(tmp_path, "use `==>` here\n"))
-    assert code == 3 and "equals sign" in out["errors"][0]
-    code, out = run("apply", "Notes/n.md", "--from", staged(tmp_path, "use `A ==> B` here\n"))
+def test_dataview_inline_code(vault, tmp_path):
+    for n, ok in enumerate(("use `==>` here\n", "use `A ==> B` here\n", "focus: `= this.focus`\n",
+               'done: `= default(this.x, "\u2013")`\n', "plain `code` here\n")):
+        code, out = run("apply", f"Notes/n{n}.md", "--from", staged(tmp_path, ok))
+        assert code == 0, ok
+    code, out = run("apply", "Notes/nj.md", "--from", staged(tmp_path, "x `$= dv.pages()` y\n"))
+    assert code == 3 and "DataviewJS" in out["errors"][0]
+
+
+def test_dataviewjs_fence_not_linted(vault, tmp_path):
+    code, out = run("apply", "Notes/nf.md", "--from", staged(tmp_path, "```dataviewjs\ndv.pages()\n```\n"))
     assert code == 0
 
 
@@ -195,7 +202,8 @@ def test_stdin_source(vault):
 
 def test_check(vault, tmp_path):
     assert run("check", staged(tmp_path, "fine\n"))[0] == 0
-    assert run("check", staged(tmp_path, "`=x`\n"))[0] == 3
+    assert run("check", staged(tmp_path, "`$=x`\n"))[0] == 3
+    assert run("check", staged(tmp_path, "`=x`\n"))[0] == 0
 
 
 def test_config_suggests_real_folder_for_missing_zone(vault):
