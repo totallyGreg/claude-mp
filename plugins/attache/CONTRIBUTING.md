@@ -57,7 +57,7 @@ CLI polls pasteboard, outputs JSON to stdout
 - `attache/*.ts` — 10 Attache library source files (compiled to IIFE JS)
 
 **Build outputs** (in `scripts/build/`):
-- `Attache.omnifocusjs/` — Consolidated plugin bundle installed in OmniFocus
+- `Attache.omnifocusjs/` — Consolidated plugin bundle installed in OmniFocus (in `../../attache-analyst/scripts/build/`; **committed**, see "Shipping the plug-in")
 - `ofo-cli.js` — Compiled CLI
 - `ofo-stub.js` — Copied from src
 
@@ -112,7 +112,11 @@ npm run build          # Build plugin + CLI
 npm run build:plugin   # Build plugin bundle only
 npm run build:cli      # Build CLI only
 npm run deploy         # Open plugin in OmniFocus
+
+bash ../../attache-analyst/scripts/check-bundle.sh   # fails if the committed bundle is stale
 ```
+
+**Types.** Both plug-in tsconfigs compile against `references/installed/omnifocus.d.ts`, the app's own declarations (`mise run attache:of-reference`, OmniFocus running). `typescript/omnifocus-extensions.d.ts` holds only what the app lacks, each entry commented; delete an entry once the app declares it. Do not edit the installed file.
 
 The plugin generator builds on its own: `generate_plugin.js` is compiled from `generate_plugin.ts` and committed, so rebuild after every `.ts` change. Edit the `.ts`, never the `.js`: the two drifted for months when bundle support was added to the `.js` alone.
 
@@ -132,7 +136,26 @@ npm run build          # tsc → generate_plugin.js
 
 ## Plugin Reload
 
-After rebuilding, run `npm run deploy` — OmniFocus opens the updated bundle and reloads it automatically.
+After rebuilding, run `npm run deploy` (or `ofo plugin-install`). It installs with no dialog (see below); `ofo plugin-install --open` is the old path where OmniFocus shows Install. OmniFocus reloads a plug-in only when `manifest.json`'s `version` changes, so bump it with any code change (`assets/Attache.omnifocusjs/manifest.json`), rebuild, then install.
+
+## Shipping the plug-in
+
+The built `Attache.omnifocusjs` is committed (like the CLI build in `omnifocus-core/scripts/build/`), so a marketplace update delivers the plug-in that matches the CLI. A stale bundle must not ship: `attache-analyst/scripts/check-bundle.sh` rebuilds into a temp dir and diffs it with the committed bundle. It runs in `.githooks/pre-commit` when staged files touch the sources, and as `scripts/test/bundle-fresh.test.mjs`. Release routine: change source → bump the manifest version → `npm run build` → commit sources and bundle together.
+
+## Installing on a Mac that does not share the iCloud Plug-Ins folder (e.g. the work Mac)
+
+Personal Macs that share OmniFocus's iCloud folder get a plug-in install on one Mac on the others. Any other Mac needs the plug-in installed itself after each Claude plugin update. It needs no repo clone, node or tsc:
+
+```bash
+ofo plugin-install --print   # the steps, the Plug-Ins folder it found, and whether the bundle is complete; changes nothing
+ofo plugin-install           # no dialog: quits OmniFocus, backs up and swaps the bundle, reopens OmniFocus, waits for the new version
+ofo stats                    # pluginVersion must equal pluginSourceVersion; no pluginWarning
+ofo ai-check --schemas       # last step, after every install: every AI schema must compile inside OmniFocus (all ok)
+```
+
+`ofo stats` also prints that command in `pluginWarning` when the installed plug-in is older than the plugin's source. In a dev checkout without the shipped bundle, `plugin-install` builds it first (needs node and tsc).
+
+**What `ofo plugin-install` does.** It installs the shipped build (`attache-analyst/scripts/build/Attache.omnifocusjs`), never `assets/`: `assets/Attache.omnifocusjs` is the build *input* (manifest, action scripts, strings); the compiled libraries exist only in `build/`, so OmniFocus silently dropped a plug-in copied from `assets/`. The command refuses any bundle whose `Resources/` lacks a file the manifest names. It installs into the Plug-Ins folder that already holds `Attache.omnifocusjs` (the iCloud folder, or the app container's `Plug-Ins` on a Mac without iCloud sync; `--target <folder>` if it finds none or two), copies the old bundle to `~/Library/Caches/ofo/plugin-backups/`, quits OmniFocus (SIGTERM, then waits until it is gone plus 3 s: reopening sooner gave LaunchServices error -600), swaps the bundle in through a `.tmp` copy, runs `open -g -a OmniFocus`, and polls until `ofo stats` shows the bundle's version. It stops with "OmniFocus not answering" at the first timeout. The first install on a Mac, when no Attache is installed yet, still needs `ofo plugin-install --open` and a click on Install. Omni's docs list moving the bundle into the Plug-Ins folder as a supported install route.
 
 ## Key Patterns
 
@@ -166,7 +189,7 @@ These are different APIs — don't mix syntax:
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Auth prompt on every command | "Automatically run" checkbox not checked | Re-run, check the box |
-| `Attache plugin not installed` | Plugin not deployed | `npm run deploy` |
+| `Attache plugin not installed` | Plugin not deployed | `ofo plugin-install` (or `npm run deploy` in a checkout) |
 | Timeout (10s) | OmniFocus not running or scripts disabled | Check OmniFocus is running; enable Automation > Plug-Ins > Security > external scripts |
 | `tsc` errors | Missing type definitions | Check ambient `.d.ts` files cover new APIs |
 

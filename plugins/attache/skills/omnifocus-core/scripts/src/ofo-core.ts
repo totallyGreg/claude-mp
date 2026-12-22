@@ -1,4 +1,4 @@
-/// <reference path="../../typescript/omnifocus.d.ts" />
+/// <reference path="../../references/installed/omnifocus.d.ts" />
 
 // ofo-core.ts — OmniFocus plugin library core logic.
 // Compiled by tsc, then wrapped in PlugIn.Library IIFE by build script.
@@ -33,20 +33,26 @@ interface NoteRun { text: string; bold?: boolean; link?: string }
 
 const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
-const NOTE_URL_RE = /(?:https?|omnifocus):\/\/[^\s)>\]]+/g;
+const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
+// Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
+const NOTE_URL_RE = new RegExp('\\[([^\\[\\]\\n]+)\\]\\((' + NOTE_SCHEME + '[^\\s()]+)\\)|' + NOTE_SCHEME + '[^\\s)>\\]]+', 'gi');
 
-/** Split text into plain and link runs; a URL inside `](…)` stays plain so markdown links keep their text. */
+/** Split text into plain and link runs; `[text](url)` becomes one run showing its text, bare URLs link as themselves. */
 function linkRuns(text: string): NoteRun[] {
   const runs: NoteRun[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
   NOTE_URL_RE.lastIndex = 0;
   while ((m = NOTE_URL_RE.exec(text)) !== null) {
-    const url = m[0].replace(/[.,;:!?]+$/, '');
-    if (text.charAt(m.index - 1) === '(') continue;
     if (m.index > last) runs.push({ text: text.slice(last, m.index) });
-    runs.push({ text: url, link: url });
-    last = m.index + url.length;
+    if (m[2] !== undefined) {
+      runs.push({ text: m[1]!, link: m[2] });
+      last = m.index + m[0].length;
+    } else {
+      const url = m[0].replace(/[.,;:!?]+$/, '');
+      runs.push({ text: url, link: url });
+      last = m.index + url.length;
+    }
     NOTE_URL_RE.lastIndex = last;
   }
   if (last < text.length) runs.push({ text: text.slice(last) });
@@ -491,10 +497,10 @@ function updateTask(args: OfoArgs): OfoResult {
     const cur = t.repetitionRule;
     const ruleString = (args.repeat as string | undefined) ?? (cur ? cur.ruleString : undefined);
     if (!ruleString) return { success: false, error: 'Task does not repeat; give --repeat <RRULE> to add a repeat.' };
-    const sched = args.repeatType !== undefined ? Task.RepetitionScheduleType[args.repeatType as string]
+    const sched = args.repeatType !== undefined ? (Task.RepetitionScheduleType as unknown as Record<string, Task.RepetitionScheduleType>)[args.repeatType as string]
       : (cur ? cur.scheduleType : Task.RepetitionScheduleType.Regularly);
     // A new repeat anchors to the date the task actually uses: defer when it has no due date.
-    const anchor = args.anchor !== undefined ? Task.AnchorDateKey[args.anchor as string]
+    const anchor = args.anchor !== undefined ? (Task.AnchorDateKey as unknown as Record<string, Task.AnchorDateKey>)[args.anchor as string]
       : (cur ? cur.anchorDateKey : (t.dueDate ? Task.AnchorDateKey.DueDate : Task.AnchorDateKey.DeferDate));
     const catchUp = args.catchUp !== undefined ? args.catchUp as boolean : (cur ? cur.catchUpAutomatically : false);
     if (!sched) return { success: false, error: 'Unknown repeat type: ' + String(args.repeatType) + ' (Regularly | FromCompletion | None)' };
@@ -828,7 +834,7 @@ function getPerspective(args: OfoArgs): OfoResult {
 
   if (!target) return { success: false, error: 'Perspective not found: ' + (name || id) };
 
-  const rules = target.archivedFilterRules || [];
+  const rules = (target.archivedFilterRules || []) as any[];
   const aggregation = normAggregation(target.archivedTopLevelFilterAggregation);
 
   // Project-output fast path: a stalled-projects perspective returns projects, not tasks.
@@ -1216,6 +1222,16 @@ function getStats(_args: OfoArgs): OfoResult {
   };
 }
 
+/** TypeScript declarations (argument and return types) from the running OmniFocus; read-only. */
+function getApi(args: OfoArgs): OfoResult {
+  const filter = typeof args['filter'] === 'string' ? (args['filter'] as string) : '';
+  const a = app as unknown as { getTypeScriptDeclarations?: (f: string) => string };
+  if (typeof a.getTypeScriptDeclarations !== 'function') {
+    return { success: false, error: 'getTypeScriptDeclarations needs OmniFocus 4.9 or newer' };
+  }
+  return { success: true, declarations: a.getTypeScriptDeclarations(filter) };
+}
+
 // === CLARITY + STALLED (GTD intelligence — Phase 5) ===
 
 function clarityScore(t: Task): number {
@@ -1399,26 +1415,70 @@ function listNeglectedProjects(args: OfoArgs): OfoResult {
 }
 
 /**
- * listRecentlyCompleted — tasks completed since the given date.
+ * liveTagNames — the tag names of the live project behind a completed or dropped copy of a repeating project.
+ * OmniFocus names such a copy `<liveId>.<digits>` and freezes its tags at completion time. Undefined when the
+ * id has no such suffix, or the live project is gone.
+ */
+function liveTagNames(p: Project): string[] | undefined {
+  const m = /^(.+)\.\d+$/.exec(p.id.primaryKey);
+  if (!m) return undefined;
+  const live = Project.byIdentifier(m[1] as string);
+  return live ? live.tags.map(function(tag: Tag) { return tag.name; }) : undefined;
+}
+
+/** `{ liveTags }` for a project copy, nothing otherwise. */
+function liveTagsField(p: Project): { liveTags?: string[] } {
+  const t = liveTagNames(p);
+  return t ? { liveTags: t } : {};
+}
+
+/**
+ * projectTagsField — `{ projectTags }`: the tags of the project holding a task, plus those of its live project
+ * when it is a copy of a repeating project. Cached per project, so a day of tasks costs one lookup per project.
+ */
+function makeProjectTagsField(): (t: Task) => { projectTags?: string[] } {
+  const cache: Record<string, string[]> = {};
+  return function(t: Task) {
+    const p = t.containingProject;
+    if (!p) return {};
+    const key = p.id.primaryKey;
+    if (!cache[key]) {
+      cache[key] = p.tags.map(function(tag: Tag) { return tag.name; }).concat(liveTagNames(p) || []);
+    }
+    return { projectTags: cache[key] };
+  };
+}
+
+/**
+ * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
+ * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
  */
 function listRecentlyCompleted(args: OfoArgs): OfoResult {
   const sinceDateStr = args['sinceDate'] as string | undefined;
+  const untilDateStr = args['untilDate'] as string | undefined;
   const groupByTag = args['groupByTag'] as boolean | undefined;
+  const includeProjects = args['includeProjects'] as boolean | undefined;
   const limit = (args['limit'] as number) || 200;
-  const since = sinceDateStr ? new Date(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
+  const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
+  const until = untilDateStr ? parseDate(untilDateStr) : null;
 
+  const projectTagsOf = makeProjectTagsField();
   const results: any[] = [];
   flattenedTasks.forEach(function(t: Task) {
     if (results.length >= limit) return;
+    if (t.project) return;
     if (t.taskStatus !== Task.Status.Completed) return;
     if (!t.completionDate || t.completionDate < since) return;
+    if (until && t.completionDate >= until) return;
     results.push({
       id: t.id.primaryKey,
       name: t.name,
       project: t.containingProject ? t.containingProject.name : null,
       completionDate: t.completionDate.toISOString(),
-      tags: t.tags.map(function(tag: Tag) { return tag.name; })
+      tags: t.tags.map(function(tag: Tag) { return tag.name; }),
+      repeating: !!t.repetitionRule,
+      ...projectTagsOf(t)
     });
   });
 
@@ -1437,7 +1497,69 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
     });
     return { success: true, since: since.toISOString(), count: results.length, grouped: grouped };
   }
-  return { success: true, since: since.toISOString(), count: results.length, tasks: results };
+  const out: OfoResult = { success: true, since: since.toISOString(), count: results.length, tasks: results };
+  if (includeProjects) {
+    const projects: any[] = [];
+    flattenedProjects.forEach(function(p: Project) {
+      if (!p.completionDate || p.completionDate < since) return;
+      if (until && p.completionDate >= until) return;
+      projects.push({
+        id: p.id.primaryKey,
+        name: p.name,
+        completionDate: p.completionDate.toISOString(),
+        folder: p.parentFolder ? p.parentFolder.name : null,
+        tags: p.tags.map(function(tag: Tag) { return tag.name; }),
+        ...liveTagsField(p)
+      });
+    });
+    out['projects'] = projects;
+  }
+  return out;
+}
+
+/**
+ * listDropped — tasks and projects dropped in [sinceDate, untilDate) by their own dropDate.
+ * A task dropped only because its project or folder was dropped has no dropDate of its own and is left out.
+ */
+function listDropped(args: OfoArgs): OfoResult {
+  const sinceDateStr = args['sinceDate'] as string | undefined;
+  const untilDateStr = args['untilDate'] as string | undefined;
+  const limit = (args['limit'] as number) || 1000;
+  const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 86400000);
+  const until = untilDateStr ? parseDate(untilDateStr) : null;
+  const inWindow = function(d: Date | null): boolean {
+    return !!d && d >= since && (!until || d < until);
+  };
+
+  const projectTagsOf = makeProjectTagsField();
+  const tasks: any[] = [];
+  flattenedTasks.forEach(function(t: Task) {
+    if (tasks.length >= limit) return;
+    if (t.project) return;
+    if (!inWindow(t.dropDate)) return;
+    tasks.push({
+      id: t.id.primaryKey,
+      name: t.name,
+      project: t.containingProject ? t.containingProject.name : null,
+      dropDate: (t.dropDate as Date).toISOString(),
+      tags: t.tags.map(function(tag: Tag) { return tag.name; }),
+      repeating: !!t.repetitionRule,
+      ...projectTagsOf(t)
+    });
+  });
+  const projects: any[] = [];
+  flattenedProjects.forEach(function(p: Project) {
+    if (!inWindow(p.dropDate)) return;
+    projects.push({
+      id: p.id.primaryKey,
+      name: p.name,
+      dropDate: (p.dropDate as Date).toISOString(),
+      folder: p.parentFolder ? p.parentFolder.name : null,
+      tags: p.tags.map(function(tag: Tag) { return tag.name; }),
+      ...liveTagsField(p)
+    });
+  });
+  return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };
 }
 
 /**
@@ -1765,9 +1887,198 @@ function moveFolder(args: OfoArgs): OfoResult {
   return { success: true, folder: folderSummary(f) };
 }
 
+// === AI CHECK ===
+// Runs an Attache AI action's pipeline (parse → batch → on-device model) with no Form or Alert, so
+// the action can be verified from the CLI. Read-only: it reads OmniFocus and writes nothing.
+// The model call is async. The AppleScript channel waits for a returned Promise, so the whole run
+// is ONE call and its answer is the finished report. (A start-then-poll design does not work: every
+// channel call gets a fresh JavaScript context, so a second call cannot see the first one's job.)
+// Each runner shares its action's library code.
+
+interface AiCheckBatch {
+  n: number;
+  level: string;
+  promptChars: number;
+  ms: number;
+  ok: boolean;
+  summary?: string;
+  error?: string;
+}
+
+interface AiCheckReport {
+  target: string;
+  /** What the action's own code reported after its model calls (action hooks only). */
+  summary?: string;
+  /** What the model's raw answer held (top-level keys, JSON length), so a thin answer can be told from a cut one. */
+  answer?: { keys: string[]; chars: number };
+  scope: Record<string, unknown>;
+  window?: number;
+  promptCharBudget?: number;
+  batches: AiCheckBatch[];
+}
+
+interface HierarchyBatchEntry {
+  batch: { level: string };
+  promptChars: number;
+  ms: number;
+  analysis?: unknown;
+  error?: string;
+}
+
+interface HierarchyAnalysisLib {
+  parseScope(folder: Folder | null, depthLevel: string, includeSubfolders: boolean): unknown;
+  runBatches(
+    parsed: unknown, depthLevel: string,
+    onBatch: (entry: HierarchyBatchEntry, index: number, total: number) => void
+  ): Promise<{ batches: unknown[]; budget: number }>;
+  summarizeAnalysis(level: string, analysis: unknown): string;
+}
+
+interface RecordedCall { promptChars: number; ms: number; ok: boolean; responseChars?: number; error?: string }
+interface FoundationModelsLib {
+  contextSize(): number;
+  recordCalls(run: () => Promise<void>): Promise<RecordedCall[]>;
+}
+
+type AiCheckRunner = (args: OfoArgs, report: AiCheckReport) => Promise<void>;
+
+function attacheLibrary<T>(name: string): T {
+  const p = PlugIn.find('com.totallytools.omnifocus.attache', null);
+  if (!p) throw new Error('Attache plug-in not installed');
+  return p.library(name) as unknown as T;
+}
+
+/** Project Health (analyzeHierarchy): --folder <name|id> (default every folder), --depth folders|folders-projects|complete. */
+async function aiCheckAnalyzeHierarchy(args: OfoArgs, report: AiCheckReport): Promise<void> {
+  const depth = typeof args['depth'] === 'string' && args['depth'] ? args['depth'] : 'folders-projects';
+  if (['folders', 'folders-projects', 'complete'].indexOf(depth) === -1) {
+    throw new Error('Unknown depth: ' + depth + ' (use folders, folders-projects or complete)');
+  }
+  const folderRef = typeof args['folder'] === 'string' ? args['folder'] : '';
+  const includeSubfolders = args['includeSubfolders'] !== false;
+  let folder: Folder | null = null;
+  if (folderRef) {
+    folder = resolveFolder(folderRef);
+    if (!folder) throw new Error('Folder not found: ' + folderRef);
+  }
+  report.scope = { folder: folder ? folder.name : 'All Folders', depth, includeSubfolders };
+
+  const analysis = attacheLibrary<HierarchyAnalysisLib>('hierarchyAnalysis');
+  report.window = attacheLibrary<FoundationModelsLib>('foundationModelsUtils').contextSize();
+  const parsed = analysis.parseScope(folder, depth, includeSubfolders);
+  const run = await analysis.runBatches(parsed, depth, function(entry, index) {
+    const row: AiCheckBatch = {
+      n: index + 1,
+      level: entry.batch.level,
+      promptChars: entry.promptChars,
+      ms: entry.ms,
+      ok: !entry.error,
+    };
+    if (entry.error) row.error = entry.error;
+    else row.summary = analysis.summarizeAnalysis(entry.batch.level, entry.analysis);
+    report.batches.push(row);
+  });
+  report.promptCharBudget = run.budget;
+}
+
+/**
+ * Runner for an action that carries an `aiCheck` hook (see weeklyReview.js, reviewAssist.js, discoverSystem.js):
+ * the hook runs the action's own AI code with no form; every model call it makes is recorded as one row.
+ * Options reach the hook by name: project (reviewAssist, analyzeSelected), depth (discoverSystem).
+ */
+/** What an action's aiCheck hook returns: a summary line, the raw answer's shape, and what is wrong with the answer, if anything. */
+interface AiHookOutcome { summary?: string; answer?: { keys: string[]; chars: number }; problem?: string | null; problemCall?: number }
+
+function actionHookRunner(actionId: string): AiCheckRunner {
+  return async function(args: OfoArgs, report: AiCheckReport): Promise<void> {
+    const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
+    const action = plugin ? (plugin.action(actionId) as unknown as { aiCheck?: (a: Record<string, unknown>) => Promise<AiHookOutcome> } | null) : null;
+    if (!action || typeof action.aiCheck !== 'function') {
+      throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo plugin-install).');
+    }
+    const fm = attacheLibrary<FoundationModelsLib>('foundationModelsUtils');
+    report.window = fm.contextSize();
+    const hookArgs: Record<string, unknown> = {};
+    if (typeof args['project'] === 'string') hookArgs['project'] = args['project'];
+    if (typeof args['depth'] === 'string') hookArgs['depth'] = args['depth'];
+    report.scope = hookArgs;
+    let outcome: AiHookOutcome | undefined;
+    let hookError: string | undefined;
+    const calls = await fm.recordCalls(async function() {
+      try { outcome = await action.aiCheck!(hookArgs); }
+      catch (e) { hookError = String(e instanceof Error ? e.message : e); throw e; }
+    });
+    calls.forEach(function(c, i) {
+      const row: AiCheckBatch = { n: i + 1, level: 'model-call', promptChars: c.promptChars, ms: c.ms, ok: c.ok };
+      if (c.error) row.error = c.error;
+      report.batches.push(row);
+    });
+    if (outcome && outcome.summary) report.summary = outcome.summary;
+    if (outcome && outcome.answer) report.answer = outcome.answer;
+    // The call answered but the answer is unusable: the batch failed, whatever the model call itself reported
+    // (the call it names with problemCall, 1-based; the last one otherwise)
+    if (outcome && outcome.problem && report.batches.length > 0) {
+      const named = outcome.problemCall !== undefined ? report.batches[outcome.problemCall - 1] : undefined;
+      const failed = named ?? report.batches[report.batches.length - 1]!;
+      failed.ok = false;
+      failed.error = outcome.problem;
+    }
+    // A hook that threw before or between calls: the failure is real even when every recorded call was ok
+    if (hookError !== undefined && calls.every(function(c) { return c.ok; })) throw new Error(hookError);
+    if (calls.length === 0) throw new Error('The action made no model call' + (report.summary ? ' (' + report.summary + ')' : ''));
+  };
+}
+
+/** AI actions `ofo ai-check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
+const AI_CHECK_RUNNERS: { [target: string]: AiCheckRunner } = {
+  analyzeHierarchy: aiCheckAnalyzeHierarchy,
+  weeklyReview: actionHookRunner('weeklyReview'),
+  reviewAssist: actionHookRunner('reviewAssist'),
+  discoverSystem: actionHookRunner('discoverSystem'),
+  dailyReview: actionHookRunner('dailyReview'),
+  monthlyReview: actionHookRunner('monthlyReview'),
+  horizonsReview: actionHookRunner('horizonsReview'),
+  processInbox: actionHookRunner('processInbox'),
+  analyzeSelected: actionHookRunner('analyzeSelected'),
+};
+
+interface SchemaCheck { name: string; ok: boolean; error?: string }
+interface AiSchemasLib { compileAll(): SchemaCheck[]; compileProbes(): SchemaCheck[] }
+
+/** Compile every action's response schema inside OmniFocus (LanguageModel.Schema.fromJSON); no model call. */
+function aiCheckSchemas(): OfoResult {
+  try {
+    const lib = attacheLibrary<AiSchemasLib>('aiSchemas');
+    return { success: true, pluginVersion: installedPluginVersion(), schemas: lib.compileAll(), probes: lib.compileProbes() };
+  } catch (e) {
+    return { success: false, error: String(e instanceof Error ? e.message : e) };
+  }
+}
+
+async function aiCheck(args: OfoArgs): Promise<OfoResult> {
+  if (args['schemas'] === true) return aiCheckSchemas();
+  const target = typeof args['target'] === 'string' ? args['target'] : '';
+  const runner = AI_CHECK_RUNNERS[target];
+  if (!runner) {
+    return { success: false, error: 'Unknown AI action: ' + (target || '(none)'), supported: Object.keys(AI_CHECK_RUNNERS) };
+  }
+  const startedAt = Date.now();
+  const report: AiCheckReport = { target, scope: {}, batches: [] };
+  let error: string | undefined;
+  try {
+    await runner(args, report);
+  } catch (e) {
+    error = String(e instanceof Error ? e.message : e);
+  }
+  const result: OfoResult = { success: true, pluginVersion: installedPluginVersion(), ...report, elapsedMs: Date.now() - startedAt };
+  if (error !== undefined) result.error = error;
+  return result;
+}
+
 // === DISPATCH ===
 
-function dispatch(args: OfoArgs): OfoResult {
+/** Most actions answer at once; ofo-ai-check answers with a Promise, which the AppleScript channel waits for. */
+function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
   switch (args.action) {
     case 'ofo-info':        return getTask(args);
     case 'ofo-complete':    return completeTask(args);
@@ -1787,6 +2098,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-create-batch': return createBatch(args);
     case 'ofo-dump':        return dumpDatabase(args);
     case 'ofo-stats':       return getStats(args);
+    case 'ofo-api':         return getApi(args);
     case 'ofo-clarity':     return assessClarity(args);
     case 'ofo-stalled':     return stalledProjects(args);
     case 'ofo-health':      return getHealth(args);
@@ -1795,6 +2107,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-list-someday-maybe':       return listSomedayMaybe(args);
     case 'ofo-list-neglected-projects':  return listNeglectedProjects(args);
     case 'ofo-list-recently-completed':  return listRecentlyCompleted(args);
+    case 'ofo-list-dropped':             return listDropped(args);
     case 'ofo-list-projects-for-review': return listProjectsForReview(args);
     // D6.2 — project lifecycle
     case 'ofo-mark-project-reviewed':    return markProjectReviewed(args);
@@ -1805,6 +2118,7 @@ function dispatch(args: OfoArgs): OfoResult {
     case 'ofo-create-folder':            return createFolder(args);
     case 'ofo-rename-folder':            return renameFolder(args);
     case 'ofo-move-folder':              return moveFolder(args);
+    case 'ofo-ai-check':                 return aiCheck(args);
     default: {
       // Exhaustiveness check: TypeScript will error here if a new OfoAction
       // is added to the union in ofo-types.ts / ofo-core-ambient.d.ts but

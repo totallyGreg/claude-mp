@@ -40,6 +40,37 @@
         return `── ${title}`;
     }
 
+    const horizons = [
+        {
+            key: "goals",
+            label: "Goals (Horizon 3)",
+            description: "1-2 year objectives — concrete outcomes you're aiming at",
+            placeholder: "e.g. 'Ship product X by Q3', 'Get health metrics back to baseline'"
+        },
+        {
+            key: "vision",
+            label: "Vision (Horizon 4)",
+            description: "3-5 year picture — what does your life look like if things go well?",
+            placeholder: "e.g. 'Running my own consultancy', 'Family settled in new city'"
+        },
+        {
+            key: "purpose",
+            label: "Purpose (Horizon 5)",
+            description: "Life-arc 'why' — the core values and direction underneath everything",
+            placeholder: "e.g. 'Make things that help people think more clearly'"
+        }
+    ];
+
+    function reflectionSession(fmUtils) {
+        return fmUtils.createSession(
+            "You are a coach for strategic life-design reflection. You do NOT propose " +
+            "content for the user — they own their horizons. Your job is to ask ONE " +
+            "thought-provoking question per horizon level that helps them check " +
+            "alignment between what they've stated and what's true for them now. " +
+            "Be brief, specific, and not preachy."
+        );
+    }
+
     const action = new PlugIn.Action(async function(selection, sender) {
         const fmUtils = this.plugIn.library("foundationModelsUtils");
         const fmAvailable = fmUtils && fmUtils.isAvailable();
@@ -61,44 +92,15 @@
             if (!cont0) return;
 
             // === FM session (optional) ===
-            const session = fmAvailable
-                ? fmUtils.createSession(
-                    "You are a coach for strategic life-design reflection. You do NOT propose " +
-                    "content for the user — they own their horizons. Your job is to ask ONE " +
-                    "thought-provoking question per horizon level that helps them check " +
-                    "alignment between what they've stated and what's true for them now. " +
-                    "Be brief, specific, and not preachy."
-                )
-                : null;
+            const session = fmAvailable ? reflectionSession(fmUtils) : null;
 
             // === Per-horizon coaching loop ===
             const updated = { ...current };
             let anyChanged = false;
 
-            const horizons = [
-                {
-                    key: "goals",
-                    label: "Goals (Horizon 3)",
-                    description: "1-2 year objectives — concrete outcomes you're aiming at",
-                    placeholder: "e.g. 'Ship product X by Q3', 'Get health metrics back to baseline'"
-                },
-                {
-                    key: "vision",
-                    label: "Vision (Horizon 4)",
-                    description: "3-5 year picture — what does your life look like if things go well?",
-                    placeholder: "e.g. 'Running my own consultancy', 'Family settled in new city'"
-                },
-                {
-                    key: "purpose",
-                    label: "Purpose (Horizon 5)",
-                    description: "Life-arc 'why' — the core values and direction underneath everything",
-                    placeholder: "e.g. 'Make things that help people think more clearly'"
-                }
-            ];
-
             for (let i = 0; i < horizons.length; i++) {
                 const h = horizons[i];
-                const newValue = await promptHorizon(h, updated[h.key], session);
+                const newValue = await promptHorizon(h, updated[h.key], session, fmUtils);
                 if (newValue === null) {
                     // User stopped; preserve unsaved progress as a courtesy.
                     if (anyChanged) {
@@ -209,10 +211,10 @@
         return lines.join("\n");
     }
 
-    async function promptHorizon(horizon, currentValue, session) {
-        const reflectionPrompt = session
-            ? await getReflectionPrompt(session, horizon, currentValue)
-            : null;
+    async function promptHorizon(horizon, currentValue, session, fmUtils) {
+        const reflection = session
+            ? await getReflectionPrompt(session, horizon, currentValue, fmUtils)
+            : { text: null, failure: null };
 
         const lines = [];
         lines.push(section(horizon.label));
@@ -227,9 +229,12 @@
             lines.push("(not captured yet)");
             lines.push("");
         }
-        if (reflectionPrompt) {
+        if (reflection.text) {
             lines.push("Reflection:");
-            lines.push(`  ${reflectionPrompt}`);
+            lines.push(`  ${reflection.text}`);
+            lines.push("");
+        } else if (reflection.failure) {
+            lines.push(fmUtils.unavailableLine(reflection.failure));
             lines.push("");
         }
         lines.push(`Edit the field below (leave unchanged to keep, or clear to remove).`);
@@ -253,28 +258,22 @@
         return String(result.values["value"] || "").trim();
     }
 
-    async function getReflectionPrompt(session, horizon, currentValue) {
+    /** The model call itself: the parsed answer. Throws when the call or the parse fails. */
+    async function askReflection(session, horizon, currentValue, fmUtils) {
+        const prompt = currentValue
+            ? `For the GTD horizon "${horizon.label}" (${horizon.description}), the user previously captured: "${currentValue}". Ask ONE specific question (1 sentence) to help them check if this is still true and aligned with their current life. Don't propose new content; help them examine what's there.`
+            : `For the GTD horizon "${horizon.label}" (${horizon.description}), the user hasn't captured anything yet. Ask ONE concrete question (1 sentence) to help them get started — focused on noticing what's already true, not inventing aspirations.`;
+        const response = await session.respondWithSchema(prompt, fmUtils.schema('horizonsReview'), fmUtils.generationOptions("question"));
+        return JSON.parse(response);
+    }
+
+    async function getReflectionPrompt(session, horizon, currentValue, fmUtils) {
         try {
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 120;
-            const prompt = currentValue
-                ? `For the GTD horizon "${horizon.label}" (${horizon.description}), the user previously captured: "${currentValue}". Ask ONE specific question (1 sentence) to help them check if this is still true and aligned with their current life. Don't propose new content; help them examine what's there.`
-                : `For the GTD horizon "${horizon.label}" (${horizon.description}), the user hasn't captured anything yet. Ask ONE concrete question (1 sentence) to help them get started — focused on noticing what's already true, not inventing aspirations.`;
-            const response = await session.respondWithSchema(
-                prompt,
-                LanguageModel.Schema.fromJSON({
-                    name: "reflection-prompt",
-                    properties: [
-                        { name: "question", description: "One thoughtful reflection question (single sentence)" }
-                    ]
-                }),
-                opts
-            );
-            const parsed = JSON.parse(response);
-            return parsed && parsed.question ? String(parsed.question).trim() : null;
+            const parsed = await askReflection(session, horizon, currentValue, fmUtils);
+            return { text: parsed && parsed.question ? String(parsed.question).trim() : null, failure: null };
         } catch (e) {
             console.error("horizonsReview reflectionPrompt:", e);
-            return null;
+            return { text: null, failure: e };
         }
     }
 
@@ -322,6 +321,30 @@
         const choice = await alert.show();
         return choice === 0;
     }
+
+    // `ofo ai-check horizonsReview`: one reflection question per horizon (goals, vision, purpose) on what is stored; nothing is saved.
+    action.aiCheck = async function() {
+        const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
+        const fmUtils = installed.library('foundationModelsUtils');
+        const stored = readHorizons();
+        const session = reflectionSession(fmUtils);
+        let last = null;
+        const problems = [];
+        let firstProblem = 0;
+        for (let i = 0; i < horizons.length; i++) {
+            const h = horizons[i];
+            const answer = await askReflection(session, h, typeof stored[h.key] === "string" ? stored[h.key] : "", fmUtils);
+            const out = installed.library('aiSchemas').outcome('horizonsReview', answer, '');
+            if (out.problem) { problems.push(h.key + ': ' + out.problem); if (!firstProblem) firstProblem = i + 1; }
+            last = out;
+        }
+        return {
+            summary: `${horizons.length} reflection questions` + (problems.length ? '' : ' answered'),
+            answer: last.answer,
+            problem: problems.length ? problems.join('; ') : null,
+            problemCall: firstProblem || undefined
+        };
+    };
 
     // Always available — no FM requirement (FM is optional enhancement only)
     action.validate = function(selection, sender) {

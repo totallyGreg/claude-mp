@@ -62,7 +62,7 @@
    */
   const KINDS = [
     { key: 'waiting', match: /waiting/i, dest: 'waiting', insight: true,
-      detail: (f, cache) => waitingDetail(f, cache.waiting) },
+      detail: (f, cache) => waitingDetail(f, cache.waiting) + failureNote(cache, 'waiting') },
     { key: 'stalled', match: /stalled/i, dest: 'stalled',
       detail: f => f.stalled.length ? `Stalled (no next action): ${f.stalled.length}\n` + list(f.stalled.map(p => p.name)) +
         '\n\nGive each a next action, put it on hold, or drop it.' : 'No stalled projects.',
@@ -78,7 +78,8 @@
       detail: f => pastWeek(f) },
     { key: 'prioritize', match: /prioriti/i, dest: 'active', priorities: true,
       detail: (f, cache) => (cache.priorities && cache.priorities.length
-        ? '💡  Priorities for the week\n' + cache.priorities.map((p, i) => `${i + 1}. ${p}`).join('\n') + '\n\n' : '') + comingWeek(f) },
+        ? '💡  Priorities for the week\n' + cache.priorities.map((p, i) => `${i + 1}. ${p}`).join('\n') + '\n\n' : '') +
+        (failureNote(cache, 'priorities') ? failureNote(cache, 'priorities').trim() + '\n\n' : '') + comingWeek(f) },
     { key: 'plan', match: /weekly plan|forecast|coming week/i, dest: 'forecast',
       detail: f => comingWeek(f) },
     { key: 'inbox', match: /get clear|inbox|brain dump|reminders|capture/i, dest: 'group',
@@ -98,6 +99,7 @@
       if (!routine) return
       const cache = loadCache(prefs, routine)
 
+      const tried = {}            // in memory: ask the model once per open, even when it fails
       const skippedThisRun = {}   // in memory only: Skip changes nothing in OmniFocus
       for (;;) {
         const f = gatherFacts(ofoCore, new Date(cache.startedAt))
@@ -114,15 +116,15 @@
           current.open = false
           current = next()
         }
-        if (!current) return await finish(ofoCore, fmUtils, prefs, routine, cache)
+        if (!current) return await finish(ofoCore, fmUtils, prefs, routine, cache, tried)
 
         const kind = current.kind
-        if (kind && kind.insight && !('waiting' in cache) && fmUtils.isAvailable()) {
-          try { cache.waiting = await waitingInsight(fmUtils, f) } catch (e) { cache.waiting = null; console.error('Weekly Review insight:', e) }
+        if (kind && kind.insight && shouldAsk(cache, 'waiting', tried) && fmUtils.isAvailable()) {
+          try { cache.waiting = await waitingInsight(fmUtils, f); clearFailure(cache, 'waiting') } catch (e) { cache.waiting = null; noteFailure(cache, 'waiting', fmUtils, e); console.error('Weekly Review insight:', e) }
           saveCache(prefs, cache)
         }
-        if (kind && kind.priorities && !('priorities' in cache) && fmUtils.isAvailable()) {
-          try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = []; console.error('Weekly Review priorities:', e) }
+        if (kind && kind.priorities && shouldAsk(cache, 'priorities', tried) && fmUtils.isAvailable()) {
+          try { cache.priorities = await askPriorities(fmUtils, f); clearFailure(cache, 'priorities') } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
           saveCache(prefs, cache)
         }
 
@@ -152,7 +154,7 @@
         if (!result) return
         const v = result.values
         if (v.next === 'open') { if (perspective) openPerspective(perspective); else openTask(container); return }
-        if (v.next === 'finish') return await finish(ofoCore, fmUtils, prefs, routine, cache)
+        if (v.next === 'finish') return await finish(ofoCore, fmUtils, prefs, routine, cache, tried)
         const id = current.task.id.primaryKey
         if (v.next === 'skip') {
           skippedThisRun[id] = true
@@ -338,66 +340,66 @@
   async function waitingInsight(fmUtils, f) {
     const stale = (f.waiting && f.waiting.stale) || []
     if (!stale.length) return null
-    const session = fmUtils.createSession('You are a GTD coach. A waiting-for item means someone else owes the user something. Be concise.')
-    let body = ''
-    stale.forEach((t, i) => {
-      const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, 80)}` : '') + '\n'
-      if (body.length + line.length < 9000) body += line
-    })
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'waiting-insight-schema',
-      properties: [
-        { name: 'summary' },
-        { name: 'notWaiting', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 20 } },
-        { name: 'chase', schema: { arrayOf: { name: 'index', schema: { type: 'integer' } }, maximumElements: 3 } }
-      ]
-    })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 400
-    const prompt = 'WAITING-FOR ITEMS (W# = index):\n' + body + `
-Return:
-- summary: one or two sentences on the state of this list and what to do about it.
-- notWaiting: indexes of items that look like the user's own work (no other person, company or delivery involved), so they don't belong on a waiting list.
-- chase: up to three indexes of real waiting items most worth following up now.`
-    const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
+    const raw = await askWaiting(fmUtils, stale)
     const idx = a => (Array.isArray(a) ? a : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < stale.length)
     const names = a => idx(a).map(i => stale[i].name)
     return { summary: typeof raw.summary === 'string' ? raw.summary.trim() : '', notWaiting: names(raw.notWaiting), chase: names(raw.chase) }
   }
 
+  /** The waiting-for model call: the parsed answer. Throws when the call or the parse fails. */
+  async function askWaiting(fmUtils, stale) {
+    const session = fmUtils.createSession('You are a GTD coach. A waiting-for item means someone else owes the user something. Be concise.')
+    // The rest of the prompt (fixed text) is in the instruction reserve; the list gets the remaining budget.
+    const charBudget = fmUtils.promptCharBudget('analysis')
+    let body = ''
+    stale.forEach((t, i) => {
+      const line = `W${i} ${t.name} [${t.project || 'no project'}; untouched ${t.days} days]` + (t.note ? ` — note: ${t.note.slice(0, fmUtils.scaled(80))}` : '') + '\n'
+      if (body.length + line.length < charBudget) body += line
+    })
+    const schema = fmUtils.schema('weeklyReviewWaiting')
+    const opts = fmUtils.generationOptions('analysis')
+    const prompt = 'WAITING-FOR ITEMS (W# = index):\n' + body + `
+Return:
+- summary: one or two sentences on the state of this list and what to do about it.
+- notWaiting: indexes of items that look like the user's own work (no other person, company or delivery involved), so they don't belong on a waiting list.
+- chase: up to three indexes of real waiting items most worth following up now.`
+    return JSON.parse(await session.respondWithSchema(prompt, schema, opts))
+  }
+
   async function askPriorities(fmUtils, f) {
+    const raw = await askPrioritiesRaw(fmUtils, f)
+    return (Array.isArray(raw.priorities) ? raw.priorities : []).filter(p => typeof p === 'string' && p.trim()).map(p => p.trim()).slice(0, 3)
+  }
+
+  /** The priorities model call: the parsed answer. Throws when the call or the parse fails. */
+  async function askPrioritiesRaw(fmUtils, f) {
     const session = fmUtils.createSession('You are a GTD coach helping with a weekly review. Be concrete and brief.')
     const facts = [
-      `Inbox ${f.inbox}; waiting ${f.waiting ? f.waiting.count : '?'} (stale: ${f.waiting ? f.waiting.stale.slice(0, 5).map(t => t.name).join('; ') : ''})`,
+      `Inbox ${f.inbox}; waiting ${f.waiting ? f.waiting.count : '?'} (stale: ${f.waiting ? f.waiting.stale.slice(0, fmUtils.scaled(5)).map(t => t.name).join('; ') : ''})`,
       `Projects due for review ${f.dueForReview.length} of ${f.activeProjects}`,
-      `Stalled: ${f.stalled.slice(0, 10).map(p => p.name).join('; ') || 'none'}`,
-      `Completed this week ${f.completedWeek}, most in: ${f.completedByProject.slice(0, 5).map(p => p.name).join('; ')}`,
-      `Overdue: ${f.overdue.slice(0, 10).join('; ') || 'none'}`,
-      `Due next 7 days: ${f.dueSoon.slice(0, 10).join('; ') || 'none'}`
+      `Stalled: ${f.stalled.slice(0, fmUtils.scaled(10)).map(p => p.name).join('; ') || 'none'}`,
+      `Completed this week ${f.completedWeek}, most in: ${f.completedByProject.slice(0, fmUtils.scaled(5)).map(p => p.name).join('; ')}`,
+      `Overdue: ${f.overdue.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`,
+      `Due next 7 days: ${f.dueSoon.slice(0, fmUtils.scaled(10)).join('; ') || 'none'}`
     ].join('\n')
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'weekly-priorities-schema',
-      properties: [{ name: 'priorities', schema: { arrayOf: { name: 'priority' }, maximumElements: 3 } }]
-    })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 300
+    const schema = fmUtils.schema('weeklyReviewPriorities')
+    const opts = fmUtils.generationOptions('priorities')
     const prompt = facts + '\n\nGive at most three priorities for the coming week, each one sentence naming the specific task or project and the action. Prefer clearing stale waiting items, stalled projects and overdue work over new work.'
-    const raw = JSON.parse(await session.respondWithSchema(prompt, schema, opts))
-    return (Array.isArray(raw.priorities) ? raw.priorities : []).filter(p => typeof p === 'string' && p.trim()).map(p => p.trim()).slice(0, 3)
+    return JSON.parse(await session.respondWithSchema(prompt, schema, opts))
   }
 
   // ──────── Finish: report ────────
 
-  async function finish(ofoCore, fmUtils, prefs, routine, cache) {
+  async function finish(ofoCore, fmUtils, prefs, routine, cache, tried) {
     const started = new Date(cache.startedAt)
     const f = gatherFacts(ofoCore, started)
-    if (!('priorities' in cache) && fmUtils.isAvailable()) {
-      try { cache.priorities = await askPriorities(fmUtils, f) } catch (e) { cache.priorities = [] }
+    if (shouldAsk(cache, 'priorities', tried) && fmUtils.isAvailable()) {
+      try { cache.priorities = await askPriorities(fmUtils, f); clearFailure(cache, 'priorities') } catch (e) { cache.priorities = []; noteFailure(cache, 'priorities', fmUtils, e); console.error('Weekly Review priorities:', e) }
     }
     const items = checklist(routine)
     const skipped = items.filter(i => i.task.taskStatus === Task.Status.Dropped).map(i => i.label)
     const unticked = items.filter(i => i.open).map(i => i.label)
-    const report = buildReport(f, cache.priorities || [], started, skipped, unticked)
+    const report = buildReport(f, cache.priorities || [], started, skipped, unticked, Object.values(cache.aiFailures || {}))
 
     const form = new Form()
     form.addField(new Form.Field.String('friction', 'What got in the way?', ''))
@@ -429,7 +431,7 @@ Return:
     new Alert('Weekly Review saved', msg).show()
   }
 
-  function buildReport(f, priorities, started, skipped, unticked) {
+  function buildReport(f, priorities, started, skipped, unticked, aiLines) {
     const s = []
     const d = f.during
     const lines = [`Started ${started.toLocaleString()} · ${d.tasksCompleted} tasks completed · ${d.tasksAdded} added · ${d.reviewed.length} projects reviewed`]
@@ -443,6 +445,7 @@ Return:
       s.push('🧾  CHECKLIST\n' + skipped.map(x => '– dropped: ' + x).concat(unticked.map(x => '○ not done: ' + x)).join('\n'))
     }
     if (priorities.length) s.push('💡  PRIORITIES FOR THE WEEK\n' + priorities.map((p, i) => `${i + 1}. ${p}`).join('\n'))
+    if (aiLines && aiLines.length) s.push('🤖  AI\n' + aiLines.join('\n'))
     s.push('🏆  PAST WEEK\n' + pastWeek(f))
     s.push('📅  COMING WEEK\n' + comingWeek(f))
     return s.join('\n\n')
@@ -496,6 +499,27 @@ Return:
       saveCache(prefs, c)
     }
     return c
+  }
+
+  /** A failed model call: kept in the cache so the step and the report show "AI unavailable: <error>". */
+  function noteFailure(cache, key, fmUtils, err) {
+    cache.aiFailures = cache.aiFailures || {}
+    cache.aiFailures[key] = fmUtils.unavailableLine(err)
+  }
+
+  /** Ask when there is no answer yet, or the last answer was a failure; once per open. */
+  function shouldAsk(cache, key, tried) {
+    if (tried[key]) return false
+    tried[key] = true
+    return !(key in cache) || !!(cache.aiFailures && cache.aiFailures[key])
+  }
+
+  function clearFailure(cache, key) {
+    if (cache.aiFailures) delete cache.aiFailures[key]
+  }
+
+  function failureNote(cache, key) {
+    return cache.aiFailures && cache.aiFailures[key] ? '\n\n' + cache.aiFailures[key] : ''
   }
 
   function saveCache(prefs, c) {
@@ -553,6 +577,39 @@ Return:
       out.push(cur)
       return out.join('\n')
     }).join('\n')
+  }
+
+  // `ofo ai-check weeklyReview`: both model calls (waiting-for insight, priorities) on today's facts, no checklist or forms.
+  action.aiCheck = async function () {
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const ofoCore = installed.library('ofoCore')
+    const fmUtils = installed.library('foundationModelsUtils')
+    const aiSchemas = installed.library('aiSchemas')
+    const f = gatherFacts(ofoCore, new Date(Date.now() - 7 * DAY))
+    const stale = (f.waiting && f.waiting.stale) || []
+    const asks = [
+      ['waiting', 'weeklyReviewWaiting', stale.length ? () => askWaiting(fmUtils, stale) : null],
+      ['priorities', 'weeklyReviewPriorities', () => askPrioritiesRaw(fmUtils, f)]
+    ]
+    const parts = [], problems = [], keys = []
+    let calls = 0, chars = 0, problemCall
+    for (const [label, schemaName, ask] of asks) {
+      if (!ask) { parts.push(label + ': no stale waiting items, no model call'); continue }
+      calls++
+      let problem = null
+      try {
+        const raw = await ask()
+        const out = aiSchemas.outcome(schemaName, raw, '')
+        out.answer.keys.forEach(k => keys.push(label + '.' + k))
+        chars += out.answer.chars
+        problem = out.problem
+      } catch (e) {
+        problem = String(e && e.message ? e.message : e)
+      }
+      parts.push(label + ': ' + (problem ? 'failed' : 'ok'))
+      if (problem) { problems.push(label + ': ' + problem); if (!problemCall) problemCall = calls }
+    }
+    return { summary: parts.join('; '), answer: { keys, chars }, problem: problems.length ? problems.join('; ') : null, problemCall }
   }
 
   action.validate = function (selection, sender) {

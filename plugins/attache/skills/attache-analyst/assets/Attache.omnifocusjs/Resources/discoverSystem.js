@@ -81,13 +81,11 @@
       // Enhance with AI if requested and available
       if (useAI && aiAvailable) {
         try {
-          const session = fmUtils.createSession()
-          const aiInsights = await discovery.discoverWithAI(session, systemMap)
-          systemMap = discovery.mergeAIInsights(systemMap, aiInsights)
+          systemMap = await discovery.enhanceWithAI(systemMap)
         } catch (aiError) {
           // AI enhancement failed, continue with rule-based results
           console.error('AI enhancement failed:', aiError)
-          systemMap.aiError = aiError.message
+          systemMap.aiError = fmUtils.unavailableLine(aiError)
         }
       }
 
@@ -228,7 +226,10 @@
     }
 
     try {
-      prefsManager.write(systemMap)
+      // The failed-AI line is for the report only; never cache it in the map.
+      const cached = Object.assign({}, systemMap)
+      delete cached.aiError
+      prefsManager.write(cached)
       const successAlert = new Alert(
         'System Map Saved',
         'The discovered system map is now cached. Convention-dependent actions (Quick Organize, Monthly Review, Health Check) will read from it.'
@@ -296,6 +297,23 @@
         `System map JSON saved to:\n${filename}`
       )
       alert.show()
+    }
+  }
+
+  // `ofo ai-check discoverSystem`: the same discovery + AI step with no form, so the model calls can be checked headless.
+  action.aiCheck = async function (args) {
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const discovery = installed.library('systemDiscovery')
+    const metrics = installed.library('taskMetrics')
+    const base = discovery.discoverSystem({ depth: args.depth || 'quick', waitingPatterns: metrics.WAITING_PATTERNS })
+    const insights = await discovery.askDiscovery(base)
+    const map = discovery.mergeAIInsights(base, insights)
+    const style = map.organizationalStyle || {}
+    return {
+      summary: `alignment ${style.gtdAlignment}/10, ${(style.strengths || []).length} strengths, ${(style.suggestions || []).length} suggestions, ` +
+        `${discovery.countMergedFolders(map)} folders with an AI type`,
+      answer: { keys: Object.keys(insights), chars: JSON.stringify(insights).length },
+      problem: discovery.answerProblem(insights)
     }
   }
 

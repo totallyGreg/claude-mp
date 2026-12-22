@@ -73,6 +73,7 @@ Folder hierarchy analysis with recursive subfolder parsing.
 
 ### `hierarchicalBatcher` (TypeScript — `scripts/src/attache/hierarchicalBatcher.ts`)
 Hierarchical batch operations for large data processing within Foundation Model context windows.
+- `batchByLevel(parsedData, depthLevel, charBudget)` — `charBudget` is required: pass `fmUtils.promptCharBudget('report')` so batches fit the model's window
 
 ### `systemDiscovery` (TypeScript — `scripts/src/attache/systemDiscovery.ts`)
 GTD system pattern detection. 1189 lines — most complex library.
@@ -88,6 +89,12 @@ Apple Intelligence wrapper for Foundation Models on-device inference.
 - `isAvailable()` — check LanguageModel API availability
 - `createSession(systemPrompt)` — create FM session
 - `showUnavailableAlert()` — standard error alert
+- `contextSize()` — the model's window in tokens: 8192 on macOS 27+, else 4096 (also the answer for an unknown OS version)
+- `promptCharBudget(answerKind)` — characters of input an action may send after reserving instructions and the answer; the only place the chars-per-token ratio and reserve live
+- `generationOptions(answerKind)` — `GenerationOptions` with the matching answer size (`question|coaching|priorities|analysis|review|report`)
+- `scaled(valueFor8k)` — scale a count or excerpt length tuned for the 8K window to this Mac's window
+
+Never hard-code a token or character limit in an action: `omnifocus-core/scripts/test/prompt-sizing.test.mjs` fails if one appears.
 
 ## Build Pipeline
 

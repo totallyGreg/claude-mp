@@ -181,9 +181,9 @@ class PluginGenerator {
             throw new Error('Could not find omnifocus-generator skill root directory');
         }
         this.skillRoot = root;
-        // The OmniFocus API types live in the sibling omnifocus-core skill.
+        // API types: app-generated declarations plus the few extensions in omnifocus-core/typescript.
         const typesDir = path.join(root, '..', 'omnifocus-core', 'typescript');
-        this.dtsPath = path.join(typesDir, 'omnifocus.d.ts');
+        this.dtsPath = path.join(root, '..', 'omnifocus-core', 'references', 'installed', 'omnifocus.d.ts'); // app-generated (`ofo api`)
         this.dtsExtensionsPath = path.join(typesDir, 'omnifocus-extensions.d.ts');
     }
     /**

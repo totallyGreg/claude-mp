@@ -82,19 +82,16 @@
             let existingTagsByName = null;
             if (aiAssistEnabled) {
                 const sm = loadSystemMapSoft();
-                categorizedTags = collectCategorizedTags(sm);
+                categorizedTags = collectCategorizedTags(sm, fmUtils);
                 existingTagsByName = buildTagNameMap();
-                session = fmUtils.createSession(
-                    "You are a GTD coach helping the user process their OmniFocus inbox. " +
-                    "Be concise and direct. Choose tags ONLY from the user's existing tag list. " +
-                    "Never invent new tags."
-                );
+                session = inboxSession(fmUtils);
             }
 
             let processed = 0;
             let skipped = 0;
             let stopped = false;
             const issues = [];
+            let aiIssueNoted = false;
 
             for (let i = 0; i < items.length; i++) {
                 const t = items[i];
@@ -103,7 +100,11 @@
                 // promptForItem gets null and falls back to blank fields.
                 let suggestion = null;
                 if (aiAssistEnabled && session) {
-                    suggestion = await suggestForItem(t, session, categorizedTags, existingTagsByName);
+                    suggestion = await suggestForItem(t, session, categorizedTags, existingTagsByName, fmUtils);
+                    if (suggestion && suggestion.failure && !aiIssueNoted) {
+                        issues.push(suggestion.failure);
+                        aiIssueNoted = true;
+                    }
                 }
 
                 const decision = await promptForItem(t, i + 1, items.length, suggestion);
@@ -200,6 +201,8 @@
         let title = `Inbox ${position}/${total}: ${task.name}`;
         if (suggestion && suggestion.reasoning) {
             title += `\n\n🤖 AI suggests "${suggestion.action}": ${suggestion.reasoning}`;
+        } else if (suggestion && suggestion.failure) {
+            title += `\n\n${suggestion.failure}`;
         }
 
         // Defensive: Form.show() has been observed to REJECT rather than
@@ -325,21 +328,32 @@
      * suggestion-time (those are user-managed; AI shouldn't auto-assign
      * "Waiting:Sarah" or "@hold" without explicit signal).
      */
-    function collectCategorizedTags(sm) {
+    function collectCategorizedTags(sm, fmUtils) {
+        // The tag lists may use half the prompt; each of the four categories a quarter of that.
+        // The most-used tags (by available task count) stay when a list has to be cut.
+        const share = Math.floor(fmUtils.promptCharBudget("coaching") / 2);
+        const bound = (names, charShare) => fmUtils.boundList(names, tagUse, charShare);
         const result = {
             contexts: [],
             energy: [],
             duration: [],
             areas: [],
-            flat: collectAllTagNames()
+            flat: bound(collectAllTagNames(), share)
         };
         if (!sm || !sm.tags || !sm.tags.categories) return result;
         const cats = sm.tags.categories;
-        result.contexts = extractCategoryNames(cats.contexts);
-        result.energy = extractCategoryNames(cats.energy);
-        result.duration = extractCategoryNames(cats.duration);
-        result.areas = extractCategoryNames(cats.areas);
+        const perCategory = Math.floor(share / 4);
+        result.contexts = bound(extractCategoryNames(cats.contexts), perCategory);
+        result.energy = bound(extractCategoryNames(cats.energy), perCategory);
+        result.duration = bound(extractCategoryNames(cats.duration), perCategory);
+        result.areas = bound(extractCategoryNames(cats.areas), perCategory);
         return result;
+    }
+
+    /** How much a tag is used: its available tasks. */
+    function tagUse(name) {
+        const tag = flattenedTags.byName(name);
+        return tag && tag.availableTasks ? tag.availableTasks.length : 0;
     }
 
     function extractCategoryNames(catList) {
@@ -389,38 +403,9 @@
      * from the picker. "Skip" is the safe fallback when AI is unsure
      * (treated by promptForItem as the "no-AI default").
      */
-    async function suggestForItem(task, session, cats, existingTagsByName) {
+    async function suggestForItem(task, session, cats, existingTagsByName, fmUtils) {
         try {
-            const taskContext = buildTaskContext(task);
-            const tagSection = buildTagSection(cats);
-            const prompt =
-                `Help clarify this OmniFocus inbox item.\n\n` +
-                `TASK:\n${taskContext}\n\n` +
-                `${tagSection}\n\n` +
-                `Pick:\n` +
-                `1. action — one of: drop (not actionable), complete (already done), project (multi-step), clarify (single next action that needs refinement)\n` +
-                `2. rename — a clearer task name, OR empty string if current name is fine\n` +
-                `3. tags — 1-3 tag names from the EXISTING TAGS list above, OR empty array if none fit. Prefer one context, one energy, etc — different categories. Never invent.\n` +
-                `4. reasoning — one short sentence on why this action / these tags fit`;
-
-            const schema = LanguageModel.Schema.fromJSON({
-                name: "inbox-clarify",
-                properties: [
-                    { name: "action", description: "One of: drop / complete / project / clarify" },
-                    { name: "rename", description: "Clearer task name, or empty string", isOptional: true },
-                    {
-                        name: "tags",
-                        description: "1-3 tag names from EXISTING TAGS — empty array if none fit",
-                        schema: { arrayOf: { type: "string" } }
-                    },
-                    { name: "reasoning", description: "One short sentence explaining the action + tag choice" }
-                ]
-            });
-
-            const opts = new LanguageModel.GenerationOptions();
-            opts.maximumResponseTokens = 250;
-            const response = await session.respondWithSchema(prompt, schema, opts);
-            const parsed = JSON.parse(response);
+            const parsed = await askInbox(task, session, cats, fmUtils);
 
             // Normalize action to a picker key. Reject unknown values
             // (treat as "skip" — pick default).
@@ -438,15 +423,40 @@
             return { action, rename, tags, reasoning };
         } catch (e) {
             console.error("processInbox suggestForItem:", e);
-            return null;
+            // No suggestion, but the form says why (and the summary notes it once).
+            return { failure: fmUtils.unavailableLine(e) };
         }
     }
 
-    function buildTaskContext(task) {
+    /** The model call itself: the parsed answer. Throws when the call or the parse fails. */
+    async function askInbox(task, session, cats, fmUtils) {
+        const prompt =
+            `Help clarify this OmniFocus inbox item.\n\n` +
+            `TASK:\n${buildTaskContext(task, fmUtils)}\n\n` +
+            `${buildTagSection(cats)}\n\n` +
+            `Pick:\n` +
+            `1. action — one of: drop (not actionable), complete (already done), project (multi-step), clarify (single next action that needs refinement)\n` +
+            `2. rename — a clearer task name, OR empty string if current name is fine\n` +
+            `3. tags — 1-3 tag names from the EXISTING TAGS list above, OR empty array if none fit. Prefer one context, one energy, etc — different categories. Never invent.\n` +
+            `4. reasoning — one short sentence on why this action / these tags fit`;
+        const response = await session.respondWithSchema(prompt, fmUtils.schema('processInbox'), fmUtils.generationOptions("coaching"));
+        return JSON.parse(response);
+    }
+
+    function inboxSession(fmUtils) {
+        return fmUtils.createSession(
+            "You are a GTD coach helping the user process their OmniFocus inbox. " +
+            "Be concise and direct. Choose tags ONLY from the user's existing tag list. " +
+            "Never invent new tags."
+        );
+    }
+
+    function buildTaskContext(task, fmUtils) {
         const lines = [`Name: ${task.name}`];
         if (task.note && task.note.length > 0) {
             // Truncate long notes to keep prompt budget reasonable
-            const note = task.note.length > 400 ? task.note.substring(0, 400) + "…" : task.note;
+            const noteChars = fmUtils.scaled(400);
+            const note = task.note.length > noteChars ? task.note.substring(0, noteChars) + "…" : task.note;
             lines.push(`Note: ${note}`);
         }
         if (task.tags && task.tags.length > 0) {
@@ -510,6 +520,16 @@
     }
 
     // Always available — no FM required
+    // `ofo ai-check processInbox`: the suggestion for the first available inbox item, nothing dispatched.
+    action.aiCheck = async function() {
+        const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
+        const fmUtils = installed.library('foundationModelsUtils');
+        const item = inbox.find(t => !t.completed && !t.dropped && t.taskStatus === Task.Status.Available);
+        if (!item) return { summary: 'inbox has no available item: the action makes no model call' };
+        const answer = await askInbox(item, inboxSession(fmUtils), collectCategorizedTags(loadSystemMapSoft(), fmUtils), fmUtils);
+        return installed.library('aiSchemas').outcome('processInbox', answer, `"${item.name}": action ${answer && answer.action}`);
+    };
+
     action.validate = function(selection, sender) {
         return true;
     };

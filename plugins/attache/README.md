@@ -21,6 +21,7 @@ Routes between omnifocus-core (queries/task CRUD), asana-workspace-manager (corp
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.1.0 | 2026-12-22 | - | STEP 1.5 checks shared classes and the installed API, existing plug-ins and `ofoCore` exports before building; typed against the app-generated `omnifocus.d.ts`. | 100 | 100 | 100 | 100 | 100 | 100 |
 | 1.0.0 | 2026-11-08 | [#239](https://github.com/totallyGreg/claude-mp/issues/239) | 1.0.1: STEP 3 installs `typescript` once and lists `--template`, `--requires` and `--output`; generator rebuilt from source (see plugin 12.2.1). First recorded eval. | 100 | 100 | 100 | 100 | 100 | 100 |
 
 ## Skill: omnifocus-core
@@ -35,13 +36,35 @@ System learning, pattern detection, and AI-enhanced coaching.
 ### Skill: gtd-coach
 Pure GTD methodology coaching without OmniFocus automation.
 
-### Commands (13)
-`/ofo-today`, `/ofo-overdue`, `/ofo-inbox`, `/ofo-health`, `/ofo-search`, `/ofo-info`, `/ofo-tagged`, `/ofo-plan`, `/ofo-work`, `/ofo-expound`, `/ofo-analyze-projects`, `/ofo-analyze-habits`, `/ofo-weekly-review`
+### Commands (14)
+`/ofo-today`, `/ofo-overdue`, `/ofo-inbox`, `/ofo-health`, `/ofo-search`, `/ofo-info`, `/ofo-tagged`, `/ofo-plan`, `/ofo-work`, `/ofo-expound`, `/ofo-analyze-projects`, `/ofo-analyze-habits`, `/ofo-end-of-day`, `/ofo-weekly-review`
+
+### Triggers: Claude, OmniFocus, Siri
+
+End of day and the weekly review run the same `ofo` command whoever starts them, so the note comes out identical.
+
+| From | How | Runs |
+|------|-----|------|
+| Claude | `/ofo-end-of-day`, `/ofo-weekly-review` (they preview, then write) | `ofo end-of-day` / `ofo weekly-review` |
+| OmniFocus | Automation menu > **End of Day** and **Weekly Review: Record the Week** (Customize Toolbar > Automation puts them on the toolbar) | the Shortcut of the same name, which runs `~/.local/bin/attache-trigger` (a stub that runs the newest Attache's launcher) |
+| Siri | "Hey Siri, Attache End of Day" or "Attache Weekly Review"; Type to Siri takes the same names | the same Shortcuts |
+
+The OmniFocus and Siri triggers have no Claude to ask, so they write without a preview, which is safe: `--write` changes nothing on a rerun, refuses when the note changed under it, and `--keep-summary` keeps a Summary that is already there. End of day creates a missing daily note from the New Day template; the weekly review does the same for a missing week note (New Week template, dates set from the week, not today). A notification carries the one-line result.
+
+**Once, by you:**
+1. `ofo trigger-install` (installs the launcher stub, builds and signs both Shortcuts into `~/Library/Caches/ofo/shortcuts/`, prints two `open` commands).
+2. Run each `open` command and click **Add Shortcut** (tick Shortcuts > Settings > Advanced > Allow Running Scripts if it asks).
+3. Optional: Customize Toolbar in OmniFocus and drag the two actions on; Accessibility > Siri > Type to Siri for typing.
+
+`~/.local/bin/attache-trigger` is a thin stub that never changes: each run it picks the Attache to use (`ATTACHE_OFO` in the environment, then in `~/.config/attache/trigger.env`, then the newest install in the plugin cache, `sort -rV`, so 13.10.0 beats 13.9.0) and execs that version's `scripts/attache-trigger`, which finds the newest archivist. A plugin update therefore needs nothing, launcher changes included. The stub prints `<Label> failed: …` and exits 0 when it finds no launcher, so the Shortcut still shows a notification. Rerun `ofo trigger-install` only if the stub or the Shortcuts change; `ofo trigger-install --print` reports `launcher.state: stale` when the installed file is not the current stub (an old full copy, for one). Each Shortcut starts with a Comment action that says what it is for, when to use it, what it needs, what it takes and returns, who calls it and which Attache version generated it.
+
+**Testing before release, or on a dev machine running a clone.** A Shortcut cannot pass environment variables, and the plugin cache may hold an older Attache without `end-of-day`. `ofo trigger-install --dev` (run from the clone) writes `~/.config/attache/trigger.env` with `ATTACHE_OFO=<this ofo>`; the launcher reads that file (plain `KEY=value` lines, parsed, never run; only `ATTACHE_OFO`, `VAULT_WRITE` and `ATTACHE_VAULT`, default `Notes`, are read; environment variables win). `ofo trigger-install --no-dev` removes the line. `~/.local/bin/attache-trigger --resolve` prints `stub=… launcher=… (version, source)` (plus `STALE` if the installed stub is out of date), then each value and whether it came from the env, the file or the cache.
 
 ## Changelog
 
 | Version | Changes |
 |---------|---------|
+| 13.7.0 | **End of Day, the Weekly Review record, and triggers outside Claude.** `ofo end-of-day` builds the day's history (completed, dropped, projects done; routine work tagged `Routine🔁` left out) and `ofo weekly-review` the week's numbers; `--write` puts them in the daily or week note through the archivist's `vault-write`, `--create` makes a missing note the way the Journals plugin does, and `--summarize` adds an on-device summary (Apple Foundation Models). New `/attache:ofo-end-of-day`; `/attache:ofo-weekly-review` rewritten to brief first, then walk the week. `ofo trigger-install` installs the `attache-trigger` launcher (a thin stub that runs the newest Attache, so it never goes stale) and builds the Shortcuts "Attache End of Day" and "Attache Weekly Review" for Siri, Shortcuts and the OmniFocus Automation menu; each Shortcut starts with a Comment saying what it does. Also: `ofo completed`/`dropped` verbs with `--until` and `--projects`; notes show markdown links as their text, bare links of any scheme work; `ofo <verb> --help`; `ofo plugin-install`, `ofo ai-check` and the shipped `Attache.omnifocusjs` (2.62.0), with `check-bundle` failing a commit when the bundle goes stale; AI prompts sized to the model's context. **Known issues:** re-importing a regenerated Shortcut makes a duplicate even with Replace; delete the old one first (`shortcuts list --show-identifiers`). End of Day's first run from the OmniFocus menu, and Siri by voice or toolbar, are not yet tested live. Install: update the marketplace, then `ofo plugin-install` and `ofo trigger-install --no-dev`. omnifocus-core 11.7.0 (98), omnifocus-generator 1.1.0 (100), attache-analyst 1.0.4; attache agent 96. |
 | 13.6.0 | **Background channel by default, routine-free completion report.** ofo talks to OmniFocus over AppleScript (`evaluate javascript`) by default: no window comes forward and the clipboard is untouched; a failure says why and names `OFO_TRANSPORT=url` as the opt-in fallback (no silent fallback; -1743 gets the Automation permission hint). `test/focus-probe.mjs` measures focus and clipboard per channel. `ofo completed-today --exclude-routine [--exclude-tag NAME]` drops tasks tagged `Maintain🔁` (tag only: repeating clones have their own ids and a repeat rule alone dropped real work); default output unchanged. Focus rule in `channel_selection.md`: OmniFocus comes forward only to show the user a perspective or a task needing their decision. Attache's task template gains `Response:`, required on `Your Review 👀` tasks. **Rich-text notes:** notes in the task template (`Outcome:`, `State:`, `Response:`, …) are written with bold labels, a blank line between fields and URLs as links (`--plain-note` opts out; `ofo info` still returns the plain note); plug-in 2.43.0, OmniFocus 4.8.11+; not yet verified in a live OmniFocus. omnifocus-core 11.6.0 (no eval score measured for this release). |
 | 13.5.0 | **Low-ceremony tracking.** One OmniFocus task per thing that merges or ships (multi-step efforts are sequential action groups), notes one line per field when a spec exists elsewhere, only Attache writes to OmniFocus (workers checkpoint by committing early; one resume after an API failure), every user move becomes a `Your Review 👀` task at once, each round starts by reading `Attache: Current` so a stuck order shows. |
 | 13.4.2 | **No tool list.** Drops both the 13.4.0 allowlist and the 13.4.1 GitLab deny list: the agent inherits the session's tools, MCP tools stay deferred and are found through ToolSearch only when needed (measured: about 3k tokens of deferred names for ~339 gateway tools), and the plugin carries no environment-specific tool names. GitLab still goes through `glab` by routing. Correction: the HTTP 446 behind 13.4.1 came from `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`, which keeps tool search off; the allowlist never did. Measurement method tracked in #299. |
@@ -97,7 +120,7 @@ Pure GTD methodology coaching without OmniFocus automation.
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-11-17
+**Score: 98/100** (Excellent) — 2026-12-22
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -107,6 +130,7 @@ Pure GTD methodology coaching without OmniFocus automation.
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 11.7.0 | 2026-12-22 | - | `ofo end-of-day`, `weekly-review`, `completed`, `dropped`, `trigger-install` documented; routine tag is `Routine🔁`; `references/ofo_intent_map.md` listed; markdown links in notes | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.3.0 | 2026-11-17 | [#269](https://github.com/totallyGreg/claude-mp/issues/269) | `ofo update --repeat`, `ofo similar`, `search --project`, drop guard, plain status values, plug-in version check | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.2.0 | 2026-11-08 | [#239](https://github.com/totallyGreg/claude-mp/issues/239) | 11.2.1: generator build (`package.json` scripts, `tsconfig.json`) moved out to omnifocus-generator; `loadLibrary` comments name `skills/omnifocus-core/`. Score 98 (no change). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.1.0 | 2026-06-25 | [#141](https://github.com/totallyGreg/claude-mp/issues/141) | `ofo create --parent <id>` (UUID or `omnifocus://` URL) + `ofo update <id> --sequential\|--parallel`: build action groups via CLI. Closes friction `2026-06-24-224859-71447` — replaces the 5-task-flat + tag + manual-drag + inspector-toggle workaround. `createTask` accepts `parent` (wins over `project`); `updateTask` accepts `sequential` and returns it in response. Verified live: `--parent` placed 3 children, `--sequential` flipped parent to Blocked (sequential parent blocks behind first child). | 100 | 90 | 100 | 100 | 100 | 98 |

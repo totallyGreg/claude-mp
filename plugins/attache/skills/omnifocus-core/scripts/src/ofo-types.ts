@@ -27,6 +27,7 @@ export type OfoAction =
   | 'ofo-perspective-rules'
   | 'ofo-dump'
   | 'ofo-stats'
+  | 'ofo-api'
   | 'ofo-clarity'
   | 'ofo-stalled'
   | 'ofo-drop'
@@ -36,6 +37,7 @@ export type OfoAction =
   | 'ofo-list-someday-maybe'
   | 'ofo-list-neglected-projects'
   | 'ofo-list-recently-completed'
+  | 'ofo-list-dropped'
   | 'ofo-list-projects-for-review'
   // D6.2 — Project lifecycle
   | 'ofo-mark-project-reviewed'
@@ -45,7 +47,9 @@ export type OfoAction =
   // Folder mutation
   | 'ofo-create-folder'
   | 'ofo-rename-folder'
-  | 'ofo-move-folder';
+  | 'ofo-move-folder'
+  // AI action check (read-only)
+  | 'ofo-ai-check';
 
 export interface OfoArgs {
   action: OfoAction;

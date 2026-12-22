@@ -1,4 +1,4 @@
 #!/usr/bin/env zsh
-#MISE description="Export OmniFocus API, change logs, help chapters and Shortcuts actions from the installed app into omnifocus-core/references/installed/; prints what changed"
+#MISE description="Export OmniFocus API, signatures (omnifocus.d.ts, needs OmniFocus running), change logs, help chapters and Shortcuts actions into omnifocus-core/references/installed/; prints what changed"
 #MISE quiet=true
 exec python3 ${0:A:h:h:h}/plugins/attache/skills/omnifocus-core/scripts/export_installed_reference.py "$@"

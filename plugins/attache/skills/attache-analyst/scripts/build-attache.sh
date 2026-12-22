@@ -8,7 +8,8 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Attache libraries live in attache-analyst/scripts/src/attache/.
 OFOCORE_SRC_DIR="${SCRIPTS_DIR}/../../omnifocus-core/scripts/src"
 SRC_DIR="${SCRIPTS_DIR}/src"  # Attache libraries source
-BUILD_DIR="${SCRIPTS_DIR}/build"
+# ATTACHE_BUILD_DIR lets check-bundle.sh build into a temp dir without touching the committed bundle.
+BUILD_DIR="${ATTACHE_BUILD_DIR:-${SCRIPTS_DIR}/build}"
 ASSETS_DIR="${SCRIPTS_DIR}/../assets/Attache.omnifocusjs"
 BUNDLE_DIR="${BUILD_DIR}/Attache.omnifocusjs"
 INTERMEDIATE_DIR="${BUILD_DIR}/intermediate"
@@ -83,6 +84,7 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.listSomedayMaybe = listSomedayMaybe;
   lib.listNeglectedProjects = listNeglectedProjects;
   lib.listRecentlyCompleted = listRecentlyCompleted;
+  lib.listDropped = listDropped;
   lib.listProjectsForReview = listProjectsForReview;
   // D6.2 — Project lifecycle
   lib.markProjectReviewed = markProjectReviewed;
@@ -93,6 +95,7 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.createFolder = createFolder;
   lib.renameFolder = renameFolder;
   lib.moveFolder = moveFolder;
+  lib.aiCheck = aiCheck;
   lib.dispatch = dispatch;
   return lib;
 })();
@@ -105,7 +108,7 @@ $TSC --project "${OFOCORE_SRC_DIR}/tsconfig.attache-libs.json" --outDir "${INTER
 ATTACHE_LIBS=(
   taskMetrics exportUtils foundationModelsUtils folderParser
   projectParser taskParser hierarchicalBatcher insightPatterns
-  systemDiscovery preferencesManager applyForm
+  systemDiscovery preferencesManager applyForm hierarchyAnalysis aiSchemas
 )
 for lib in "${ATTACHE_LIBS[@]}"; do
   COMPILED_LIB="${INTERMEDIATE_DIR}/attache/${lib}.js"
@@ -123,6 +126,7 @@ ATTACHE_ACTIONS=(
   healthCheck dailyReview whatNow weeklyReview reviewAssist monthlyReview horizonsReview
   processInbox analyzeSelected analyzeHierarchy quickOrganize
   staleRoutineRecovery completedSummary systemSetup discoverSystem
+  endOfDayRecord weeklyRecord
 )
 for act in "${ATTACHE_ACTIONS[@]}"; do
   cp "${ASSETS_DIR}/Resources/${act}.js" "${BUNDLE_DIR}/Resources/${act}.js"
@@ -148,11 +152,11 @@ EXPECTED_FNS=(
   getPerspectiveRules dumpDatabase getStats assessClarity stalledProjects getHealth
   listWaitingFor listSomedayMaybe listNeglectedProjects listRecentlyCompleted
   listProjectsForReview markProjectReviewed listFolders createProject updateProject
-  createFolder renameFolder moveFolder
+  createFolder renameFolder moveFolder aiCheck
   dispatch
 )
 for fn in "${EXPECTED_FNS[@]}"; do
-  grep -q "^function ${fn}(" "${BUILT_JS}" || \
+  grep -qE "^(async )?function ${fn}\(" "${BUILT_JS}" || \
     { echo "ERROR: '${fn}' missing from compiled ofoCore.js — update IIFE footer or fix rename"; exit 1; }
 done
 echo "  ofoCore IIFE exports OK (${#EXPECTED_FNS[@]} functions)"

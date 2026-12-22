@@ -22,6 +22,10 @@
 (() => {
     var lib = new PlugIn.Library(new Version("1.0"));
 
+    function fm() {
+        return PlugIn.find("com.totallytools.omnifocus.attache", null).library("foundationModelsUtils");
+    }
+
     // Keep in sync with manifest.json version
     const ATTACHE_VERSION = "1.5.0";
 
@@ -96,14 +100,75 @@
      * AI-enhanced discovery using Foundation Models
      * @param {LanguageModel.Session} session
      * @param {Object} systemMap - Basic system map from rule-based discovery
+     * @param {number} charBudget - characters the lists in the prompt may use (foundationModelsUtils.promptCharBudget)
+     * @param {LanguageModel.GenerationOptions} options - generation options with the matching answer size
      * @returns {Promise<Object>} AI-enhanced insights
      */
-    lib.discoverWithAI = async function(session, systemMap) {
+    lib.discoverWithAI = async function(session, systemMap, charBudget, options) {
         const schema = this.getDiscoverySchema();
-        const prompt = this.buildDiscoveryPrompt(systemMap);
+        const prompt = this.buildDiscoveryPrompt(systemMap, charBudget);
 
-        const response = await session.respondWithSchema(prompt, schema);
-        return JSON.parse(response);
+        const response = await session.respondWithSchema(prompt, schema, options);
+        const insights = JSON.parse(response);
+        const style = insights.organizationalStyle;
+        if (style) {
+            const utils = fm();
+            style.gtdAlignment = utils.toNumber(style.gtdAlignment, 0);
+            style.strengths = utils.unwrapStringList(style.strengths);
+            style.suggestions = utils.unwrapStringList(style.suggestions);
+        }
+        return insights;
+    };
+
+    /**
+     * Ask the model about the system map; returns its parsed answer, unmerged. Throws when the model call fails.
+     * @param {Object} systemMap - from discoverSystem()
+     * @returns {Promise<Object>} the model's insights
+     */
+    lib.askDiscovery = async function(systemMap) {
+        const utils = fm();
+        const session = utils.createSession();
+        return this.discoverWithAI(session, systemMap, utils.promptCharBudget("discovery"), utils.generationOptions("discovery"));
+    };
+
+    /**
+     * The AI step of System Discovery: ask the model about the system map and merge its answer in.
+     * Shared by the discoverSystem action and `ofo ai-check discoverSystem`. Throws when the model call fails.
+     * @param {Object} systemMap - from discoverSystem()
+     * @returns {Promise<Object>} the enhanced system map
+     */
+    lib.enhanceWithAI = async function(systemMap) {
+        return this.mergeAIInsights(systemMap, await this.askDiscovery(systemMap));
+    };
+
+    /**
+     * What is wrong with a model answer, or null. An answer that parses but has no organizationalStyle
+     * (or no score in it) leaves the report empty, so it counts as a failure, not as a pass.
+     * @param {Object} insights - the parsed model answer
+     * @returns {string|null}
+     */
+    lib.answerProblem = function(insights) {
+        if (!insights || typeof insights !== "object") {
+            return "no answer from the model";
+        }
+        const style = insights.organizationalStyle;
+        if (!style) {
+            return "answer has no organizationalStyle (keys: " + (Object.keys(insights).join(", ") || "none") + ")";
+        }
+        if (!style.gtdAlignment) {
+            return "organizationalStyle has no gtdAlignment (keys: " + Object.keys(style).join(", ") + ")";
+        }
+        return null;
+    };
+
+    /**
+     * Folders that carry an AI insight: mergeAIInsights copies insights onto structure.topLevelFolders.
+     * @param {Object} enhancedMap - from mergeAIInsights()
+     * @returns {number}
+     */
+    lib.countMergedFolders = function(enhancedMap) {
+        const list = (enhancedMap.structure && enhancedMap.structure.topLevelFolders) || [];
+        return list.filter(f => f.aiInferredType).length;
     };
 
     /**
@@ -984,13 +1049,33 @@
      * Uses OmniFocus schema format (NOT JSON Schema)
      * @returns {LanguageModel.Schema}
      */
-    lib.getDiscoverySchema = function() {
-        return LanguageModel.Schema.fromJSON({
+    lib.discoverySpec = function() {
+        return {
             name: "system-discovery-schema",
+            // organizationalStyle comes first: if the answer is ever cut short, the part the report needs most is already there
             properties: [
+                {
+                    name: "organizationalStyle",
+                    schema: {
+                        name: "organizational-style",
+                        properties: [
+                            { name: "description" },
+                            { name: "gtdAlignment", description: "Score 1-10", schema: fm().integerSchema(1, 10) },
+                            {
+                                name: "strengths",
+                                schema: fm().stringListSchema()
+                            },
+                            {
+                                name: "suggestions",
+                                schema: fm().stringListSchema()
+                            }
+                        ]
+                    }
+                },
                 {
                     name: "folderInsights",
                     schema: {
+                        maximumElements: 10,
                         arrayOf: {
                             name: "folder-insight",
                             properties: [
@@ -1008,6 +1093,7 @@
                 {
                     name: "tagInsights",
                     schema: {
+                        maximumElements: 10,
                         arrayOf: {
                             name: "tag-insight",
                             properties: [
@@ -1022,25 +1108,9 @@
                     }
                 },
                 {
-                    name: "organizationalStyle",
-                    schema: {
-                        properties: [
-                            { name: "description" },
-                            { name: "gtdAlignment", description: "Score 1-10" },
-                            {
-                                name: "strengths",
-                                schema: { arrayOf: { constant: "strength" } }
-                            },
-                            {
-                                name: "suggestions",
-                                schema: { arrayOf: { constant: "suggestion" } }
-                            }
-                        ]
-                    }
-                },
-                {
                     name: "recommendations",
                     schema: {
+                        maximumElements: 5,
                         arrayOf: {
                             name: "recommendation",
                             properties: [
@@ -1053,17 +1123,39 @@
                     }
                 }
             ]
-        });
+        };
+    };
+
+    lib.getDiscoverySchema = function() {
+        return LanguageModel.Schema.fromJSON(this.discoverySpec());
     };
 
     /**
      * Build discovery prompt for AI analysis
      * @param {Object} systemMap - Basic system map
+     * @param {number} charBudget - characters the folder and tag lists may use together
      * @returns {string} Prompt for Foundation Models
      */
-    lib.buildDiscoveryPrompt = function(systemMap) {
-        const folderList = systemMap.structure.topLevelFolders
-            .map(f => `- "${f.name}" (${f.projectCount} projects, rule-based type: ${f.inferredType})`)
+    lib.buildDiscoveryPrompt = function(systemMap, charBudget) {
+        // Folders get two thirds of the budget, tags the rest; lines that don't fit are dropped
+        const fitLines = (lines, maxChars) => {
+            const kept = [];
+            let used = 0;
+            for (const line of lines) {
+                if (used + line.length + 1 > maxChars) {
+                    break;
+                }
+                kept.push(line);
+                used += line.length + 1;
+            }
+            if (kept.length < lines.length) {
+                kept.push(`(${lines.length - kept.length} more not shown)`);
+            }
+            return kept;
+        };
+        const folderChars = Math.floor(charBudget * 2 / 3);
+        const folderList = fitLines(systemMap.structure.topLevelFolders
+            .map(f => `- "${f.name}" (${f.projectCount} projects, rule-based type: ${f.inferredType})`), folderChars)
             .join("\n");
 
         const tagList = [];
@@ -1081,7 +1173,7 @@
 ${folderList}
 
 ### Tags (${systemMap.tags.totalTags} total, taxonomy: ${systemMap.tags.taxonomyStyle})
-${tagList.join("\n")}
+${fitLines(tagList, charBudget - folderChars).join("\n")}
 
 ### Statistics
 - Active Projects: ${systemMap.projects.active}
@@ -1118,6 +1210,10 @@ Focus on semantic understanding - what do these names MEAN to the user, not just
         lines.push(`**Discovery Mode:** ${systemMap.discoveryMode}`);
         lines.push(`**Schema Version:** ${systemMap.schemaVersion || "(legacy — pre-D7.2)"}`);
         lines.push(`**AI Enhanced:** ${systemMap.aiEnhanced ? "Yes" : "No"}`);
+        if (systemMap.aiError) {
+            lines.push("");
+            lines.push(`> ⚠️ **${systemMap.aiError}**`);
+        }
         lines.push("");
         lines.push("---");
         lines.push("");
@@ -1292,6 +1388,11 @@ Focus on semantic understanding - what do these names MEAN to the user, not just
         if (systemMap.recommendations?.length > 0) {
             lines.push("");
             lines.push(`${systemMap.recommendations.length} recommendations available`);
+        }
+
+        if (systemMap.aiError) {
+            lines.push("");
+            lines.push(systemMap.aiError);
         }
 
         return lines.join("\n");

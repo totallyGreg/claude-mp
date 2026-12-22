@@ -19,7 +19,11 @@ export function buildDispatchScript(pluginId, argJson) {
   try {
     var p = PlugIn.find(${JSON.stringify(pluginId)});
     if (!p) return JSON.stringify({ success: false, error: "Attache plugin not installed. Run: npm run deploy" });
-    return JSON.stringify(p.library("ofoCore").dispatch(args));
+    var r = p.library("ofoCore").dispatch(args);
+    if (r && typeof r.then === "function") {
+      return r.then(function (x) { return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });
+    }
+    return JSON.stringify(r);
   } catch (e) {
     return JSON.stringify({ success: false, error: e.toString() });
   }
@@ -35,13 +39,15 @@ export function buildInlineScript(body) {
 })()`;
 }
 /** AppleScript source: evaluate the JS in the front document without activating the app. */
-export function buildAppleScript(js) {
+export function buildAppleScript(js, timeoutMs) {
     const esc = js.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    return `tell application "OmniFocus"\n  tell front document\n    return evaluate javascript "${esc}"\n  end tell\nend tell`;
+    const call = `tell application "OmniFocus"\n  tell front document\n    return evaluate javascript "${esc}"\n  end tell\nend tell`;
+    // AppleScript gives up on an Apple Event after 2 minutes unless told otherwise.
+    return timeoutMs === undefined ? call : `with timeout of ${Math.ceil(timeoutMs / 1000)} seconds\n${call}\nend timeout`;
 }
 const FALLBACK_HINT = 'Set OFO_TRANSPORT=url to use the URL channel instead (it brings OmniFocus forward and overwrites the clipboard).';
 /** Message for a failed AppleScript call: why it failed, and the URL channel as the opt-in fallback. */
-export function explainAppleScriptError(e, env = process.env) {
+export function explainAppleScriptError(e, env = process.env, timeoutMs = OSASCRIPT_TIMEOUT_MS) {
     const err = e;
     const detail = (err.stderr ? String(err.stderr) : err.message || String(e)).trim();
     if (/-1743|not authori[sz]ed to send Apple events/i.test(detail)) {
@@ -49,19 +55,19 @@ export function explainAppleScriptError(e, env = process.env) {
         return `AppleScript channel: not authorized (-1743). Allow ${app} to control OmniFocus in System Settings > Privacy & Security > Automation. ${FALLBACK_HINT}`;
     }
     if (err.killed || err.signal === 'SIGTERM') {
-        return `AppleScript channel: no answer from OmniFocus within ${OSASCRIPT_TIMEOUT_MS / 1000}s. ${FALLBACK_HINT}`;
+        return `AppleScript channel: no answer from OmniFocus within ${timeoutMs / 1000}s. ${FALLBACK_HINT}`;
     }
     return `AppleScript channel failed: ${detail}. ${FALLBACK_HINT}`;
 }
-function viaAppleScript(js) {
+function viaAppleScript(js, timeoutMs = OSASCRIPT_TIMEOUT_MS) {
     try {
-        const out = execFileSync('osascript', ['-e', buildAppleScript(js)], {
-            encoding: 'utf-8', timeout: OSASCRIPT_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'],
+        const out = execFileSync('osascript', ['-e', buildAppleScript(js, timeoutMs === OSASCRIPT_TIMEOUT_MS ? undefined : timeoutMs)], {
+            encoding: 'utf-8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'],
         });
         return out.replace(/\n$/, '');
     }
     catch (e) {
-        throw new Error(explainAppleScriptError(e));
+        throw new Error(explainAppleScriptError(e, process.env, timeoutMs));
     }
 }
 function viaUrl(urlQuery) {
@@ -77,7 +83,7 @@ function viaUrl(urlQuery) {
 }
 export function transport(req, name = transportName()) {
     if (name === 'applescript')
-        return viaAppleScript(req.returnScript);
+        return req.timeoutMs === undefined ? viaAppleScript(req.returnScript) : viaAppleScript(req.returnScript, req.timeoutMs);
     let q = 'script=' + encodeURIComponent(req.urlScript);
     if (req.argJson !== undefined)
         q += '&arg=' + encodeURIComponent(req.argJson);

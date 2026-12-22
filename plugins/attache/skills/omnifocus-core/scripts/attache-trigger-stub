@@ -1,0 +1,59 @@
+#!/bin/zsh
+# attache-trigger stub — what `ofo trigger-install` puts at ~/.local/bin/attache-trigger. It never changes between
+# releases: it finds the Attache to use and execs THAT version's scripts/attache-trigger with the same arguments,
+# so a launcher change ships with the plug-in and reaches the Shortcuts with no reinstall.
+#
+# Which Attache, first match: ATTACHE_OFO in the environment, then in ~/.config/attache/trigger.env (KEY=value
+# lines, parsed and never sourced), then the newest attache dir in the plugin cache (sort -rV: 13.10.0 beats
+# 13.9.0) that has a launcher. The launcher is the attache-trigger next to that ofo.
+# Always exits 0 and prints one line, so a Shortcut still shows a notification when nothing is found.
+set -u
+PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:/usr/bin:/bin:$PATH"
+
+CACHE="${ATTACHE_CACHE:-$HOME/.claude/plugins/cache/totally-tools}"
+CONF="$HOME/.config/attache/trigger.env"
+REL=skills/omnifocus-core/scripts
+
+OFO="${ATTACHE_OFO:-}"; SRC=""; [[ -n "$OFO" ]] && SRC=env
+if [[ -z "$OFO" && -r "$CONF" ]]; then
+  LINE_RE='^[[:space:]]*ATTACHE_OFO[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$'
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ $LINE_RE ]] || continue
+    v="${match[1]:-}"
+    if (( ${#v} >= 2 )) && [[ "${v[1]}" == "${v[-1]}" && ( "${v[1]}" == '"' || "${v[1]}" == "'" ) ]]; then v="${v[2,-2]}"; fi
+    [[ "$v" == "~/"* ]] && v="$HOME/${v[3,-1]}"
+    [[ -n "$v" ]] && { OFO="$v"; SRC=file; }
+  done < "$CONF"
+fi
+
+LAUNCHER=""
+if [[ -n "$OFO" ]]; then
+  LAUNCHER="${OFO:h}/attache-trigger"
+else
+  for d in $(ls -1 "$CACHE/attache" 2>/dev/null | sort -rV); do
+    [[ -x "$CACHE/attache/$d/$REL/attache-trigger" ]] && { LAUNCHER="$CACHE/attache/$d/$REL/attache-trigger"; SRC=cache; break; }
+  done
+fi
+
+case "${1:-}" in
+  end-of-day) LABEL="End of day" ;;
+  weekly-review) LABEL="Weekly review" ;;
+  --resolve) LABEL="" ;;
+  *) print "attache-trigger: usage: end-of-day | weekly-review | --resolve"; exit 0 ;;
+esac
+
+if [[ -z "$LAUNCHER" || ! -x "$LAUNCHER" ]]; then
+  if [[ -z "$LABEL" ]]; then print "stub=$0 launcher=not found (${SRC:-no Attache in $CACHE/attache})"
+  else print "$LABEL failed: no Attache launcher found (is the Attache plugin installed under $CACHE/attache?)"; fi
+  exit 0
+fi
+
+if [[ -z "$LABEL" ]]; then
+  # version: the plugin.json four dirs above the launcher file (same layout in the cache and in a clone)
+  ver="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${LAUNCHER:h:h:h:h}/.claude-plugin/plugin.json" 2>/dev/null | head -1)"
+  note=""
+  # the installed stub is current when it matches the one shipped beside the launcher
+  [[ -r "${LAUNCHER}-stub" ]] && ! cmp -s "$0" "${LAUNCHER}-stub" && note=" STALE: run ofo trigger-install"
+  print "stub=$0 launcher=$LAUNCHER (${ver:-unknown version}, ${SRC})$note"
+fi
+exec "$LAUNCHER" "$@"

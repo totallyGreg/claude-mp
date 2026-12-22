@@ -6,12 +6,22 @@
  * the omnijs-run URL with the stable stub script, and polls pasteboard
  * for the JSON result.
  */
-import { execSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { execSync, execFileSync } from 'child_process';
+import { readFileSync, existsSync } from 'fs';
+import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { transport, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } from './completed-filter.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { runTriggerInstall, defaultUuid } from './trigger-install.js';
+import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall } from './plugin-install.js';
+import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
+import { writeDay, dailyNote, previewDay, introducedLint, lintHeader } from './eod-write.js';
+import { openVault } from './eod-vault.js';
+import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
+import { buildWeekRecord, weekRange, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
+import { writeWeek, weeklyNote } from './weekly-write.js';
+import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -64,7 +74,7 @@ function compareVersions(a, b) {
     }
     return 0;
 }
-const DEPLOY_HINT = 'Rebuild and reinstall the plug-in: cd skills/omnifocus-core/scripts && npm run build && npm run deploy';
+const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin-install`, click Install in OmniFocus, then rerun `ofo stats`.';
 function runAction(action, args) {
     const result = runActionCapture(action, args);
     if (/"Unknown action/.test(result)) {
@@ -78,7 +88,7 @@ function runAction(action, args) {
     }
     process.stdout.write(result);
 }
-function runActionCapture(action, args) {
+function runActionCapture(action, args, timeoutMs) {
     const stubPath = join(__dirname, 'ofo-stub.js');
     let stub;
     try {
@@ -88,15 +98,16 @@ function runActionCapture(action, args) {
         die('Stub script not found: ' + stubPath);
     }
     const argJson = JSON.stringify({ action, ...args });
-    return sendAction(stub, argJson);
+    return sendAction(stub, argJson, timeoutMs);
 }
 /** Send one dispatch through the selected transport; exit with a JSON error on failure. */
-function sendAction(stub, argJson) {
+function sendAction(stub, argJson, timeoutMs) {
     try {
         return transport({
             urlScript: stub,
             argJson,
             returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
         });
     }
     catch (e) {
@@ -876,6 +887,260 @@ function cmdStats() {
     }
     process.stdout.write(JSON.stringify(stats));
 }
+/** Attache skill dir holding the plug-in sources and its shipped build (same layout in the repo and the plugin cache). */
+const ATTACHE_ANALYST_DIR = join(__dirname, '..', '..', '..', 'attache-analyst');
+/** Where the replaced bundle is kept: outside Plug-Ins, or OmniFocus would load the backup as a plug-in too. */
+const PLUGIN_BACKUP_DIR = join(homedir(), 'Library', 'Caches', 'ofo', 'plugin-backups');
+/** Plug-in version OmniFocus reports. A timeout throws (the install stops); any other failure reads as "not yet" (null). */
+function reportedPluginVersion() {
+    const argJson = JSON.stringify({ action: 'ofo-stats' });
+    let raw;
+    try {
+        raw = transport({ urlScript: readFileSync(join(__dirname, 'ofo-stub.js'), 'utf-8'), argJson, returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson), timeoutMs: 90000 });
+    }
+    catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/timed out|timeout|-1712/i.test(msg))
+            throw new Error(msg);
+        return null;
+    }
+    try {
+        return JSON.parse(raw).pluginVersion ?? null;
+    }
+    catch {
+        return null;
+    }
+}
+function sleepSeconds(s) { execFileSync('sleep', [String(s)]); }
+function processRunning() {
+    try {
+        execFileSync('pgrep', ['-x', 'OmniFocus'], { stdio: 'ignore' });
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+const REAL_INSTALL_ENV = {
+    quit: () => { try {
+        execFileSync('pkill', ['-TERM', '-x', 'OmniFocus'], { stdio: 'ignore' });
+    }
+    catch { /* not running */ } },
+    isRunning: processRunning,
+    sleep: sleepSeconds,
+    open: () => { execFileSync('open', ['-g', '-a', 'OmniFocus']); },
+    pluginVersion: reportedPluginVersion,
+    log: (step) => { process.stderr.write('ofo plugin-install: ' + step + '\n'); },
+};
+/**
+ * Install the matching Attache plug-in from the shipped build: quit OmniFocus, swap the bundle into the Plug-Ins folder
+ * that holds the installed one (old bundle backed up), reopen OmniFocus, wait for the new version.
+ * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
+ * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
+ */
+function pluginVersion() {
+    try {
+        return JSON.parse(readFileSync(join(__dirname, '..', '..', '..', '..', '.claude-plugin', 'plugin.json'), 'utf-8')).version ?? 'unknown';
+    }
+    catch {
+        return 'unknown';
+    }
+}
+function cmdTriggerInstall(args) {
+    let printOnly = false, open = false;
+    let dev;
+    for (const a of args) {
+        if (a === '--print')
+            printOnly = true;
+        else if (a === '--open')
+            open = true;
+        else if (a === '--dev')
+            dev = 'on';
+        else if (a === '--no-dev')
+            dev = 'off';
+        else
+            die('Unknown flag: ' + a);
+    }
+    try {
+        const result = runTriggerInstall({
+            home: process.env['OFO_HOME'] || homedir(),
+            stubSource: join(__dirname, '..', 'attache-trigger-stub'),
+            version: pluginVersion(),
+            ofoPath: join(__dirname, '..', 'ofo'),
+            shortcutsBin: process.env['OFO_SHORTCUTS_BIN'] || 'shortcuts',
+            run(cmd, cmdArgs) {
+                try {
+                    execFileSync(cmd, cmdArgs, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf-8' });
+                }
+                catch (e) {
+                    const err = e;
+                    throw new Error(`${cmd} ${cmdArgs.slice(0, 1).join(' ')} failed: ${(err.stderr || err.message).trim()}`);
+                }
+            },
+            uuid: defaultUuid,
+            now: () => new Date(),
+        }, { printOnly, open, ...(dev ? { dev } : {}) });
+        process.stdout.write(JSON.stringify(result) + '\n');
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+}
+function cmdPluginInstall(args) {
+    let printOnly = false, openDialog = false, target = null;
+    for (let i = 0; i < args.length; i++) {
+        const a = args[i];
+        if (a === '--print')
+            printOnly = true;
+        else if (a === '--open')
+            openDialog = true;
+        else if (a === '--target') {
+            target = args[++i] ?? null;
+            if (!target)
+                die('--target needs a Plug-Ins folder');
+        }
+        else
+            die('Unknown flag: ' + a);
+    }
+    const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', 'Attache.omnifocusjs');
+    const buildScript = join(ATTACHE_ANALYST_DIR, 'scripts', 'build-attache.sh');
+    let source = 'shipped';
+    if (!existsSync(bundle)) {
+        if (!existsSync(buildScript))
+            die('No Attache.omnifocusjs at ' + bundle + ' and no build script to make one.');
+        source = 'built';
+        if (!printOnly) {
+            try {
+                execFileSync('bash', [buildScript], { stdio: ['ignore', 'ignore', 'inherit'] });
+            }
+            catch {
+                die('Building the plug-in failed (needs node and tsc); see the output above.');
+            }
+        }
+    }
+    const version = readManifest(bundle)?.version ?? null;
+    const result = { success: true, bundle, source, version };
+    if (openDialog) {
+        result['wouldRun'] = ['open', bundle];
+        if (printOnly) {
+            result['dryRun'] = true;
+            if (source === 'built')
+                result['note'] = 'The bundle is not shipped here; a real run builds it first.';
+            process.stdout.write(JSON.stringify(result));
+            return;
+        }
+        try {
+            execFileSync('open', [bundle]);
+        }
+        catch {
+            die('Could not open ' + bundle);
+        }
+        delete result['wouldRun'];
+        result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
+        process.stdout.write(JSON.stringify(result));
+        return;
+    }
+    let pluginsDir = target;
+    if (!pluginsDir) {
+        const holding = foldersHolding(pluginDirCandidates(homedir()));
+        if (holding.length > 1)
+            die('Two Plug-Ins folders hold ' + BUNDLE_NAME + ': ' + holding.join(' and ') + '. Pick one with --target <folder>.');
+        pluginsDir = holding[0] ?? null;
+    }
+    if (!pluginsDir)
+        die('No installed ' + BUNDLE_NAME + ' found in ' + pluginDirCandidates(homedir()).join(' or ') + '. Install it once with `ofo plugin-install --open`, or name the folder with --target.');
+    if (!existsSync(join(pluginsDir, BUNDLE_NAME)))
+        die('No installed ' + BUNDLE_NAME + ' in ' + pluginsDir + '. Install it once with `ofo plugin-install --open`.');
+    const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR };
+    result['pluginsDir'] = pluginsDir;
+    result['backupDir'] = PLUGIN_BACKUP_DIR;
+    if (printOnly) {
+        result['dryRun'] = true;
+        result['steps'] = installPlan(options);
+        result['bundleProblems'] = existsSync(bundle) ? bundleProblems(bundle) : ['bundle not built yet'];
+        process.stdout.write(JSON.stringify(result));
+        return;
+    }
+    try {
+        const done = runInstall(options, REAL_INSTALL_ENV, new Date().toISOString().replace(/[:.]/g, '-'));
+        result['installedVersion'] = done.installedVersion;
+        result['backup'] = done.backup;
+        process.stdout.write(JSON.stringify(result));
+    }
+    catch (e) {
+        process.stdout.write(JSON.stringify({ ...result, success: false, error: e instanceof Error ? e.message : String(e) }));
+        process.exit(1);
+    }
+}
+function cmdApi(args) {
+    const raw = runActionCapture('ofo-api', args.length ? { filter: args.join(' ') } : {});
+    let res;
+    try {
+        res = JSON.parse(raw);
+    }
+    catch {
+        process.stdout.write(raw);
+        process.exit(1);
+    }
+    if (res.success && typeof res.declarations === 'string') {
+        process.stdout.write(res.declarations.endsWith('\n') ? res.declarations : res.declarations + '\n');
+        return;
+    }
+    const unknown = /Unknown action/.test(raw);
+    process.stdout.write(JSON.stringify(unknown ? { ...res, hint: 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT } : res));
+    process.exit(1);
+}
+/** Name of the frontmost app (lsappinfo: no permission prompt), or null when it cannot be read. */
+function frontmostApp() {
+    try {
+        const asn = execFileSync('lsappinfo', ['front'], { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+        if (!asn)
+            return null;
+        return parseLsappinfoName(execFileSync('lsappinfo', ['info', '-only', 'name', asn], { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }));
+    }
+    catch {
+        return null;
+    }
+}
+function parseSnapshot(raw) {
+    try {
+        return JSON.parse(raw);
+    }
+    catch {
+        return { success: false, error: 'OmniFocus answered with something that is not JSON: ' + raw.slice(0, 200) };
+    }
+}
+/**
+ * Run an Attache AI action's pipeline headless and print per-batch results as JSON.
+ * Read-only; one AppleScript call that waits for the model; goes through the background channel, so the frontmost app must not change (reported).
+ */
+function cmdAiCheck(args) {
+    const req = parseAiCheckArgs(args);
+    if (typeof req === 'string')
+        die(req);
+    const before = frontmostApp();
+    const payload = req.schemas ? { schemas: true } : { target: req.target, includeSubfolders: req.includeSubfolders };
+    if (req.folder !== undefined)
+        payload['folder'] = req.folder;
+    if (req.depth !== undefined)
+        payload['depth'] = req.depth;
+    if (req.project !== undefined)
+        payload['project'] = req.project;
+    if (transportName() !== 'applescript')
+        die('ai-check needs the AppleScript channel (it waits for the model); unset OFO_TRANSPORT.');
+    // One call does the whole run: each channel call gets a fresh JavaScript context, so a job cannot outlive its call.
+    const snap = parseSnapshot(runActionCapture('ofo-ai-check', payload, req.timeoutMs));
+    const frontmost = frontmostReport(before, frontmostApp());
+    const v = verdict(snap);
+    const unknownAction = /Unknown action: ofo-ai-check/.test(String(snap.error));
+    process.stdout.write(JSON.stringify({
+        ...snap,
+        ...(unknownAction ? { hint: 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT } : {}),
+        verdict: v,
+        frontmost,
+    }, null, 2) + '\n');
+    process.exit(v.ok && frontmost.unchanged !== false ? 0 : 1);
+}
 function cmdClarity(args) {
     let limit = '10';
     for (let i = 0; i < args.length; i++) {
@@ -930,14 +1195,63 @@ Commands:
   completed-today [--markdown] [--exclude-routine [--exclude-tag NAME]]
                                     Today's completions; capture-tagged items (Question/Discontent/Decide) get their own
                                     sections, the rest list under Tasks. --exclude-routine drops tasks tagged NAME
-                                    (default Maintain🔁)
+                                    (default Routine🔁; repeatable on completed, dropped, end-of-day)
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
+  api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
+                                    raw text, optional filter matches class names or docs
+  ai-check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
+  ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
+                                    Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
+                                    its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem, dailyReview, monthlyReview, horizonsReview, processInbox, analyzeSelected (--project <id> or the first inbox task)
+  plugin-install [--print|--open|--target <dir>]
+                                    Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
+                                    its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
+                                    reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
+                                    --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
+  trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
+                                    ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
+                                    "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
+                                    that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
+                                    --dev: write ~/.config/attache/trigger.env so the launcher uses THIS ofo (a clone, or a release not yet in
+                                    the plugin cache): the Shortcuts can be tested before release. --no-dev removes that line again.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
-  completed --since <date> [--by-tag]   Tasks completed since date; optional grouping by tag (gtd-coach "what did you accomplish?")
+  completed --since <date> [--until <date>] [--by-tag] [--projects] [--exclude-routine [--exclude-tag NAME]]
+                                    Tasks completed since date (before --until, exclusive); --by-tag groups by tag (gtd-coach "what did you accomplish?");
+                                    --projects adds the projects completed in the window; --exclude-routine drops tasks and projects tagged Routine🔁 (--exclude-tag NAME, repeatable, overrides).
+                                    A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
+  dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
+                                    dropDate is in the window: tasks dropped via their project or folder are left out.
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]... [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]
+                                    The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
+                                    (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
+                                    --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
+                                    leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
+                                    place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
+                                    change nothing. --create: make a missing note the way the Obsidian Journals plugin would: its folder, name and template come from the
+                                    plugin's config (--journal NAME or OFO_JOURNAL_DAILY, default ☀️Periodic daily), then the journal key, date fields and
+                                    {{date}} variables are filled. Never edits files itself.
+                                    --summarize: the Summary callout ("> [!ai]- Summary · by: Apple Foundation Models") gets a headline and up to
+                                    three highlights from Apple's on-device model (/usr/bin/fm), prompted from the record only; if fm fails the callout
+                                    says "AI unavailable: <error>" and the write still lands. --agent-summary FILE: the caller's own markdown (e.g.
+                                    Claude's) goes in the same callout under "> **<NAME>:**" (--agent-name, default agent). With either flag the
+                                    callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
+                                    --keep-summary (with --summarize): a Summary that already has real text (not "none yet", not "AI unavailable") is
+                                    kept and fm is not asked, so a rerun from the OmniFocus button or Siri writes nothing.
+  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]...
+                                    The week's OmniFocus numbers for the weekly note (default: the current ISO week, vault Notes).
+                                    Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
+                                    Writes four keys only: completed_count, dropped_count, projects_dropped_count, projects_completed
+                                    ("YYYY-MM-DD · Project"); routine (Routine🔁) work is left out; a key with no source stays absent, a real
+                                    zero is 0. --json: the record; --print (default): the keys as --write would leave them, merged with the
+                                    note (read-only); --write: through vault-write, keys replaced in place, body untouched, reruns change
+                                    nothing. --create: make a missing note the way the Obsidian Journals plugin would: folder, name and
+                                    template from the plugin's config (--journal NAME or OFO_JOURNAL_WEEKLY, default ☀️Periodic weekly), then the
+                                    journal key, the date fields the journal asks for (the Monday, the Sunday) and the {{date}} variables
+                                    filled from the week, not from today. Without --create a missing note is an error. Never edits files itself.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1024,7 +1338,7 @@ Perspective-configure options:
 Completed-today options:
   --markdown                Output as markdown (default: JSON)
   --exclude-routine         Drop tasks carrying the tag NAME (tag only: a repeat rule alone is not routine)
-  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Maintain🔁)
+  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Routine🔁; repeatable on completed, dropped, end-of-day)
   Queries "Completed Today" perspective, excludes Routine🔁,
   categorizes by Question❓, Discontent⁉️, Decide😤 tags.
   Pipe to obsidian-cli: ofo completed-today --markdown | obsidian append "path"
@@ -1422,21 +1736,369 @@ function cmdProject(args) {
     }
     die('Unknown project subcommand: ' + sub + ' (try: review, create, update)');
 }
+/** Warning lines for routine tags OmniFocus does not have; an unreadable tag list warns about nothing. */
+function routineWarnings(excludeTags) {
+    try {
+        const r = JSON.parse(runActionCapture('ofo-tags', {}));
+        return r.success && Array.isArray(r.tags) ? missingTagWarnings(tagNames(r.tags), excludeTags) : [];
+    }
+    catch {
+        return [];
+    }
+}
 function cmdCompleted(args) {
     let since = null;
-    let byTag = false;
+    let until = null;
+    let byTag = false, withProjects = false, routineOut = false;
+    const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--since')
-            since = args[++i] || null;
-        else if (args[i] === '--by-tag')
-            byTag = true;
+        switch (args[i]) {
+            case '--since':
+                since = args[++i] || null;
+                break;
+            case '--until':
+                until = args[++i] || null;
+                break;
+            case '--by-tag':
+                byTag = true;
+                break;
+            case '--projects':
+                withProjects = true;
+                break;
+            case '--exclude-routine':
+                routineOut = true;
+                break;
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
     }
     const payload = {};
     if (since)
         payload['sinceDate'] = since;
+    if (until)
+        payload['untilDate'] = until;
     if (byTag)
         payload['groupByTag'] = true;
-    runAction('ofo-list-recently-completed', payload);
+    if (withProjects)
+        payload['includeProjects'] = true;
+    if (!routineOut) {
+        runAction('ofo-list-recently-completed', payload);
+        return;
+    }
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const r = JSON.parse(runActionCapture('ofo-list-recently-completed', payload));
+    if (Array.isArray(r.tasks)) {
+        r.tasks = excludeRoutine(r.tasks, tags);
+        r.count = r.tasks.length;
+    }
+    if (Array.isArray(r.projects))
+        r.projects = excludeRoutine(r.projects, tags);
+    for (const w of routineWarnings(tags))
+        process.stderr.write(w + '\n');
+    process.stdout.write(JSON.stringify(r));
+}
+function cmdDropped(args) {
+    let since = null;
+    let until = null;
+    let routineOut = false;
+    const excludeTags = [];
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--since':
+                since = args[++i] || null;
+                break;
+            case '--until':
+                until = args[++i] || null;
+                break;
+            case '--exclude-routine':
+                routineOut = true;
+                break;
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
+    }
+    const payload = {};
+    if (since)
+        payload['sinceDate'] = since;
+    if (until)
+        payload['untilDate'] = until;
+    if (!routineOut) {
+        runAction('ofo-list-dropped', payload);
+        return;
+    }
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const r = JSON.parse(runActionCapture('ofo-list-dropped', payload));
+    if (Array.isArray(r.tasks)) {
+        r.tasks = excludeRoutine(r.tasks, tags);
+        r.count = r.tasks.length;
+    }
+    if (Array.isArray(r.projects))
+        r.projects = excludeRoutine(r.projects, tags);
+    for (const w of routineWarnings(tags))
+        process.stderr.write(w + '\n');
+    process.stdout.write(JSON.stringify(r));
+}
+/** What OmniFocus closed in [since, until): completed tasks and projects, dropped tasks and projects. Keys an older plug-in cannot answer stay undefined. */
+function readPeriod(since, until) {
+    const inRange = (iso) => iso >= since && iso < until;
+    const done = JSON.parse(runActionCapture('ofo-list-recently-completed', { sinceDate: since, untilDate: until, includeProjects: true, limit: 5000 }));
+    if (!done.success)
+        die('Reading completed tasks failed: ' + (done.error ?? 'unknown error'));
+    // An older plug-in ignores untilDate and --projects: filter the window here, and leave the keys it cannot answer absent.
+    const data = { tasks: (done.tasks ?? []).filter((t) => inRange(t.completionDate)) };
+    if (Array.isArray(done.projects))
+        data.projects = done.projects.filter((p) => inRange(p.completionDate));
+    const drops = JSON.parse(runActionCapture('ofo-list-dropped', { sinceDate: since, untilDate: until }));
+    if (drops.success && Array.isArray(drops.tasks) && Array.isArray(drops.projects)) {
+        data.droppedTasks = drops.tasks.filter((t) => inRange(t.dropDate));
+        data.droppedProjects = drops.projects.filter((p) => inRange(p.dropDate));
+    }
+    const missing = [data.projects ? '' : 'projects_completed', data.droppedTasks ? '' : 'dropped_count, projects_dropped_count'].filter(Boolean);
+    if (missing.length)
+        process.stderr.write('note: the installed Attache plug-in is older than this CLI, so ' + missing.join(' and ') + ' are left out. ' + DEPLOY_HINT + '\n');
+    return data;
+}
+function cmdEndOfDay(args) {
+    let date = localDate(new Date());
+    let mode = 'print';
+    let write = false, create = false, summarize = false, keepSummary = false;
+    let agentFile = '', agentName = 'agent';
+    let vault = 'Notes', journal;
+    const excludeTags = [];
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            case '--summarize':
+                summarize = true;
+                break;
+            case '--keep-summary':
+                keepSummary = true;
+                break;
+            case '--agent-summary':
+                agentFile = args[++i] || die('--agent-summary requires a file');
+                break;
+            case '--agent-name':
+                agentName = args[++i] || die('--agent-name requires a name');
+                break;
+            case '--date':
+                date = args[++i] || '';
+                break;
+            case '--json':
+                mode = 'json';
+                break;
+            case '--markdown':
+                mode = 'markdown';
+                break;
+            case '--print':
+                mode = 'print';
+                break;
+            case '--write':
+                write = true;
+                break;
+            case '--create':
+                create = true;
+                break;
+            case '--vault':
+                vault = args[++i] || '';
+                break;
+            case '--journal':
+                journal = args[++i] || die('--journal requires a name');
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+        die('--date must be YYYY-MM-DD');
+    if (!vault)
+        die('--vault needs a name');
+    if (create && !write)
+        die('--create only applies with --write');
+    if (keepSummary && !summarize)
+        die('--keep-summary only applies with --summarize');
+    if (keepSummary && agentFile)
+        die('--keep-summary and --agent-summary conflict: the agent summary replaces the callout');
+    let agentText = '';
+    if (agentFile) {
+        try {
+            agentText = readFileSync(agentFile, 'utf-8');
+        }
+        catch (e) {
+            die('--agent-summary: ' + (e instanceof Error ? e.message : String(e)));
+        }
+        if (!agentText.trim())
+            die('--agent-summary file is empty: ' + agentFile);
+    }
+    const { since, until } = dayBounds(date);
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const data = readPeriod(since, until);
+    const warnings = routineWarnings(tags);
+    for (const w of warnings)
+        process.stderr.write(w + '\n');
+    const rec = buildRecord(date, data, tags);
+    // Without --summarize / --agent-summary the callout is left as it is; with either, it is replaced as a whole.
+    // --keep-summary: a real callout already in the note stays, and fm is not asked (the OmniFocus button and Siri rerun this).
+    const makeSummary = () => {
+        const fm = summarize ? summarizeDay(rec) : null;
+        if (fm && !fm.ok)
+            process.stderr.write('note: AI unavailable: ' + fm.error + '\n');
+        return renderSummaryCallout(fm, agentText ? { name: agentName, text: agentText } : undefined);
+    };
+    const noteText = () => {
+        try {
+            const s = openVault(vault);
+            try {
+                return s.io.read(dailyNote(s.io, date, vault, journal).note);
+            }
+            finally {
+                s.close();
+            }
+        }
+        catch {
+            return null;
+        }
+    };
+    const summary = keepSummary ? summaryForWrite({ keep: true, note: noteText(), run: makeSummary }) : makeSummary();
+    if (write) {
+        const session = openVault(vault);
+        try {
+            const r = writeDay(session.io, rec, { create, vault, summary, journal });
+            process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
+        }
+        catch (e) {
+            die(e instanceof Error ? e.message : String(e));
+        }
+        finally {
+            session.close();
+        }
+        return;
+    }
+    if (mode === 'json') {
+        process.stdout.write(JSON.stringify({ success: true, ...rec, ...(summary ? { summary } : {}) }, null, 2) + '\n');
+        return;
+    }
+    if (mode === 'markdown') {
+        process.stdout.write(renderSection(rec, null, summary));
+        return;
+    }
+    // --print: exactly what --write would leave, merged with the current note when it can be read
+    let note = '(unknown: see below)';
+    let current = null, state = 'not read', lint = '';
+    try {
+        const session = openVault(vault);
+        try {
+            note = dailyNote(session.io, date, vault, journal).note;
+            current = session.io.read(note);
+            state = current === null ? 'missing (--write needs --create)' : 'exists';
+            lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec, summary)));
+        }
+        finally {
+            session.close();
+        }
+    }
+    catch (e) {
+        state = 'not read: ' + (e instanceof Error ? e.message : String(e));
+    }
+    process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current), summary)}`);
+}
+function cmdWeeklyReview(args) {
+    let week = '';
+    let date = '';
+    let mode = 'print';
+    let write = false;
+    let create = false;
+    let vault = 'Notes', journal;
+    const excludeTags = [];
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            case '--create':
+                create = true;
+                break;
+            case '--week':
+                week = args[++i] || '';
+                break;
+            case '--date':
+                date = args[++i] || '';
+                break;
+            case '--json':
+                mode = 'json';
+                break;
+            case '--print':
+                mode = 'print';
+                break;
+            case '--write':
+                write = true;
+                break;
+            case '--vault':
+                vault = args[++i] || '';
+                break;
+            case '--journal':
+                journal = args[++i] || die('--journal requires a name');
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
+    }
+    if (week && date)
+        die('Give --week or --date, not both');
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))
+        die('--date must be YYYY-MM-DD');
+    if (!vault)
+        die('--vault needs a name');
+    if (create && !write)
+        die('--create only applies with --write');
+    if (!week)
+        week = isoWeekOf(date || localDate(new Date()));
+    try {
+        isoWeekRange(week);
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+    const session = openVault(vault);
+    try {
+        const note = weeklyNote(session.io, week, vault, journal).note;
+        const text = session.io.read(note);
+        if (text === null && !write)
+            die(`The weekly note ${note} does not exist in vault "${vault}". Run again with --write --create to make it from the weekly journal's template.`);
+        // a missing note is made by --write --create with the ISO week's dates, so that is the range it will hold
+        const range = text === null ? { ...isoWeekRange(week), source: 'iso-week' } : weekRange(text, week);
+        if (text !== null && range.source === 'iso-week')
+            process.stderr.write(`note: ${week} has no usable journal-start-date/journal-end-date; using the ISO week ${range.start}..${range.end}\n`);
+        const { since, until } = rangeBounds(range);
+        const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+        const data = readPeriod(since, until);
+        const warnings = routineWarnings(tags);
+        for (const w of warnings)
+            process.stderr.write(w + '\n');
+        const rec = buildWeekRecord(week, range, data, tags);
+        if (write) {
+            const r = writeWeek(session.io, rec, { vault, create, journal });
+            process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
+        }
+        else if (mode === 'json') {
+            process.stdout.write(JSON.stringify({ success: true, ...rec }, null, 2) + '\n');
+        }
+        else {
+            // --print: the four keys exactly as --write would leave them in the note (read-only)
+            const cur = text; // the print path returned above for a missing note
+            const lint = lintHeader(introducedLint(session.io, note, cur, mergeWeek(cur, rec)));
+            process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(cur, rec))}\n`);
+        }
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
+    finally {
+        session.close();
+    }
 }
 function cmdFolders(args) {
     let withProjects = false;
@@ -1453,96 +2115,121 @@ if (command === '--version' || command === '-V') {
     process.stdout.write(`ofo ${VERSION} (TypeScript plugin library architecture)\n`);
     process.exit(0);
 }
-if (command !== 'help' && command !== '--help' && command !== '-h') {
+const verbHelp = commandArgs[0] === '--help' || commandArgs[0] === '-h'; // `ofo <verb> --help` prints the help
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && command !== 'trigger-install' && !verbHelp) {
     checkOmniFocus();
 }
-switch (command) {
-    case 'info':
-        cmdInfo(commandArgs);
-        break;
-    case 'complete':
-        cmdComplete(commandArgs);
-        break;
-    case 'drop':
-        cmdDrop(commandArgs);
-        break;
-    case 'create':
-        cmdCreate(commandArgs);
-        break;
-    case 'update':
-        cmdUpdate(commandArgs);
-        break;
-    case 'move':
-        cmdMove(commandArgs);
-        break;
-    case 'search':
-        cmdSearch(commandArgs);
-        break;
-    case 'list':
-        cmdList(commandArgs);
-        break;
-    case 'tag':
-        cmdTag(commandArgs);
-        break;
-    case 'tags':
-        cmdTags();
-        break;
-    case 'tagged':
-        cmdTagged(commandArgs);
-        break;
-    case 'similar':
-        cmdSimilar(commandArgs);
-        break;
-    case 'perspective':
-        cmdPerspective(commandArgs);
-        break;
-    case 'perspective-configure':
-        cmdPerspectiveConfigure(commandArgs);
-        break;
-    case 'perspective-rules':
-        cmdPerspectiveRules(commandArgs);
-        break;
-    case 'completed-today':
-        cmdCompletedToday(commandArgs);
-        break;
-    case 'dump':
-        cmdDump();
-        break;
-    case 'stats':
-        cmdStats();
-        break;
-    case 'clarity':
-        cmdClarity(commandArgs);
-        break;
-    case 'stalled':
-        cmdStalled(commandArgs);
-        break;
-    case 'health':
-        cmdHealth();
-        break;
-    // D6.3 — GTD-essential commands
-    case 'projects':
-        cmdProjects(commandArgs);
-        break;
-    case 'project':
-        cmdProject(commandArgs);
-        break;
-    case 'completed':
-        cmdCompleted(commandArgs);
-        break;
-    case 'folders':
-        cmdFolders(commandArgs);
-        break;
-    case 'folder':
-        cmdFolder(commandArgs);
-        break;
-    case 'system-map':
-        cmdSystemMap(commandArgs);
-        break;
-    case 'help':
-    case '--help':
-    case '-h':
-        cmdHelp();
-        break;
-    default: die('Unknown command: ' + command + '. Run \'ofo help\' for usage.');
-}
+if (verbHelp)
+    cmdHelp();
+else
+    switch (command) {
+        case 'info':
+            cmdInfo(commandArgs);
+            break;
+        case 'complete':
+            cmdComplete(commandArgs);
+            break;
+        case 'drop':
+            cmdDrop(commandArgs);
+            break;
+        case 'create':
+            cmdCreate(commandArgs);
+            break;
+        case 'update':
+            cmdUpdate(commandArgs);
+            break;
+        case 'move':
+            cmdMove(commandArgs);
+            break;
+        case 'search':
+            cmdSearch(commandArgs);
+            break;
+        case 'list':
+            cmdList(commandArgs);
+            break;
+        case 'tag':
+            cmdTag(commandArgs);
+            break;
+        case 'tags':
+            cmdTags();
+            break;
+        case 'tagged':
+            cmdTagged(commandArgs);
+            break;
+        case 'similar':
+            cmdSimilar(commandArgs);
+            break;
+        case 'perspective':
+            cmdPerspective(commandArgs);
+            break;
+        case 'perspective-configure':
+            cmdPerspectiveConfigure(commandArgs);
+            break;
+        case 'perspective-rules':
+            cmdPerspectiveRules(commandArgs);
+            break;
+        case 'completed-today':
+            cmdCompletedToday(commandArgs);
+            break;
+        case 'dump':
+            cmdDump();
+            break;
+        case 'stats':
+            cmdStats();
+            break;
+        case 'api':
+            cmdApi(commandArgs);
+            break;
+        case 'ai-check':
+            cmdAiCheck(commandArgs);
+            break;
+        case 'plugin-install':
+            cmdPluginInstall(commandArgs);
+            break;
+        case 'trigger-install':
+            cmdTriggerInstall(commandArgs);
+            break;
+        case 'clarity':
+            cmdClarity(commandArgs);
+            break;
+        case 'stalled':
+            cmdStalled(commandArgs);
+            break;
+        case 'health':
+            cmdHealth();
+            break;
+        // D6.3 — GTD-essential commands
+        case 'projects':
+            cmdProjects(commandArgs);
+            break;
+        case 'project':
+            cmdProject(commandArgs);
+            break;
+        case 'completed':
+            cmdCompleted(commandArgs);
+            break;
+        case 'dropped':
+            cmdDropped(commandArgs);
+            break;
+        case 'end-of-day':
+            cmdEndOfDay(commandArgs);
+            break;
+        case 'weekly-review':
+            cmdWeeklyReview(commandArgs);
+            break;
+        case 'folders':
+            cmdFolders(commandArgs);
+            break;
+        case 'folder':
+            cmdFolder(commandArgs);
+            break;
+        case 'system-map':
+            cmdSystemMap(commandArgs);
+            break;
+        case 'help':
+        case '--help':
+        case '-h':
+            cmdHelp();
+            break;
+        default: die('Unknown command: ' + command + '. Run \'ofo help\' for usage.');
+    }

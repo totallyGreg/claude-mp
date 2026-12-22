@@ -540,7 +540,7 @@ This layer catches >95% of errors before code is ever run.
 ```
 1. Generator composes full plugin code in TypeScript
          ↓
-2. TypeScript Compiler API type-checks against omnifocus.d.ts
+2. TypeScript Compiler API type-checks against installed/omnifocus.d.ts
          ↓
 3. Type-checking fails? → STOP, report errors
          ↓
@@ -643,7 +643,7 @@ All Attache plugin JS libraries (`Resources/*.js`) are now type-checked as part 
     "strict": false, "lib": ["ES2020"], "skipLibCheck": true
   },
   "files": [
-    "../../typescript/omnifocus.d.ts",
+    "../../references/installed/omnifocus.d.ts",
     "../../typescript/omnifocus-extensions.d.ts",
     "ofo-contract.d.ts",
     "omni-attache-ambient.d.ts"
@@ -652,7 +652,7 @@ All Attache plugin JS libraries (`Resources/*.js`) are now type-checked as part 
 }
 ```
 
-**`scripts/src/omni-attache-ambient.d.ts`** — runtime patches not covered by the 2021 OmniFocus stubs:
+**`scripts/src/omni-attache-ambient.d.ts`** — runtime patches the app-generated declarations do not cover:
 - Optional args for `Console`, `Alert`, `Form.show/addField`
 - `PlugIn.Library` index signature (`[key: string]: any`)
 - `Project/Task.Status.name: string`

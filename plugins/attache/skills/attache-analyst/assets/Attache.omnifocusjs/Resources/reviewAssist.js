@@ -28,7 +28,6 @@
  */
 
 ;(() => {
-  const PROMPT_CHAR_BUDGET = 14000   // ≈ 3.5K tokens; leaves room in the 8K window
   const MAX_TASKS_CHECKED_FOR_DUPES = 40
   const IDLE_DAYS = 365
   const DAY = 86400000
@@ -110,10 +109,10 @@
     let modelNote = ''
     if (useModel && tasks.length > 0) {
       try {
-        analysis = normalizeAnalysis(await askModel(project, tasks, facts, fmUtils), tasks, project)
+        analysis = await analyseProject(project, tasks, facts, fmUtils)
       } catch (e) {
         console.error('Review Assist model error:', e)
-        modelNote = 'On-device model unavailable for this project; facts only.'
+        modelNote = fmUtils.unavailableLine(e) + ' (facts only for this project)'
       }
     } else if (!useModel) {
       modelNote = 'Apple Intelligence unavailable; facts only.'
@@ -476,6 +475,11 @@
 
   // ──────── Model ────────
 
+  /** Ask the model about one project and normalize the answer (shared with `ofo ai-check reviewAssist`). */
+  async function analyseProject(project, tasks, facts, fmUtils) {
+    return normalizeAnalysis(await askModel(project, tasks, facts, fmUtils), tasks, project)
+  }
+
   async function askModel(project, tasks, facts, fmUtils) {
     const session = fmUtils.createSession(
       'You are a GTD coach helping with one project in a weekly review. Be concise. ' +
@@ -484,7 +488,7 @@
     const header = [
       `PROJECT: ${project.name}` + (project.parentFolder ? ` (it sits inside the folder "${project.parentFolder.name}")` : ''),
       `TYPE: ${project.containsSingletonActions ? 'single-action list' : (project.sequential ? 'sequential project' : 'parallel project')}`,
-      project.note ? `PROJECT NOTE: ${project.note.replace(/\s+/g, ' ').slice(0, 300)}` : '',
+      project.note ? `PROJECT NOTE: ${project.note.replace(/\s+/g, ' ').slice(0, fmUtils.scaled(300))}` : '',
       `FACTS: ${factsLine(facts)}`,
       'TASKS (T# = index):'
     ].filter(Boolean).join('\n')
@@ -508,6 +512,9 @@ Return:
   - drop-stale: idle over a year and looks obsolete. Never for tasks marked "repeats".
 Skip action-group headers (marked "group") except for rename.`
 
+    // Header, rules and tasks must fit the window next to the answer; the budget comes from the model's context size.
+    const charBudget = fmUtils.promptCharBudget('review')
+    const noteChars = fmUtils.scaled(100)
     let body = ''
     let shown = 0
     for (let i = 0; i < tasks.length; i++) {
@@ -515,41 +522,15 @@ Skip action-group headers (marked "group") except for rename.`
       const flags = [t.status, t.group ? 'group' : '', t.repeats ? 'repeats' : '',
         t.estimate ? `est ${t.estimate}m` : (t.group ? '' : 'no est'),
         t.idleDays !== null ? `idle ${t.idleDays}d` : ''].filter(Boolean).join(', ')
-      const line = `T${i} ${t.name} [${flags}]` + (t.note ? ` — note: ${t.note.slice(0, 100)}` : '') + '\n'
-      if (header.length + rules.length + body.length + line.length > PROMPT_CHAR_BUDGET) break
+      const line = `T${i} ${t.name} [${flags}]` + (t.note ? ` — note: ${t.note.slice(0, noteChars)}` : '') + '\n'
+      if (header.length + rules.length + body.length + line.length > charBudget) break
       body += line
       shown++
     }
     if (shown < tasks.length) body += `(${tasks.length - shown} more tasks not shown)\n`
 
-    const schema = LanguageModel.Schema.fromJSON({
-      name: 'review-assist-schema',
-      properties: [
-        { name: 'summary' },
-        { name: 'nextAction', isOptional: true },
-        { name: 'structure', schema: { name: 'review-structure-enum', anyOf: STRUCTURE_KINDS.map(k => ({ constant: k })) } },
-        { name: 'structureReason', isOptional: true },
-        {
-          name: 'suggestions',
-          schema: {
-            arrayOf: {
-              name: 'suggestion',
-              properties: [
-                { name: 'index', schema: { type: 'integer' } },
-                { name: 'kind', schema: { name: 'review-kind-enum', anyOf: [
-                  { constant: 'rename' }, { constant: 'estimate' }, { constant: 'likely-done' }, { constant: 'drop-stale' }] } },
-                { name: 'name', isOptional: true },
-                { name: 'minutes', isOptional: true, schema: { type: 'integer' } },
-                { name: 'reason', isOptional: true }
-              ]
-            },
-            maximumElements: 8
-          }
-        }
-      ]
-    })
-    const opts = new LanguageModel.GenerationOptions()
-    opts.maximumResponseTokens = 800
+    const schema = fmUtils.schema('reviewAssist')
+    const opts = fmUtils.generationOptions('review')
     const response = await session.respondWithSchema(header + '\n' + body + rules, schema, opts)
     return JSON.parse(response)
   }
@@ -591,6 +572,19 @@ Skip action-group headers (marked "group") except for rename.`
       used[index] = true
     })
     return out
+  }
+
+  // `ofo ai-check reviewAssist --project <id>`: the model step for one project, no forms, nothing applied.
+  action.aiCheck = async function (args) {
+    const project = Project.byIdentifier(String(args.project || ''))
+    if (!project) throw new Error('Project not found: ' + args.project + ' (pass --project <id>)')
+    const tasks = remainingTasks(project)
+    if (tasks.length === 0) return { summary: 'project has no remaining tasks: the action makes no model call' }
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const raw = await askModel(project, tasks, computeFacts(project, tasks), installed.library('foundationModelsUtils'))
+    const analysis = normalizeAnalysis(raw, tasks, project)
+    return installed.library('aiSchemas').outcome('reviewAssist', raw,
+      `${tasks.length} tasks, structure ${analysis.structure}, ${analysis.suggestions.length} suggestions`)
   }
 
   action.validate = function (selection, sender) {

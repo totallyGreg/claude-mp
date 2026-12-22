@@ -5,10 +5,10 @@ description: |
 
   Do NOT trigger for: "create a plugin" without OmniFocus context (ask for clarification), "create a Claude plugin" (use plugin-dev skill), "install a plugin" (use omnifocus-core skill), "show tasks" or "analyze" (use omnifocus-core skill).
 
-  WORKFLOW: 1) CLASSIFY query vs plugin 2) SELECT format (solitary/solitary-fm/bundle/solitary-library) 3) COMPOSE from libraries 4) GENERATE via `node scripts/generate_plugin.js` - NEVER Write/Edit tools 5) VALIDATE via `bash scripts/validate-plugin.sh` 6) TEST in OmniFocus.
+  WORKFLOW: 1) CLASSIFY query vs plugin 1.5) BEFORE YOU BUILD (shared classes, existing plug-ins, ofoCore) 2) SELECT format (solitary/solitary-fm/bundle/solitary-library) 3) COMPOSE from libraries 4) GENERATE via `node scripts/generate_plugin.js` - NEVER Write/Edit tools 5) VALIDATE via `bash scripts/validate-plugin.sh` 6) TEST in OmniFocus.
 license: MIT
 metadata:
-  version: 1.0.2
+  version: 1.1.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -34,6 +34,13 @@ Keywords in request → Classification:
 - "improve script", "fix script" → SCRIPT MODIFICATION (read existing, modify, validate)
 - "show me", "what tasks", "analyze" → DEFER to omnifocus-core (query/execution)
 ```
+
+### STEP 1.5: BEFORE YOU BUILD
+Plugin generation only. Run three checks, in order, before choosing a format (details and URLs: `references/before_you_build.md`):
+1. **Shared classes and installed API**: Omni's shared classes (omni-automation.com/shared/index.html) and `../omnifocus-core/references/installed/api.md`.
+2. **Existing plug-in**: omni-automation.com/omnifocus/actions.html, known collections, and the user's installed plug-ins. Treat each as an example and check its date; older ones may use outdated API. If one fits, adapt it or tell the user and stop.
+3. **ofoCore exports**: reuse before writing new OmniFocus logic (`references/library_consumer_pattern.md`).
+Report what was found for each (shared class / existing plug-in / ofoCore export), or "none found".
 
 ### STEP 2: SELECT FORMAT
 ```
@@ -75,6 +82,7 @@ This skill's references are flat (per AgentSkills spec: "Keep reference chains o
 
 | Reference | Use When |
 |-----------|----------|
+| `references/before_you_build.md` | **Rule.** STEP 1.5: shared classes, existing plug-ins, ofoCore exports; where to look and how to date-check |
 | `references/tasks_projects_tags.md` | Generating Task / Project / Tag / Folder CRUD code — check ofoCore exports first |
 | `references/perspectives.md` | Generating perspective queries or configuring filter rules |
 | `references/forms_ui.md` | Building Form, Alert, Picker, or TextField UI inside a plugin action |

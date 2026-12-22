@@ -29,3 +29,12 @@ if [ -f ".stale-names.json" ] && [ -f "$STALE" ]; then
         echo "pre-commit: uv not found, skipping stale-names check" >&2
     fi
 fi
+
+# Plug-in bundle: the committed Attache.omnifocusjs ships with the plugin, so it may not go stale
+# against its sources (ofoCore, Attache libraries, actions, manifest, types).
+if git diff --cached --name-only | grep -qE '^plugins/attache/skills/(omnifocus-core/(scripts/src/|references/installed/omnifocus\.d\.ts|typescript/)|attache-analyst/(scripts/|assets/))'; then
+    if ! CHECK_BUNDLE_BASE=HEAD CHECK_BUNDLE_STAGED=1 bash plugins/attache/skills/attache-analyst/scripts/check-bundle.sh; then
+        echo "pre-commit: Attache.omnifocusjs is stale against its sources (see above)." >&2
+        exit 1
+    fi
+fi

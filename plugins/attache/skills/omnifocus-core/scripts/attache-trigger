@@ -1,0 +1,103 @@
+#!/bin/zsh -l
+# attache-trigger — the one stable entry point for end of day and the weekly review started outside Claude:
+# the OmniFocus Automation menu / toolbar, Siri, a Shortcut. `ofo trigger-install` installs a thin
+# stub (attache-trigger-stub) at ~/.local/bin/attache-trigger that execs the newest Attache's copy of this file.
+#
+#   attache-trigger end-of-day     ofo end-of-day --vault Notes --summarize --keep-summary --write --create
+#   attache-trigger weekly-review  ofo weekly-review --vault Notes --write --create
+#   attache-trigger --resolve      print what it would run; changes nothing
+#
+# Always exits 0 and prints ONE line: a Shortcut stops at a non-zero exit and would swallow the message, and the
+# line is what "Show Notification" displays. Nothing here is versioned: ofo and vault-write are found at run time
+# in the newest cache dir (sort -V: 13.10.0 beats 13.9.0). Overrides, the environment first, then the settings file
+# ~/.config/attache/trigger.env (`ofo trigger-install --dev` writes it): ATTACHE_OFO, VAULT_WRITE,
+# ATTACHE_VAULT (default Notes). ATTACHE_CACHE is environment only.
+set -u
+PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+
+CACHE="${ATTACHE_CACHE:-$HOME/.claude/plugins/cache/totally-tools}"
+
+# Settings file: KEY=value lines, parsed and never sourced. Only the three keys are read; comments, blank lines and
+# anything else are ignored. A value is plain text (no $, backtick or ~user expansion; a leading ~/ means $HOME).
+CONF="$HOME/.config/attache/trigger.env"
+typeset -A SRC FILEVAL
+LINE_RE='^[[:space:]]*(ATTACHE_OFO|VAULT_WRITE|ATTACHE_VAULT)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$'
+if [[ -r "$CONF" ]]; then
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" =~ $LINE_RE ]] || continue
+    k="${match[1]}"; v="${match[2]:-}"
+    if (( ${#v} >= 2 )) && [[ "${v[1]}" == "${v[-1]}" && ( "${v[1]}" == '"' || "${v[1]}" == "'" ) ]]; then v="${v[2,-2]}"; fi
+    [[ "$v" == "~/"* ]] && v="$HOME/${v[3,-1]}"
+    [[ -n "$v" ]] && FILEVAL[$k]="$v"
+  done < "$CONF"
+fi
+# the environment beats the file
+for k in ATTACHE_OFO VAULT_WRITE ATTACHE_VAULT; do
+  if [[ -n "${(P)k:-}" ]]; then SRC[$k]=env
+  elif [[ -n "${FILEVAL[$k]:-}" ]]; then SRC[$k]=file; typeset -g "$k=${FILEVAL[$k]}"
+  fi
+done
+
+# newest versioned dir under $1/ that contains $2; prints its path, or nothing
+latest() {
+  local d
+  for d in $(ls -1 "$1" 2>/dev/null | sort -rV); do
+    [[ -e "$1/$d/$2" ]] && { print -r -- "$1/$d"; return 0; }
+  done
+  return 1
+}
+
+OFO="${ATTACHE_OFO:-}"
+if [[ -z "$OFO" ]]; then
+  dir="$(latest "$CACHE/attache" skills/omnifocus-core/scripts/ofo)"
+  [[ -n "$dir" ]] && { OFO="$dir/skills/omnifocus-core/scripts/ofo"; SRC[ATTACHE_OFO]=cache; }
+fi
+VAULT="${ATTACHE_VAULT:-Notes}"; [[ -n "${SRC[ATTACHE_VAULT]:-}" ]] || SRC[ATTACHE_VAULT]=default
+if [[ -z "${VAULT_WRITE:-}" ]]; then
+  if command -v vault-write >/dev/null 2>&1; then SRC[VAULT_WRITE]=PATH
+  else
+    dir="$(latest "$CACHE/archivist" bin/vault-write)"
+    [[ -n "$dir" ]] && { VAULT_WRITE="$dir/bin/vault-write"; SRC[VAULT_WRITE]=cache; }
+  fi
+fi
+[[ -n "${VAULT_WRITE:-}" ]] && export VAULT_WRITE
+
+case "${1:-}" in
+  --resolve)
+    print "settings=$([[ -r "$CONF" ]] && print "$CONF" || print "none ($CONF)")"
+    print "ofo=${OFO:-not found} (${SRC[ATTACHE_OFO]:-not found})"
+    print "vault=$VAULT (${SRC[ATTACHE_VAULT]})"
+    print "vault-write=${VAULT_WRITE:-$(command -v vault-write || print 'not found')} (${SRC[VAULT_WRITE]:-not found})"
+    print "node=$(command -v node || print 'not found')"
+    print "obsidian=$(command -v obsidian || print 'not found')"
+    exit 0 ;;
+  end-of-day)    LABEL="End of day";     ARGS=(end-of-day --vault "$VAULT" --summarize --keep-summary --write --create) ;;
+  weekly-review) LABEL="Weekly review";  ARGS=(weekly-review --vault "$VAULT" --write --create) ;;
+  *) print "attache-trigger: usage: end-of-day | weekly-review | --resolve"; exit 0 ;;
+esac
+
+[[ -n "$OFO" && -x "$OFO" ]] || { print "$LABEL failed: ofo not found (is the Attache plugin installed under $CACHE/attache?)"; exit 0; }
+
+ERR="$(mktemp "${TMPDIR:-/tmp}/attache-trigger.XXXXXX")"
+OUT="$("$OFO" "${ARGS[@]}" 2>"$ERR")"; RC=$?
+ERRTXT="$(cat "$ERR")"; rm -f "$ERR"
+
+# One line from ofo's JSON: stdout {success, note, created, wrote[]} or stderr {success:false, error}
+print -r -- "$OUT" | OFO_RC="$RC" OFO_ERR="$ERRTXT" OFO_LABEL="$LABEL" node -e '
+  let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+    const label = process.env.OFO_LABEL, rc = Number(process.env.OFO_RC), err = process.env.OFO_ERR || "";
+    const parse = (t) => { try { return JSON.parse(t); } catch { return null; } };
+    const lines = err.split("\n").map((l) => l.trim()).filter(Boolean);
+    const errJson = lines.map(parse).filter((j) => j && j.error).pop();
+    const r = parse(s);
+    if (rc !== 0 || !r || r.success === false) {
+      const why = (errJson && errJson.error) || (r && r.error) || lines.slice(-2).join(" ") || ("exit " + rc);
+      console.log((label + " failed: " + why).replace(/\s+/g, " ").slice(0, 300));
+      return;
+    }
+    const wrote = r.wrote || [];
+    const none = wrote.length === 0 || /^nothing/.test(wrote[0]);
+    const note = String(r.note || "").split("/").pop();
+    console.log(label + ": " + (none ? "already up to date" : (r.created ? "note created, " : "") + "wrote " + wrote.join(" + ")) + (note ? " → " + note : ""));
+  });'
+exit 0

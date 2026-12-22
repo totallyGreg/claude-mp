@@ -379,6 +379,8 @@ echo "✓ Running TypeScript type-check against OmniFocus API..."
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # TypeScript definitions live in the sibling omnifocus-core skill
 TYPESCRIPT_DIR="$(cd "$SCRIPT_DIR/../../omnifocus-core/typescript" 2>/dev/null && pwd)"
+# App-generated declarations (from `ofo api`); the extensions in TYPESCRIPT_DIR add only what they lack.
+INSTALLED_DTS="$SCRIPT_DIR/../../omnifocus-core/references/installed/omnifocus.d.ts"
 
 if [ -z "$TYPESCRIPT_DIR" ] || [ ! -d "$TYPESCRIPT_DIR" ]; then
     echo -e "${YELLOW}  ⚠️  TypeScript definitions not found at expected location${NC}"
@@ -424,7 +426,7 @@ else
         "target": "es2020",
         "module": "commonjs",
         "noEmit": true,
-        "skipLibCheck": false,
+        "skipLibCheck": true,
         "allowJs": true,
         "checkJs": true,
         "strict": false,
@@ -433,7 +435,7 @@ else
         "typeRoots": []
     },
     "files": [
-        "$TYPESCRIPT_DIR/omnifocus.d.ts",
+        "$INSTALLED_DTS",
         "$TYPESCRIPT_DIR/omnifocus-extensions.d.ts",
         $JS_FILES
     ]

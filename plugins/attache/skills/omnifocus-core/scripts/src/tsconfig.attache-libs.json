@@ -18,7 +18,7 @@
     "ofo-contract.d.ts",
     "ofo-core-ambient.d.ts",
     "omni-attache-ambient.d.ts",
-    "../../typescript/omnifocus.d.ts",
+    "../../references/installed/omnifocus.d.ts",
     "../../typescript/omnifocus-extensions.d.ts"
   ],
   "exclude": ["node_modules"]

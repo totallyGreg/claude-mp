@@ -5,8 +5,8 @@
 # OmniFocus Omni Automation API (installed app)
 
 Source: `*-Interfaces.strings` in the app bundle. Class and member names with descriptions;
-the bundle has no signatures. For types and signatures run `app.getTypeScriptDeclarations(filter)`
-inside OmniFocus. Constructors appear under `<Class>Constructor`; `OJS` prefixes are internal names.
+the bundle has no signatures. For argument and return types see `omnifocus.d.ts` in this folder
+(or run `ofo api [filter]`). Constructors appear under `<Class>Constructor`; `OJS` prefixes are internal names.
 
 ## OmniJS
 

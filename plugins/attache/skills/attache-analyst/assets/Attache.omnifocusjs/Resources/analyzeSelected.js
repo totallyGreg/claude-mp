@@ -63,111 +63,27 @@
       }
 
       // AI Analysis - session may be invalid
-      const session = fmUtils.createSession(
-        "You are a GTD productivity coach. Be concise and direct. Use specific GTD " +
-        "vocabulary: next actions, projects, contexts. Focus on what is actionable right now."
-      )
+      const session = analysisSession(fmUtils)
 
       // Collect the user's existing tag taxonomy so we can constrain the AI's
       // tag suggestions to tags that already exist. Without this constraint the
       // AI invents new tags every call, producing unbounded tag sprawl over
       // time. (User feedback on v2.5.0; design principle: automated actions
       // use the user's existing organization, not invented structure.)
-      const existingTagNames = collectExistingTagNames()
-      const existingTagsByName = {}
-      existingTagNames.forEach(n => { existingTagsByName[n.toLowerCase()] = n })
-
-      // Load System Map (soft — null if missing/stale, not a hard block).
-      // When present, gives the AI semantic tag categorization rather than a
-      // flat name list. Same soft-load pattern as processInbox v2.12.0; see
-      // AGENTS.md design principle 2 (System Map for ALL conventions).
-      const sm = loadSystemMapSoft()
-      const categorizedTags = collectCategorizedTags(sm, existingTagNames)
+      const { existingTagsByName, categorizedTags } = tagContext(fmUtils)
 
       const results = []
 
+      let failure = null
       for (const task of tasks) {
-        // Build context for the AI
-        const taskContext = buildTaskContext(task)
-
-        // Define the analysis schema using OmniFocus format
-        const schema = LanguageModel.Schema.fromJSON({
-          name: 'task-analysis-schema',
-          properties: [
-            {
-              name: 'clarity',
-              description: 'How clear and actionable the task is (1-10)',
-            },
-            {
-              name: 'suggestedName',
-              description: 'Improved task name if current one could be clearer',
-              isOptional: true,
-            },
-            {
-              name: 'suggestedTags',
-              description: '2-3 relevant tags chosen ONLY from the user\'s existing tag list (provided in the prompt). Do not invent new tags.',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'priority',
-              description: 'Suggested priority level (high, medium, or low)',
-            },
-            {
-              // schema: { type: 'integer' } restored per AGENTS.md G1 correction
-              // (commit 4a5e353) — `integer` IS documented in omni-automation.com
-              // schema spec; only `number` is unsupported. coerceEstimateMinutes
-              // (G6) remains as runtime defence in depth because FM doesn't
-              // always honor schema type hints under load.
-              name: 'estimatedMinutes',
-              description: 'Estimated time to complete in minutes (whole number, e.g. 15, 30, 60, 90). ALWAYS propose a value when the task currently has no estimate — better to suggest something the user can adjust than to leave it blank.',
-              isOptional: true,
-              schema: { type: 'integer' },
-            },
-            {
-              name: 'improvements',
-              description: 'Specific suggestions for improving the task',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'missingInfo',
-              description: 'Information that would help complete this task',
-              isOptional: true,
-              schema: { arrayOf: { type: 'string' } },
-            },
-          ],
-        })
-
-        // Craft the prompt. Tag section prefers semantic categorization from
-        // the System Map (gives the AI signal to pick across categories rather
-        // than within one) and falls back to a flat list when the map is
-        // unavailable. Either way the no-invention constraint holds — a
-        // downstream post-filter (constrainTagsToExisting) drops anything the
-        // model hallucinated.
-        const tagListSection = buildTagSection(categorizedTags)
-
-        const prompt = `Analyze this OmniFocus task and provide structured feedback:
-
-TASK DETAILS:
-${taskContext}
-
-${tagListSection}
-
-Please analyze:
-1. How clear and actionable is this task? (Rate 1-10)
-2. Would a different task name be clearer? If yes, suggest one.
-3. What 2-3 tags from the EXISTING TAGS sections above would be most relevant? Prefer one tag per category (one context, one energy, etc.) — different categories. Do NOT invent new tags — if no existing tags fit, return an empty array.
-4. What priority should this have? (high/medium/low)
-5. How long might this take? (in minutes — propose a whole number; if the task currently has no estimate, ALWAYS suggest one even if uncertain, because a starting point the user can adjust is more useful than blank.)
-6. What specific improvements would make this task better?
-7. What information is missing that would help complete this task?
-
-Be specific and practical in your suggestions.`
-
-        // Get AI analysis
-        const opts = new LanguageModel.GenerationOptions()
-        opts.maximumResponseTokens = 400
-        const response = await session.respondWithSchema(prompt, schema, opts)
-        const analysis = JSON.parse(response)
+        let analysis
+        try {
+          analysis = await askAnalysis(task, session, categorizedTags, fmUtils)
+        } catch (e) {
+          console.error(e)
+          failure = e
+          break   // the tasks analysed so far still show below
+        }
 
         // Defence-in-depth: even with prompt + schema-description constraint,
         // the model can still hallucinate tags. Post-filter to only tags that
@@ -194,6 +110,9 @@ Be specific and practical in your suggestions.`
         })
       }
 
+      if (failure) await new Alert('Analyze Selected', fmUtils.unavailableLine(failure)).show()
+      if (results.length === 0) return
+
       // Display Results (with apply-path)
       const applyForm = this.plugIn.library('applyForm')
       const ofoCore = this.plugIn.library('ofoCore')
@@ -203,6 +122,59 @@ Be specific and practical in your suggestions.`
       console.error(err)
     }
   })
+
+  /**
+   * The model call for one task: the parsed answer, before any post-filtering. Throws when the call or the parse fails.
+   * Shared by the action and `ofo ai-check analyzeSelected`.
+   */
+  async function askAnalysis(task, session, categorizedTags, fmUtils) {
+    const taskContext = buildTaskContext(task, fmUtils)
+    const schema = fmUtils.schema('analyzeSelected')
+
+      // Craft the prompt. Tag section prefers semantic categorization from
+      // the System Map (gives the AI signal to pick across categories rather
+      // than within one) and falls back to a flat list when the map is
+      // unavailable. Either way the no-invention constraint holds — a
+      // downstream post-filter (constrainTagsToExisting) drops anything the
+      // model hallucinated.
+      const tagListSection = buildTagSection(categorizedTags)
+
+      const prompt = `Analyze this OmniFocus task and provide structured feedback:
+
+TASK DETAILS:
+${taskContext}
+
+${tagListSection}
+
+Please analyze:
+1. How clear and actionable is this task? (Rate 1-10)
+2. Would a different task name be clearer? If yes, suggest one.
+3. What 2-3 tags from the EXISTING TAGS sections above would be most relevant? Prefer one tag per category (one context, one energy, etc.) — different categories. Do NOT invent new tags — if no existing tags fit, return an empty array.
+4. What priority should this have? (high/medium/low)
+5. How long might this take? (in minutes — propose a whole number; if the task currently has no estimate, ALWAYS suggest one even if uncertain, because a starting point the user can adjust is more useful than blank.)
+6. What specific improvements would make this task better?
+7. What information is missing that would help complete this task?
+
+Be specific and practical in your suggestions.`
+
+    const response = await session.respondWithSchema(prompt, schema, fmUtils.generationOptions('analysis'))
+    return JSON.parse(response)
+  }
+
+  function analysisSession(fmUtils) {
+    return fmUtils.createSession(
+      "You are a GTD productivity coach. Be concise and direct. Use specific GTD " +
+      "vocabulary: next actions, projects, contexts. Focus on what is actionable right now."
+    )
+  }
+
+  /** The user's existing tags (canonical case by lowercase name) and the System Map's categorized tag list. */
+  function tagContext(fmUtils) {
+    const existingTagNames = collectExistingTagNames()
+    const existingTagsByName = {}
+    existingTagNames.forEach(n => { existingTagsByName[n.toLowerCase()] = n })
+    return { existingTagsByName, categorizedTags: collectCategorizedTags(loadSystemMapSoft(), existingTagNames, fmUtils) }
+  }
 
   // Helper Functions
 
@@ -264,21 +236,32 @@ Be specific and practical in your suggestions.`
    * user-managed; AI shouldn't auto-assign Waiting:Sarah or @hold without
    * explicit signal. Same exclusion as processInbox v2.12.0.
    */
-  function collectCategorizedTags(sm, existingTagNames) {
+  function collectCategorizedTags(sm, existingTagNames, fmUtils) {
+    // The tag lists may use half the prompt; each of the four categories a quarter of that.
+    // The most-used tags (by available task count) stay when a list has to be cut.
+    const share = Math.floor(fmUtils.promptCharBudget('analysis') / 2)
+    const bound = (names, charShare) => fmUtils.boundList(names, tagUse, charShare)
     const result = {
       contexts: [],
       energy: [],
       duration: [],
       areas: [],
-      flat: existingTagNames || []
+      flat: bound(existingTagNames || [], share)
     }
     if (!sm || !sm.tags || !sm.tags.categories) return result
     const cats = sm.tags.categories
-    result.contexts = extractCategoryNames(cats.contexts)
-    result.energy = extractCategoryNames(cats.energy)
-    result.duration = extractCategoryNames(cats.duration)
-    result.areas = extractCategoryNames(cats.areas)
+    const perCategory = Math.floor(share / 4)
+    result.contexts = bound(extractCategoryNames(cats.contexts), perCategory)
+    result.energy = bound(extractCategoryNames(cats.energy), perCategory)
+    result.duration = bound(extractCategoryNames(cats.duration), perCategory)
+    result.areas = bound(extractCategoryNames(cats.areas), perCategory)
     return result
+  }
+
+  /** How much a tag is used: its available tasks. */
+  function tagUse(name) {
+    const tag = flattenedTags.byName(name)
+    return tag && tag.availableTasks ? tag.availableTasks.length : 0
   }
 
   function extractCategoryNames(catList) {
@@ -364,13 +347,14 @@ Be specific and practical in your suggestions.`
   /**
    * Build comprehensive context about a task for AI analysis
    */
-  function buildTaskContext(task) {
+  function buildTaskContext(task, fmUtils) {
     const lines = []
 
     lines.push(`Name: ${task.name}`)
 
     if (task.note) {
-      lines.push(`Note: ${task.note}`)
+      // A note can be any length: keep it to a quarter of the prompt budget so it can't overflow the window
+      lines.push(`Note: ${task.note.slice(0, Math.floor(fmUtils.promptCharBudget('analysis') / 4))}`)
     }
 
     if (task.containingProject) {
@@ -601,6 +585,23 @@ Be specific and practical in your suggestions.`
   }
 
   // Require tasks selected AND macOS 26+ for Apple Foundation Models
+  // `ofo ai-check analyzeSelected [--project <id>]`: the analysis of one task, nothing applied.
+  // The task is the first open one in the project, or the first available inbox task without --project.
+  action.aiCheck = async function (args) {
+    const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
+    const fmUtils = installed.library('foundationModelsUtils')
+    let pool = inbox
+    if (args.project) {
+      const project = Project.byIdentifier(String(args.project))
+      if (!project) throw new Error('Project not found: ' + args.project)
+      pool = project.flattenedTasks
+    }
+    const task = pool.find(t => !t.completed && !t.dropped)
+    if (!task) return { summary: 'no open task to analyze: the action makes no model call' }
+    const answer = await askAnalysis(task, analysisSession(fmUtils), tagContext(fmUtils).categorizedTags, fmUtils)
+    return installed.library('aiSchemas').outcome('analyzeSelected', answer, `"${task.name}": clarity ${answer && answer.clarity}`)
+  }
+
   action.validate = function (selection, sender) {
     return (
       selection.tasks.length > 0 &&

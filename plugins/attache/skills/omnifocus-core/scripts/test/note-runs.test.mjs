@@ -27,10 +27,38 @@ test('existing blank lines do not double; continuation lines stay with their fie
   assert.equal(plain(runs), 'Outcome: A\n\nLog:\n- one\n- two');
 });
 
-test('bare URLs become links, trailing punctuation stays outside, markdown links stay plain', () => {
+test('bare URLs become links, trailing punctuation stays outside, markdown links show their text', () => {
   const runs = noteToRuns('Source: https://example.com/a. See [PR](https://example.com/pr) and omnifocus:///task/abc123');
-  assert.deepEqual(runs.filter(r => r.link).map(r => r.link), ['https://example.com/a', 'omnifocus:///task/abc123']);
-  assert.equal(plain(runs), 'Source: https://example.com/a. See [PR](https://example.com/pr) and omnifocus:///task/abc123');
+  assert.deepEqual(runs.filter(r => r.link).map(r => r.link), ['https://example.com/a', 'https://example.com/pr', 'omnifocus:///task/abc123']);
+  assert.equal(plain(runs), 'Source: https://example.com/a. See PR and omnifocus:///task/abc123');
+});
+
+test('named omnifocus link is one run: text shown, url linked', () => {
+  const runs = noteToRuns('Source: [Fix it](omnifocus:///task/abc123)');
+  assert.deepEqual(runs.slice(1), [{ text: ' ' }, { text: 'Fix it', link: 'omnifocus:///task/abc123' }]);
+});
+
+test('named obsidian link keeps %-encoding unchanged', () => {
+  const u = 'obsidian://open?vault=Notes&file=700%20Notes%2FA%20note';
+  const runs = noteToRuns(`Source: [A note](${u})`);
+  assert.deepEqual(runs.filter(r => r.link), [{ text: 'A note', link: u }]);
+});
+
+test('bare obsidian and other schemes are linked', () => {
+  const runs = noteToRuns('Source: obsidian://open?vault=N&file=x and shortcuts://run-shortcut?name=A, ok');
+  assert.deepEqual(runs.filter(r => r.link).map(r => r.link), ['obsidian://open?vault=N&file=x', 'shortcuts://run-shortcut?name=A']);
+});
+
+test('two markdown links on one line, nothing linked inside them', () => {
+  const runs = noteToRuns('Source: [A](x-devonthink-item://1) / [B](https://b.example/p)');
+  assert.deepEqual(runs.filter(r => r.link), [{ text: 'A', link: 'x-devonthink-item://1' }, { text: 'B', link: 'https://b.example/p' }]);
+  assert.equal(plain(runs), 'Source: A / B');
+});
+
+test('brackets that are not a link stay literal', () => {
+  const runs = noteToRuns('Outcome: see [draft] and [x](not a url) and arr[0](1)');
+  assert.equal(runs.filter(r => r.link).length, 0);
+  assert.equal(plain(runs), 'Outcome: see [draft] and [x](not a url) and arr[0](1)');
 });
 
 test('text before the first label is kept as its own plain field', () => {

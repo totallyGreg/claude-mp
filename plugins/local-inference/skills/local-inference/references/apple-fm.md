@@ -153,13 +153,44 @@ fm respond --no-stream -g --tool ocr --image receipt.png \
   An enum guarantees the shape, not the truth; it cannot say "none of these",
   so always include `other` [NV].
 
-## Context — 8,192 tokens, shared
+## Context — 8,192 tokens on macOS 27, shared
 
 The window is 8,192 tokens for instructions + input + answer together [NV];
 overflow fails with `The session's transcript exceeded the model's context
 size.` and exit 1 [here]. Check with `fm count-tokens -q` first. For folders,
 index one file per call (summary/tags per file into a CSV), then route a
 question to the one file the index names [NV].
+
+Window by OS [here, 2026-12-21]:
+
+| OS | Window | How known |
+|----|--------|-----------|
+| macOS 27.2.1 (26B131) | 8,192 tokens | Read from the framework: `SystemLanguageModel.default.contextSize` in a Swift script (`import FoundationModels`; the property is macOS 26.4+) |
+| macOS 26 | 4,096 tokens | Apple's documentation; not measured on this Mac |
+
+`fm` itself reports no window size. OmniFocus's `LanguageModel` API exposes
+none either, so the Attache plug-in derives it from the OS version
+(`contextSize()` in `foundationModelsUtils.ts`).
+
+Characters per token, from `fm count-tokens -q` (text on stdin, schema as
+compact JSON) over 30 real Attache AI-action prompts [here]:
+
+| Text | Chars/token |
+|------|-------------|
+| English prose, task names | 3.2–5.7 |
+| Pretty-printed JSON of names and metrics (hierarchy batches) | 2.5–2.9 |
+| JSON with OmniFocus ids (`"id":"fStFxP8Rg_x"`) | 2.4 |
+| Tag lists with emoji (`"Deep🤔"`) | 2.8; an emoji alone is about 1 token per character (JS counts it as 2) |
+| Japanese | 1.6 |
+| Response schemas as JSON | 4.0–5.3 |
+
+So budget input as JSON at about 2.4 chars/token, not 3–4. Fixed cost per
+call: prompt template 170–220 tokens, schema 25–313, system prompt 70–125;
+the largest combination measured is about 540 tokens. The Attache plug-in
+uses 2.4 chars/token and an 800-token reserve (`promptCharBudget()`).
+Method: capture each action's prompt and schema from the node test harness
+(`omnifocus-core/scripts/test`), count with
+`fm count-tokens -q [-i <system prompt>] < prompt.txt`.
 
 ## Input traps [here]
 

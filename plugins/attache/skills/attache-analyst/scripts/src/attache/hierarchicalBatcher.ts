@@ -14,34 +14,54 @@
 (() => {
     var lib = new PlugIn.Library(new Version("1.0"));
 
-    // Constants for batch sizing
-    const MAX_FOLDER_BATCH_CHARS = 20000;   // ~5000 tokens
-    const MAX_PROJECT_BATCH_CHARS = 18000;  // ~4500 tokens
+    // Batch sizing: the caller passes the character budget for one prompt's data,
+    // from foundationModelsUtils.promptCharBudget(), so batches fit the window of
+    // the model this Mac runs. Size is measured as the prompt prints it: inside an
+    // indented array, which is larger than compact JSON.
     const MAX_TASKS_PER_PROJECT = 15;        // Limit tasks to avoid overwhelming analysis
+    const NOTE_DIVISOR = 100;                // a task note gets budget/100 characters
+
+    const PLUGIN_ID = "com.totallytools.omnifocus.attache";
+    function fm() {
+        return PlugIn.find(PLUGIN_ID, null).library("foundationModelsUtils");
+    }
+
+    function sizeOf(data) {
+        return JSON.stringify([data], null, 2).length;
+    }
+
+    function requireBudget(charBudget) {
+        if (!(charBudget > 0)) {
+            throw new Error("charBudget is required: pass foundationModelsUtils.promptCharBudget(...)");
+        }
+        return charBudget;
+    }
 
     /**
      * Create batches based on parsed data and depth level
      * Main entry point for batching
      * @param {Object} parsedData - Parsed hierarchy data
      * @param {string} depthLevel - "folders" | "folders-projects" | "complete"
+     * @param {number} charBudget - characters of data per prompt (foundationModelsUtils.promptCharBudget)
      * @returns {Array} Array of batch objects with level, data, prompt, and schema
      */
-    lib.batchByLevel = function(parsedData, depthLevel) {
+    lib.batchByLevel = function(parsedData, depthLevel, charBudget) {
+        requireBudget(charBudget);
         const batches = [];
 
         // Always include folder-level analysis
-        const folderBatches = this.batchFoldersForAnalysis(parsedData.folders || []);
+        const folderBatches = this.batchFoldersForAnalysis(parsedData.folders || [], charBudget);
         batches.push(...folderBatches);
 
         // Include project-level if requested
         if (depthLevel === "folders-projects" || depthLevel === "complete") {
-            const projectBatches = this.batchProjectsForAnalysis(parsedData.folders || []);
+            const projectBatches = this.batchProjectsForAnalysis(parsedData.folders || [], charBudget);
             batches.push(...projectBatches);
         }
 
         // Include task-level if complete analysis requested
         if (depthLevel === "complete") {
-            const taskBatches = this.batchTasksForAnalysis(parsedData.projects || []);
+            const taskBatches = this.batchTasksForAnalysis(parsedData.projects || [], charBudget);
             batches.push(...taskBatches);
         }
 
@@ -52,9 +72,11 @@
      * Create batches for folder-level analysis
      * Batches folder aggregate metrics to stay within context window
      * @param {Array} parsedFolders - Array of parsed folder objects
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of folder batch objects
      */
-    lib.batchFoldersForAnalysis = function(parsedFolders) {
+    lib.batchFoldersForAnalysis = function(parsedFolders, charBudget) {
+        requireBudget(charBudget);
         if (!parsedFolders || parsedFolders.length === 0) {
             return [];
         }
@@ -74,10 +96,10 @@
                 projectCount: folder.projects ? folder.projects.length : 0
             };
 
-            const summarySize = JSON.stringify(folderSummary).length;
+            const summarySize = sizeOf(folderSummary);
 
             // Check if adding this would exceed limit
-            if (currentSize + summarySize > MAX_FOLDER_BATCH_CHARS && currentBatch.length > 0) {
+            if (currentSize + summarySize > charBudget && currentBatch.length > 0) {
                 batches.push({
                     level: "folder",
                     folders: currentBatch,
@@ -107,9 +129,11 @@
      * Create batches for project-level analysis
      * Creates one batch per folder to maintain context
      * @param {Array} parsedFolders - Array of parsed folder objects with projects
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of project batch objects
      */
-    lib.batchProjectsForAnalysis = function(parsedFolders) {
+    lib.batchProjectsForAnalysis = function(parsedFolders, charBudget) {
+        requireBudget(charBudget);
         if (!parsedFolders || parsedFolders.length === 0) {
             return [];
         }
@@ -137,10 +161,10 @@
                     taskCount: project.taskCount || 0
                 };
 
-                const summarySize = JSON.stringify(projectSummary).length;
+                const summarySize = sizeOf(projectSummary);
 
                 // Check if we need to start a new batch
-                if (currentSize + summarySize > MAX_PROJECT_BATCH_CHARS && currentBatch.length > 0) {
+                if (currentSize + summarySize > charBudget && currentBatch.length > 0) {
                     batches.push({
                         level: "project",
                         folderName: folder.name,
@@ -175,9 +199,12 @@
      * Create batches for task-level analysis
      * One batch per project, limited to max tasks
      * @param {Array} parsedProjects - Array of parsed project objects with tasks
+     * @param {number} charBudget - characters of data per prompt
      * @returns {Array} Array of task batch objects
      */
-    lib.batchTasksForAnalysis = function(parsedProjects) {
+    lib.batchTasksForAnalysis = function(parsedProjects, charBudget) {
+        requireBudget(charBudget);
+        const noteChars = Math.floor(charBudget / NOTE_DIVISOR);
         if (!parsedProjects || parsedProjects.length === 0) {
             return [];
         }
@@ -190,10 +217,10 @@
             }
 
             // Limit tasks to prevent overwhelming analysis
-            const tasksToAnalyze = project.tasks.slice(0, MAX_TASKS_PER_PROJECT);
+            const candidates = project.tasks.slice(0, MAX_TASKS_PER_PROJECT);
 
-            // Create task summaries (limit note length)
-            const taskSummaries = tasksToAnalyze.map(task => ({
+            // Create task summaries (note excerpt scales with the window)
+            const allSummaries = candidates.map(task => ({
                 id: task.id,
                 name: task.name,
                 completed: task.completed,
@@ -202,8 +229,21 @@
                 tags: task.tags,
                 clarity: task.clarity,
                 age: task.age,
-                note: task.note ? task.note.substring(0, 200) : null  // Limit note length
+                note: task.note ? task.note.substring(0, noteChars) : null
             }));
+
+            // Keep as many tasks as fit the budget (at least one)
+            const taskSummaries = [];
+            let used = 0;
+            for (const summary of allSummaries) {
+                const size = sizeOf(summary);
+                if (taskSummaries.length > 0 && used + size > charBudget) {
+                    break;
+                }
+                taskSummaries.push(summary);
+                used += size;
+            }
+            const tasksToAnalyze = taskSummaries;
 
             batches.push({
                 level: "task",
@@ -361,18 +401,20 @@ Keep recommendations practical and specific to the tasks shown.`;
      * Get folder-level schema (private)
      * @private
      */
-    lib._getFolderSchema = function() {
-        return LanguageModel.Schema.fromJSON({
+    lib.folderSpec = function() {
+        return {
             name: "folder-analysis-schema",
             properties: [
                 {
                     name: "organizationalHealth",
                     description: "Overall assessment of folder hierarchy organization",
                     schema: {
+                        name: "organizational-health",
                         properties: [
                             {
                                 name: "score",
-                                description: "Organizational quality score from 1-10"
+                                description: "Organizational quality score from 1-10",
+                                schema: fm().integerSchema(1, 10)
                             },
                             {
                                 name: "structure",
@@ -381,12 +423,12 @@ Keep recommendations practical and specific to the tasks shown.`;
                             {
                                 name: "strengths",
                                 description: "What's working well in the organization",
-                                schema: { arrayOf: { constant: "strength" } }
+                                schema: fm().stringListSchema()
                             },
                             {
                                 name: "weaknesses",
                                 description: "What needs improvement in the organization",
-                                schema: { arrayOf: { constant: "weakness" } }
+                                schema: fm().stringListSchema()
                             }
                         ]
                     }
@@ -396,6 +438,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Specific insights for individual folders",
                     schema: {
                         arrayOf: {
+                            name: "folder-insight",
                             properties: [
                                 { name: "folderName", description: "Name of the folder" },
                                 { name: "health", description: "Excellent, Good, Fair, or Needs Attention" },
@@ -407,27 +450,32 @@ Keep recommendations practical and specific to the tasks shown.`;
                 {
                     name: "recommendations",
                     description: "Actionable recommendations for improving folder organization",
-                    schema: { arrayOf: { constant: "recommendation" } }
+                    schema: fm().stringListSchema()
                 }
             ]
-        });
+        };
+    };
+
+    lib._getFolderSchema = function() {
+        return LanguageModel.Schema.fromJSON(this.folderSpec());
     };
 
     /**
      * Get project-level schema (private)
      * @private
      */
-    lib._getProjectSchema = function() {
-        return LanguageModel.Schema.fromJSON({
+    lib.projectSpec = function() {
+        return {
             name: "project-analysis-schema",
             properties: [
                 {
                     name: "flowAnalysis",
                     description: "Overall project flow and momentum assessment",
                     schema: {
+                        name: "flow-analysis",
                         properties: [
-                            { name: "healthyFlowCount", description: "Number of projects with good momentum" },
-                            { name: "stalledCount", description: "Number of stalled projects" },
+                            { name: "healthyFlowCount", description: "Number of projects with good momentum", schema: fm().integerSchema(0, 1000) },
+                            { name: "stalledCount", description: "Number of stalled projects", schema: fm().integerSchema(0, 1000) },
                             { name: "summary", description: "Brief assessment of overall project flow" }
                         ]
                     }
@@ -437,11 +485,12 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Projects with specific issues blocking progress",
                     schema: {
                         arrayOf: {
+                            name: "bottleneck",
                             properties: [
                                 { name: "projectName", description: "Name of the project" },
                                 { name: "projectId", description: "Project ID for reference" },
                                 { name: "issue", description: "Specific issue: stalled, no next action, overdue accumulation, missing context, etc." },
-                                { name: "daysStalled", description: "How many days the project has been stalled", isOptional: true },
+                                { name: "daysStalled", description: "How many days the project has been stalled", isOptional: true, schema: fm().integerSchema(0, 3650) },
                                 { name: "recommendation", description: "Specific action to unblock this project" }
                             ]
                         }
@@ -452,6 +501,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Projects requiring immediate attention",
                     schema: {
                         arrayOf: {
+                            name: "priority-project",
                             properties: [
                                 { name: "projectName", description: "Name of the project" },
                                 { name: "reason", description: "Why this project needs attention now" },
@@ -461,24 +511,29 @@ Keep recommendations practical and specific to the tasks shown.`;
                     }
                 }
             ]
-        });
+        };
+    };
+
+    lib._getProjectSchema = function() {
+        return LanguageModel.Schema.fromJSON(this.projectSpec());
     };
 
     /**
      * Get task-level schema (private)
      * @private
      */
-    lib._getTaskSchema = function() {
-        return LanguageModel.Schema.fromJSON({
+    lib.taskSpec = function() {
+        return {
             name: "task-analysis-schema",
             properties: [
                 {
                     name: "workloadAssessment",
                     description: "Assessment of task workload in this project",
                     schema: {
+                        name: "workload-assessment",
                         properties: [
-                            { name: "isOverloaded", description: "true if too many tasks, false if manageable" },
-                            { name: "totalEstimatedHours", description: "Estimated total hours for all tasks", isOptional: true },
+                            { name: "isOverloaded", description: "true if too many tasks, false if manageable", schema: fm().flagSchema("overloaded-flag") },
+                            { name: "totalEstimatedHours", description: "Estimated total hours for all tasks", isOptional: true, schema: fm().integerSchema(0, 1000) },
                             { name: "distribution", description: "Description of how tasks are distributed" }
                         ]
                     }
@@ -488,6 +543,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Specific tasks with clarity or quality problems",
                     schema: {
                         arrayOf: {
+                            name: "task-quality-issue",
                             properties: [
                                 { name: "taskName", description: "Name of the task with issues" },
                                 { name: "issue", description: "Specific problem: vague language, missing context, unclear scope, etc." },
@@ -501,6 +557,7 @@ Keep recommendations practical and specific to the tasks shown.`;
                     description: "Recommended next actions for this project",
                     schema: {
                         arrayOf: {
+                            name: "next-action-recommendation",
                             properties: [
                                 { name: "suggestedNextAction", description: "Clear, concrete next action" },
                                 { name: "reasoning", description: "Why this should be the next action" }
@@ -509,18 +566,41 @@ Keep recommendations practical and specific to the tasks shown.`;
                     }
                 }
             ]
-        });
+        };
+    };
+
+    lib._getTaskSchema = function() {
+        return LanguageModel.Schema.fromJSON(this.taskSpec());
     };
 
     /**
-     * Estimate tokens for data (rough approximation)
-     * Uses character count / 4 as rough estimate
-     * @param {*} data - Data to estimate (will be JSON stringified)
-     * @returns {number} Estimated token count
+     * Turn a model answer into the shapes the report code reads: plain string lists
+     * (the schema asks for [{text}]), numbers and booleans (the model sends text).
+     * @param {string} level - "folder" | "project" | "task"
+     * @param {Object} analysis - parsed model answer
+     * @returns {Object} the same object, normalized
      */
-    lib.estimateTokens = function(data) {
-        const jsonString = JSON.stringify(data);
-        return Math.ceil(jsonString.length / 4);
+    lib.normalizeAnalysis = function(level, analysis) {
+        const utils = fm();
+        if (level === "folder") {
+            const health = analysis.organizationalHealth || (analysis.organizationalHealth = {});
+            health.score = utils.toNumber(health.score, 0);
+            health.strengths = utils.unwrapStringList(health.strengths);
+            health.weaknesses = utils.unwrapStringList(health.weaknesses);
+            analysis.recommendations = utils.unwrapStringList(analysis.recommendations);
+        } else if (level === "project") {
+            const flow = analysis.flowAnalysis || (analysis.flowAnalysis = {});
+            flow.healthyFlowCount = utils.toNumber(flow.healthyFlowCount, 0);
+            flow.stalledCount = utils.toNumber(flow.stalledCount, 0);
+            (analysis.bottlenecks || []).forEach(b => {
+                b.daysStalled = utils.toNumber(b.daysStalled, 0);
+            });
+        } else if (level === "task") {
+            const workload = analysis.workloadAssessment || (analysis.workloadAssessment = {});
+            workload.isOverloaded = utils.toBool(workload.isOverloaded);
+            workload.totalEstimatedHours = utils.toNumber(workload.totalEstimatedHours, 0);
+        }
+        return analysis;
     };
 
     return lib;
