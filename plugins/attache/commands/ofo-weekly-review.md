@@ -1,69 +1,65 @@
 ---
-description: Walk the Weekly Review checklist in OmniFocus, step by step, with the data each step needs
+description: Brief on the week, then walk the Weekly Review checklist from OmniFocus, doing the manual parts
 argument-hint: [YYYY-Www]
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo:*), Bash(date:*), AskUserQuestion
 ---
 
 <!--
-/attache:ofo-weekly-review - Walk the user's own Weekly Review checklist.
-The steps stay the user's: this command presents them, supplies read-only data, and ticks a step only when the user says it is done.
-The only write is the Reflect step's `ofo weekly-review --write` into the weekly note. Nothing is appended to any task note.
+/attache:ofo-weekly-review - The checklist lives in OmniFocus (the "Weekly Review" project). Changing the routine means editing
+the project, never this file. This command briefs, then walks the remaining steps: it does what read-only ofo can do for each
+step, shows the result, and leaves the rest to the user, who marks it done. The only vault write is the closing `weekly-review --write`.
 -->
 
-Week: use `$ARGUMENTS` (a `YYYY-Www`) as `--week` if given; otherwise the current week (no flag).
+Week: if `$ARGUMENTS` is a `YYYY-Www`, pass it as `--week`; otherwise the current week (no flag).
+`ofo` below is `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo`.
 
-## Step 1: Read the checklist
+## Step 1: Briefing (context only; tick nothing)
 
-```bash
-${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo search "" --project "Weekly Review"
-```
+Read, then show a short briefing:
 
-This returns the active project's remaining steps in project order (the first row, the project itself, is not a step).
-The groups are the steps named **Get Clear**, **Get Current** and **Get Creative**; the steps after each belong to it.
-Show the user the remaining steps by group. If none remain, say the checklist is done and stop.
+- **This week closed:** `ofo weekly-review [--week W] --json`: tasks completed and dropped, projects completed and dropped.
+- **On hold:** `ofo folders --with-projects`: count the projects whose status is OnHold and name them (by folder). Counts only compare with last week if a number is on record (the weekly note or an earlier briefing); otherwise just give the count.
+- **Rainy day / someday:** the same output shows a someday-style folder (e.g. a "Rainy Day" or "Someday" folder). If there is one, `ofo list someday-maybe --folder "<that folder>"` and give the count and a few names.
+- **Next week:** `ofo list due-soon 7` (due), `ofo list flagged`, `ofo list overdue`. There is no ofo verb for "deferred until this week" yet: say so rather than guess.
 
-## Step 2: Walk the steps, in order
+End with 2-3 **things to think about**, from this data only (for example: many projects on hold or ideas piling up, a crowded due list, flagged items with no date). Name what you saw; do not invent.
 
-For each remaining step, present it, give it the data below, and let the user act.
-Do not do the step for them. Ask (AskUserQuestion) per step: done, skip, or stop here.
-Tick a step only when the user says it is done: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo complete <step id>` (it asks the user to confirm).
-Skip changes nothing.
-
-Data by step. Match on the step's name; a step with no row here gets no data, just its name and note.
-
-| Step | Read-only data |
-|---|---|
-| Get Clear: Brain Dump, Drafts, Reminders, Clean up inboxes | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list inbox` (count and the first few items) |
-| Get Current: Review open Issues | none; say the step is the user's |
-| Get Current: Review ⏱ Waiting on… list | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list waiting-for --tag "Waiting on ⏱"` (oldest first, flag items older than 30 days) |
-| Get Current: Review Projects - Stalled | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo stalled` |
-| Get Current: Clear Review Perspective | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo projects review` (projects whose review is due) |
-| Get Current: overdue | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list overdue` (offer when a Get Current step mentions it) |
-| Get Current: Prioritize the Active Projects | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo perspective "Attache: Current"` |
-| Get Creative: Review ☔️ Rainy Day Dream Away | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list someday-maybe` |
-| Reflect on the Past Week | Step 3 |
-
-## Step 3: Reflect on the Past Week
-
-When the user reaches this step:
+## Step 2: Walk the checklist
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --json
-${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --print
+ofo search "" --project "Weekly Review"
 ```
 
-Show what the week closed (completed, dropped, projects completed) and what `--print` would leave in the weekly note.
-Ask the user once. On yes:
+The first row is the project itself; the rest are the remaining steps, in order. Each has a name and a note: the note is the description. If none remain, say the review is done and go to Step 3.
+
+For each step, in order:
+1. Read its name and note. Say what it asks in a line.
+2. Decide from the note which parts read-only `ofo` can do (list, count, review, find). Do those and show the result. Leave everything else to the user. Do not change anything in OmniFocus on the user's behalf.
+3. Ask (AskUserQuestion): done, skip, or stop here.
+   - done: `ofo complete <step id>` (the user confirms it).
+   - skip: change nothing.
+   - stop: go to Step 3.
+
+No step names are assumed. If a step's note does not say what to look at, show the step and let the user do it.
+
+## Step 3: Weekly note
+
+After the last step, or when the user stops:
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --write
+ofo weekly-review [--week W] --print
 ```
 
-The weekly note must already exist; if ofo says it does not, tell the user to create it and stop. This is the only write to the weekly note.
-Then ask whether to tick the step.
+Show what it would leave in the weekly note. With the user's OK:
+
+```bash
+ofo weekly-review [--week W] --write
+```
+
+The weekly note must already exist; if ofo says it does not, tell the user to create it. This is the only vault write.
 
 ## Rules
 
-- Read-only `ofo` calls, plus `ofo complete` on a step the user confirmed done, plus the one `--write` above.
-- Never append to any task note. The Weekly Review task note only documents the procedure.
-- Never use osascript.
+- Read-only `ofo` calls, `ofo complete` on a step the user marked done, and the one `--write`.
+- Never append to any task note; the Weekly Review task note only describes the procedure.
+- Never use osascript. Never edit vault files directly.

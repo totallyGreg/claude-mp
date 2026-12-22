@@ -49,3 +49,12 @@ def test_no_command_references_removed_scripts():
         text = path.read_text()
         assert "update-weekly-note.js" not in text, path.name
         assert "weekly-review-collect" not in text, path.name
+
+
+@pytest.mark.parametrize("step", [
+    "Reflect on the Past Week", "Get Clear", "Get Current", "Get Creative", "Brain Dump",
+    "Rainy Day Dream Away", "Waiting on", "Stalled", "Clear Review Perspective", "Update Weekly Plan",
+])
+def test_weekly_command_has_no_hard_coded_step_names(step):
+    text = (COMMANDS / "ofo-weekly-review.md").read_text()
+    assert step not in text
