@@ -35,8 +35,8 @@ System learning, pattern detection, and AI-enhanced coaching.
 ### Skill: gtd-coach
 Pure GTD methodology coaching without OmniFocus automation.
 
-### Commands (13)
-`/ofo-today`, `/ofo-overdue`, `/ofo-inbox`, `/ofo-health`, `/ofo-search`, `/ofo-info`, `/ofo-tagged`, `/ofo-plan`, `/ofo-work`, `/ofo-expound`, `/ofo-analyze-projects`, `/ofo-analyze-habits`, `/ofo-weekly-review`
+### Commands (14)
+`/ofo-today`, `/ofo-overdue`, `/ofo-inbox`, `/ofo-health`, `/ofo-search`, `/ofo-info`, `/ofo-tagged`, `/ofo-plan`, `/ofo-work`, `/ofo-expound`, `/ofo-analyze-projects`, `/ofo-analyze-habits`, `/ofo-end-of-day`, `/ofo-weekly-review`
 
 ## Changelog
 

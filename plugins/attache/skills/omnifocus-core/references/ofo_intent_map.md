@@ -36,7 +36,8 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Unclear task names (low clarity) | `ofo clarity`, then `/ofo-expound` |
 | Habits / project sweep | `/ofo-analyze-habits`, `/ofo-analyze-projects` |
 | A custom perspective's contents | `ofo perspective "<name>" [--id ID]` |
-| Weekly review | `/ofo-weekly-review` |
+| End of day (preview, summary, write to the daily note) | `/ofo-end-of-day [YYYY-MM-DD]` |
+| Weekly review (walks the Weekly Review checklist; ticks only what you confirm) | `/ofo-weekly-review [YYYY-Www]` |
 
 ## Writes (classify with Write Safety first)
 

@@ -1,69 +1,69 @@
 ---
-description: Full GTD weekly review — saves report to clipboard and OmniFocus note
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/weekly-review-collect.sh), Bash(date:*), Bash(osascript:*), Bash(pbcopy:*), Write
+description: Walk the Weekly Review checklist in OmniFocus, step by step, with the data each step needs
+argument-hint: [YYYY-Www]
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo:*), Bash(date:*), AskUserQuestion
 ---
 
 <!--
-Weekly Review command.
-- All OmniFocus data collected in parallel at invocation (5 queries → 1 wait)
-- Single analysis pass generates the complete report
-- Report saved to clipboard and appended to OmniFocus Weekly Review task note
+/attache:ofo-weekly-review - Walk the user's own Weekly Review checklist.
+The steps stay the user's: this command presents them, supplies read-only data, and ticks a step only when the user says it is done.
+The only write is the Reflect step's `ofo weekly-review --write` into the weekly note. Nothing is appended to any task note.
 -->
 
-Today: !`date "+%A, %B %-d, %Y"`
+Week: use `$ARGUMENTS` (a `YYYY-Www`) as `--week` if given; otherwise the current week (no flag).
 
-OmniFocus data (5 queries run in parallel):
-!`"${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/weekly-review-collect.sh"`
+## Step 1: Read the checklist
 
-Using ALL data above in a single analysis pass, generate a complete GTD Weekly Review report in markdown.
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo search "" --project "Weekly Review"
+```
 
-## Report Structure
+This returns the active project's remaining steps in project order (the first row, the project itself, is not a step).
+The groups are the steps named **Get Clear**, **Get Current** and **Get Creative**; the steps after each belong to it.
+Show the user the remaining steps by group. If none remain, say the checklist is done and stop.
 
-**# Weekly Review — [today's date]**
+## Step 2: Walk the steps, in order
 
-**System Health (one line):** `Inbox: N | Overdue: N | Stalled: N | Waiting: N (N aging >30d)`
+For each remaining step, present it, give it the data below, and let the user act.
+Do not do the step for them. Ask (AskUserQuestion) per step: done, skip, or stop here.
+Tick a step only when the user says it is done: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo complete <step id>` (it asks the user to confirm).
+Skip changes nothing.
 
----
+Data by step. Match on the step's name; a step with no row here gets no data, just its name and note.
 
-**GET CLEAR — Inbox (N items)**
-Table: Item | GTD Decision | Notes
-Apply clarify decision tree to each: actionable? → Next Action / Project / Someday / Reference / Trash
+| Step | Read-only data |
+|---|---|
+| Get Clear: Brain Dump, Drafts, Reminders, Clean up inboxes | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list inbox` (count and the first few items) |
+| Get Current: Review open Issues | none; say the step is the user's |
+| Get Current: Review ⏱ Waiting on… list | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list waiting-for --tag "Waiting on ⏱"` (oldest first, flag items older than 30 days) |
+| Get Current: Review Projects - Stalled | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo stalled` |
+| Get Current: Clear Review Perspective | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo projects review` (projects whose review is due) |
+| Get Current: overdue | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list overdue` (offer when a Get Current step mentions it) |
+| Get Current: Prioritize the Active Projects | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo perspective "Attache: Current"` |
+| Get Creative: Review ☔️ Rainy Day Dream Away | `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo list someday-maybe` |
+| Reflect on the Past Week | Step 3 |
 
-**GET CURRENT — Overdue (N tasks)**
-Group by: Routine Decay | Work | Financial | Health | Personal
-Table: Task | Project | Days Overdue | Recommended Action
-Flag ghost recurrences (same name, multiple instances) with 🔁 and recommend batch-complete.
+## Step 3: Reflect on the Past Week
 
-**GET CURRENT — Stalled Projects (N)**
-Table: Project | Decision Needed
+When the user reaches this step:
 
-**GET CURRENT — Waiting For (N total, N aging)**
-Urgent/flagged items first, then aging items (>30d) grouped by theme: Work | Homelab | Personal | Financial.
-Table: Item | Blocker | Days Waiting | Decision (Follow Up / Drop / Activate)
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --json
+${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --print
+```
 
-**Accomplishments This Week**
-Meaningful completions only — exclude routine recurrences (Begin the day, etc.)
-Group by: Work | Personal | Financial
+Show what the week closed (completed, dropped, projects completed) and what `--print` would leave in the weekly note.
+Ask the user once. On yes:
 
-**Recommended Actions**
-Numbered list of 5–7 specific, immediately actionable next steps for today/this week.
+```bash
+${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo weekly-review [--week <YYYY-Www>] --write
+```
 
----
+The weekly note must already exist; if ofo says it does not, tell the user to create it and stop. This is the only write to the weekly note.
+Then ask whether to tick the step.
 
-## Save Report
+## Rules
 
-After generating the report:
-
-1. Write the complete markdown to `/tmp/of-weekly-review.md` using the Write tool.
-
-2. Copy to clipboard:
-   `pbcopy < /tmp/of-weekly-review.md`
-
-3. Append to OmniFocus Weekly Review task note:
-   `osascript -l JavaScript "${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/update-weekly-note.js" "/tmp/of-weekly-review.md"`
-
-4. Report status to the user:
-   - ✅ Report generated
-   - ✅/❌ Saved to clipboard
-   - ✅/❌ OmniFocus note updated (show task name on success, error details on failure)
-   Then display the full report.
+- Read-only `ofo` calls, plus `ofo complete` on a step the user confirmed done, plus the one `--write` above.
+- Never append to any task note. The Weekly Review task note only documents the procedure.
+- Never use osascript.
