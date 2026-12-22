@@ -191,8 +191,18 @@ function renderClosed(rec: EodRecord): string {
 
 const SUMMARY_CALLOUT = /^>\s*\[!ai\][+-]?\s*Summary/im;
 
+/** `text` without its Summary callout: the header line and the `>` lines that follow it. */
+function dropCallout(text: string): string {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => SUMMARY_CALLOUT.test(l));
+  if (at < 0) return text;
+  let end = at + 1;
+  while (end < lines.length && /^>/.test(lines[end] as string)) end++;
+  return [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim();
+}
+
 /** The section for the note: ours rebuilt, the rest kept from `existing` (the current section text, or null). */
-export function renderSection(rec: EodRecord, existing: string | null): string {
+export function renderSection(rec: EodRecord, existing: string | null, summary?: string | null): string {
   let preamble = '';
   const kept = new Map<string, string>();
   const extra: Array<[string, string]> = [];
@@ -221,7 +231,8 @@ export function renderSection(rec: EodRecord, existing: string | null): string {
   }
 
   const parts: string[] = [SECTION_HEADING, ''];
-  if (!SUMMARY_CALLOUT.test(preamble)) parts.push(SUMMARY_PLACEHOLDER, '');
+  if (summary) { preamble = dropCallout(preamble); parts.push(summary, ''); } // a new summary replaces the callout as a whole
+  else if (!SUMMARY_CALLOUT.test(preamble)) parts.push(SUMMARY_PLACEHOLDER, '');
   if (preamble) parts.push(preamble, '');
   parts.push(OURS, renderClosed(rec), '');
   for (const h of HUMAN_SUBSECTIONS) {

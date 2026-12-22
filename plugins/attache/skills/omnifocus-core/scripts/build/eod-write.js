@@ -84,25 +84,25 @@ export function writeDay(io, rec, opts) {
             throw new Error(`Creating ${note} from the 🌄 New Day template did not produce the note. Check that the template exists in vault "${opts.vault}" and Templater is enabled there.`);
         created = true;
     }
-    const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created));
+    const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created, opts.summary));
     return { note, created, wrote };
 }
 /** The whole new daily note from the note as read: keys merged, the section rebuilt (or appended). `wrote` names what changed. */
-export function buildDay(cur, rec, created) {
+export function buildDay(cur, rec, created, summary) {
     let next = mergeFrontmatter(cur, rec);
     if (created)
         next = fixNewDay(next, rec.date);
     const keys = next !== cur;
     const before = next;
     const existing = currentSection(next);
-    next = applySection(next, renderSection(rec, existing));
+    next = applySection(next, renderSection(rec, existing, summary));
     if (existing === null)
         return { next, wrote: ['frontmatter+section'] };
     return { next, wrote: [...(keys ? ['frontmatter'] : []), ...(norm(next) !== norm(before) ? ['section'] : [])] };
 }
 /** The note as --write would leave it, for a preview; a missing note is previewed as keys plus section. */
-export function previewDay(current, rec) {
-    return current === null ? `---\n${renderKeys(rec)}\n---\n\n${renderSection(rec, null)}` : buildDay(current, rec, false).next;
+export function previewDay(current, rec, summary) {
+    return current === null ? `---\n${renderKeys(rec)}\n---\n\n${renderSection(rec, null, summary)}` : buildDay(current, rec, false, summary).next;
 }
 /** The preview's top lines when the guard would refuse the write; '' when the text lints clean. */
 export function lintHeader(errors) {

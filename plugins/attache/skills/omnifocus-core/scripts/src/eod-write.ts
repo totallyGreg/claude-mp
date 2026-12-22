@@ -84,7 +84,7 @@ const norm = (s: string): string => s.replace(/\s+$/, '');
 
 export interface WriteResult { note: string; created: boolean; wrote: string[] }
 
-export function writeDay(io: NoteIO, rec: EodRecord, opts: { create: boolean; vault: string }): WriteResult {
+export function writeDay(io: NoteIO, rec: EodRecord, opts: { create: boolean; vault: string; summary?: string | null }): WriteResult {
   const note = dailyNotePath(rec.date);
   let text = io.read(note);
   let created = false;
@@ -96,25 +96,25 @@ export function writeDay(io: NoteIO, rec: EodRecord, opts: { create: boolean; va
     created = true;
   }
 
-  const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created));
+  const wrote = applyWhole(io, note, text, (cur) => buildDay(cur, rec, created, opts.summary));
   return { note, created, wrote };
 }
 
 /** The whole new daily note from the note as read: keys merged, the section rebuilt (or appended). `wrote` names what changed. */
-export function buildDay(cur: string, rec: EodRecord, created: boolean): { next: string; wrote: string[] } {
+export function buildDay(cur: string, rec: EodRecord, created: boolean, summary?: string | null): { next: string; wrote: string[] } {
   let next = mergeFrontmatter(cur, rec);
   if (created) next = fixNewDay(next, rec.date);
   const keys = next !== cur;
   const before = next;
   const existing = currentSection(next);
-  next = applySection(next, renderSection(rec, existing));
+  next = applySection(next, renderSection(rec, existing, summary));
   if (existing === null) return { next, wrote: ['frontmatter+section'] };
   return { next, wrote: [...(keys ? ['frontmatter'] : []), ...(norm(next) !== norm(before) ? ['section'] : [])] };
 }
 
 /** The note as --write would leave it, for a preview; a missing note is previewed as keys plus section. */
-export function previewDay(current: string | null, rec: EodRecord): string {
-  return current === null ? `---\n${renderKeys(rec)}\n---\n\n${renderSection(rec, null)}` : buildDay(current, rec, false).next;
+export function previewDay(current: string | null, rec: EodRecord, summary?: string | null): string {
+  return current === null ? `---\n${renderKeys(rec)}\n---\n\n${renderSection(rec, null, summary)}` : buildDay(current, rec, false, summary).next;
 }
 
 /** The preview's top lines when the guard would refuse the write; '' when the text lints clean. */

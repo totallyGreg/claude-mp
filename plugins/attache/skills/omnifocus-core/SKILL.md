@@ -76,7 +76,7 @@ scripts/ofo completed-today --markdown       # Same, formatted for Obsidian appe
 scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Routine🔁; --exclude-tag repeatable)
 scripts/ofo completed --since <date> [--until <date>] [--projects] [--exclude-routine]  # Tasks (and projects) completed in a window
 scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects dropped in a window (own dropDate only)
-scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]  # The day's history for the daily note (write goes through vault-write)
+scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--summarize] [--agent-summary FILE [--agent-name NAME]]  # The day's history for the daily note (write goes through vault-write); --summarize / --agent-summary fill the Summary callout
 scripts/ofo weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write] [--vault NAME]  # The week's numbers into the existing weekly note's frontmatter (write goes through vault-write)
 scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;

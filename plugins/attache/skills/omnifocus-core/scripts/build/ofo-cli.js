@@ -17,6 +17,7 @@ import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readM
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
 import { writeDay, dailyNotePath, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
+import { summarizeDay, renderSummaryCallout } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekNotePath, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek } from './weekly-write.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
@@ -1169,13 +1170,18 @@ Commands:
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
   dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
-  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]...
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]... [--summarize] [--agent-summary FILE [--agent-name NAME]]
                                     The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
                                     (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
                                     --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
                                     leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
                                     place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
                                     change nothing. --create: make a missing note from the 🌄 New Day template. Never edits files itself.
+                                    --summarize: the Summary callout ("> [!ai]- Summary · by: Apple Foundation Models") gets a headline and up to
+                                    three highlights from Apple's on-device model (/usr/bin/fm), prompted from the record only; if fm fails the callout
+                                    says "AI unavailable: <error>" and the write still lands. --agent-summary FILE: the caller's own markdown (e.g.
+                                    Claude's) goes in the same callout under "> **<NAME>:**" (--agent-name, default agent). With either flag the
+                                    callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
   weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write] [--vault NAME] [--exclude-tag NAME]...
                                     The week's OmniFocus numbers for the existing weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
@@ -1797,13 +1803,23 @@ function readPeriod(since, until) {
 function cmdEndOfDay(args) {
     let date = localDate(new Date());
     let mode = 'print';
-    let write = false, create = false;
+    let write = false, create = false, summarize = false;
+    let agentFile = '', agentName = 'agent';
     let vault = 'Notes';
     const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
             case '--exclude-tag':
                 excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            case '--summarize':
+                summarize = true;
+                break;
+            case '--agent-summary':
+                agentFile = args[++i] || die('--agent-summary requires a file');
+                break;
+            case '--agent-name':
+                agentName = args[++i] || die('--agent-name requires a name');
                 break;
             case '--date':
                 date = args[++i] || '';
@@ -1835,6 +1851,17 @@ function cmdEndOfDay(args) {
         die('--vault needs a name');
     if (create && !write)
         die('--create only applies with --write');
+    let agentText = '';
+    if (agentFile) {
+        try {
+            agentText = readFileSync(agentFile, 'utf-8');
+        }
+        catch (e) {
+            die('--agent-summary: ' + (e instanceof Error ? e.message : String(e)));
+        }
+        if (!agentText.trim())
+            die('--agent-summary file is empty: ' + agentFile);
+    }
     const { since, until } = dayBounds(date);
     const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
     const data = readPeriod(since, until);
@@ -1842,10 +1869,15 @@ function cmdEndOfDay(args) {
     for (const w of warnings)
         process.stderr.write(w + '\n');
     const rec = buildRecord(date, data, tags);
+    // Without --summarize / --agent-summary the callout is left as it is; with either, it is replaced as a whole.
+    const fm = summarize ? summarizeDay(rec) : null;
+    if (fm && !fm.ok)
+        process.stderr.write('note: AI unavailable: ' + fm.error + '\n');
+    const summary = renderSummaryCallout(fm, agentText ? { name: agentName, text: agentText } : undefined);
     if (write) {
         const session = openVault(vault);
         try {
-            const r = writeDay(session.io, rec, { create, vault });
+            const r = writeDay(session.io, rec, { create, vault, summary });
             process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
         }
         catch (e) {
@@ -1857,11 +1889,11 @@ function cmdEndOfDay(args) {
         return;
     }
     if (mode === 'json') {
-        process.stdout.write(JSON.stringify({ success: true, ...rec }, null, 2) + '\n');
+        process.stdout.write(JSON.stringify({ success: true, ...rec, ...(summary ? { summary } : {}) }, null, 2) + '\n');
         return;
     }
     if (mode === 'markdown') {
-        process.stdout.write(renderSection(rec, null));
+        process.stdout.write(renderSection(rec, null, summary));
         return;
     }
     // --print: exactly what --write would leave, merged with the current note when it can be read
@@ -1872,7 +1904,7 @@ function cmdEndOfDay(args) {
         try {
             current = session.io.read(note);
             state = current === null ? 'missing (--write needs --create)' : 'exists';
-            lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec)));
+            lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec, summary)));
         }
         finally {
             session.close();
@@ -1881,7 +1913,7 @@ function cmdEndOfDay(args) {
     catch (e) {
         state = 'not read: ' + (e instanceof Error ? e.message : String(e));
     }
-    process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
+    process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current), summary)}`);
 }
 function cmdWeeklyReview(args) {
     let week = '';

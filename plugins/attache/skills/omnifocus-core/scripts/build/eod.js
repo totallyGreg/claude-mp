@@ -160,8 +160,19 @@ function renderClosed(rec) {
         .join('\n\n');
 }
 const SUMMARY_CALLOUT = /^>\s*\[!ai\][+-]?\s*Summary/im;
+/** `text` without its Summary callout: the header line and the `>` lines that follow it. */
+function dropCallout(text) {
+    const lines = text.split('\n');
+    const at = lines.findIndex((l) => SUMMARY_CALLOUT.test(l));
+    if (at < 0)
+        return text;
+    let end = at + 1;
+    while (end < lines.length && /^>/.test(lines[end]))
+        end++;
+    return [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim();
+}
 /** The section for the note: ours rebuilt, the rest kept from `existing` (the current section text, or null). */
-export function renderSection(rec, existing) {
+export function renderSection(rec, existing, summary) {
     let preamble = '';
     const kept = new Map();
     const extra = [];
@@ -205,7 +216,11 @@ export function renderSection(rec, existing) {
         flush();
     }
     const parts = [SECTION_HEADING, ''];
-    if (!SUMMARY_CALLOUT.test(preamble))
+    if (summary) {
+        preamble = dropCallout(preamble);
+        parts.push(summary, '');
+    } // a new summary replaces the callout as a whole
+    else if (!SUMMARY_CALLOUT.test(preamble))
         parts.push(SUMMARY_PLACEHOLDER, '');
     if (preamble)
         parts.push(preamble, '');
