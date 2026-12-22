@@ -45,19 +45,19 @@ End of day and the weekly review run the same `ofo` command whoever starts them,
 | From | How | Runs |
 |------|-----|------|
 | Claude | `/ofo-end-of-day`, `/ofo-weekly-review` (they preview, then write) | `ofo end-of-day` / `ofo weekly-review` |
-| OmniFocus | Automation menu > **End of Day** and **Weekly Review: Record the Week** (Customize Toolbar > Automation puts them on the toolbar) | the Shortcut of the same name, which runs `~/.local/bin/attache-trigger` |
+| OmniFocus | Automation menu > **End of Day** and **Weekly Review: Record the Week** (Customize Toolbar > Automation puts them on the toolbar) | the Shortcut of the same name, which runs `~/.local/bin/attache-trigger` (a stub that runs the newest Attache's launcher) |
 | Siri | "Hey Siri, Attache End of Day" or "Attache Weekly Review"; Type to Siri takes the same names | the same Shortcuts |
 
 The OmniFocus and Siri triggers have no Claude to ask, so they write without a preview, which is safe: `--write` changes nothing on a rerun, refuses when the note changed under it, and `--keep-summary` keeps a Summary that is already there. End of day creates a missing daily note from the New Day template; the weekly review does the same for a missing week note (New Week template, dates set from the week, not today). A notification carries the one-line result.
 
 **Once, by you:**
-1. `ofo trigger-install` (installs the launcher, builds and signs both Shortcuts into `~/Library/Caches/ofo/shortcuts/`, prints two `open` commands).
+1. `ofo trigger-install` (installs the launcher stub, builds and signs both Shortcuts into `~/Library/Caches/ofo/shortcuts/`, prints two `open` commands).
 2. Run each `open` command and click **Add Shortcut** (tick Shortcuts > Settings > Advanced > Allow Running Scripts if it asks).
 3. Optional: Customize Toolbar in OmniFocus and drag the two actions on; Accessibility > Siri > Type to Siri for typing.
 
-The launcher finds the newest Attache and archivist install each run, so a plugin update needs nothing; rerun `ofo trigger-install` only if the launcher itself changes.
+`~/.local/bin/attache-trigger` is a thin stub that never changes: each run it picks the Attache to use (`ATTACHE_OFO` in the environment, then in `~/.config/attache/trigger.env`, then the newest install in the plugin cache, `sort -rV`, so 13.10.0 beats 13.9.0) and execs that version's `scripts/attache-trigger`, which finds the newest archivist. A plugin update therefore needs nothing, launcher changes included. The stub prints `<Label> failed: …` and exits 0 when it finds no launcher, so the Shortcut still shows a notification. Rerun `ofo trigger-install` only if the stub or the Shortcuts change; `ofo trigger-install --print` reports `launcher.state: stale` when the installed file is not the current stub (an old full copy, for one). Each Shortcut starts with a Comment action that says what it is for, when to use it, what it needs, what it takes and returns, who calls it and which Attache version generated it.
 
-**Testing before release, or on a dev machine running a clone.** A Shortcut cannot pass environment variables, and the plugin cache may hold an older Attache without `end-of-day`. `ofo trigger-install --dev` (run from the clone) writes `~/.config/attache/trigger.env` with `ATTACHE_OFO=<this ofo>`; the launcher reads that file (plain `KEY=value` lines, parsed, never run; only `ATTACHE_OFO`, `VAULT_WRITE` and `ATTACHE_VAULT`, default `Notes`, are read; environment variables win). `ofo trigger-install --no-dev` removes the line. `~/.local/bin/attache-trigger --resolve` prints each value and whether it came from the env, the file or the cache.
+**Testing before release, or on a dev machine running a clone.** A Shortcut cannot pass environment variables, and the plugin cache may hold an older Attache without `end-of-day`. `ofo trigger-install --dev` (run from the clone) writes `~/.config/attache/trigger.env` with `ATTACHE_OFO=<this ofo>`; the launcher reads that file (plain `KEY=value` lines, parsed, never run; only `ATTACHE_OFO`, `VAULT_WRITE` and `ATTACHE_VAULT`, default `Notes`, are read; environment variables win). `ofo trigger-install --no-dev` removes the line. `~/.local/bin/attache-trigger --resolve` prints `stub=… launcher=… (version, source)` (plus `STALE` if the installed stub is out of date), then each value and whether it came from the env, the file or the cache.
 
 ## Changelog
 

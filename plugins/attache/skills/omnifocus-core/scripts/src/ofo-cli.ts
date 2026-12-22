@@ -805,6 +805,11 @@ const REAL_INSTALL_ENV: InstallEnv = {
  * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
  * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
  */
+function pluginVersion(): string {
+  try { return JSON.parse(readFileSync(join(__dirname, '..', '..', '..', '..', '.claude-plugin', 'plugin.json'), 'utf-8')).version ?? 'unknown'; }
+  catch { return 'unknown'; }
+}
+
 function cmdTriggerInstall(args: string[]): void {
   let printOnly = false, open = false;
   let dev: 'on' | 'off' | undefined;
@@ -818,7 +823,8 @@ function cmdTriggerInstall(args: string[]): void {
   try {
     const result = runTriggerInstall({
       home: process.env['OFO_HOME'] || homedir(),
-      launcherSource: join(__dirname, '..', 'attache-trigger'),
+      stubSource: join(__dirname, '..', 'attache-trigger-stub'),
+      version: pluginVersion(),
       ofoPath: join(__dirname, '..', 'ofo'),
       shortcutsBin: process.env['OFO_SHORTCUTS_BIN'] || 'shortcuts',
       run(cmd, cmdArgs) {
@@ -1022,8 +1028,8 @@ Commands:
                                     its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
                                     reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
                                     --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
-  trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher to
-                                    ~/.local/bin/attache-trigger (a different one is backed up), builds the two Shortcuts ("Attache End of Day",
+  trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
+                                    ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
                                     "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
                                     that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
                                     --dev: write ~/.config/attache/trigger.env so the launcher uses THIS ofo (a clone, or a release not yet in

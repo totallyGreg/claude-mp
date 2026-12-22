@@ -1,6 +1,7 @@
 #!/bin/zsh -l
 # attache-trigger — the one stable entry point for end of day and the weekly review started outside Claude:
-# the OmniFocus Automation menu / toolbar, Siri, a Shortcut. `ofo trigger-install` copies it to ~/.local/bin.
+# the OmniFocus Automation menu / toolbar, Siri, a Shortcut. `ofo trigger-install` installs a thin
+# stub (attache-trigger-stub) at ~/.local/bin/attache-trigger that execs the newest Attache's copy of this file.
 #
 #   attache-trigger end-of-day     ofo end-of-day --vault Notes --summarize --keep-summary --write --create
 #   attache-trigger weekly-review  ofo weekly-review --vault Notes --write --create

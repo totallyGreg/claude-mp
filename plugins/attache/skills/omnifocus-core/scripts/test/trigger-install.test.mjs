@@ -1,5 +1,5 @@
 // Run: node --test test/trigger-install.test.mjs  (after `npm run build:cli`)
-// `ofo trigger-install` in a fake HOME with a stubbed `shortcuts`: launcher copy and backup, both Shortcuts built and
+// `ofo trigger-install` in a fake HOME with a stubbed `shortcuts`: stub copy and backup, both Shortcuts built and
 // signed into the cache, the open commands printed (not run), --print changing nothing, --open running them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ofo = join(scripts, 'ofo');
-const launcher = readFileSync(join(scripts, 'attache-trigger'));
+const launcher = readFileSync(join(scripts, 'attache-trigger-stub'));
+const fullLauncher = readFileSync(join(scripts, 'attache-trigger'));
+const VERSION = JSON.parse(readFileSync(join(scripts, '..', '..', '..', '.claude-plugin', 'plugin.json'), 'utf8')).version;
 
 /** A fake HOME plus a `shortcuts` stub that logs its argv and "signs" by copying input to output. */
 function fake({ failSign = false } = {}) {
@@ -26,7 +28,7 @@ function fake({ failSign = false } = {}) {
 const CACHE = (h) => join(h, 'Library', 'Caches', 'ofo', 'shortcuts');
 const DEST = (h) => join(h, '.local', 'bin', 'attache-trigger');
 
-test('installs the launcher, builds and signs both Shortcuts, prints the open commands and runs none', () => {
+test('installs the stub (not the full launcher), builds and signs both Shortcuts, prints the open commands and runs none', () => {
   const f = fake();
   const r = f.run();
   assert.equal(r.status, 0, r.stderr);
@@ -34,6 +36,7 @@ test('installs the launcher, builds and signs both Shortcuts, prints the open co
   assert.equal(out.success, true);
   assert.equal(out.launcher.state, 'installed');
   assert.deepEqual(readFileSync(DEST(f.home)), launcher);
+  assert.notDeepEqual(readFileSync(DEST(f.home)), fullLauncher);
   assert.ok(statSync(DEST(f.home)).mode & 0o100, 'launcher is executable');
   assert.deepEqual(readdirSync(CACHE(f.home)).sort(), ['Attache End of Day.shortcut', 'Attache Weekly Review.shortcut'], 'no .unsigned leftovers');
   assert.deepEqual(out.open, [`open "${CACHE(f.home)}/Attache End of Day.shortcut"`, `open "${CACHE(f.home)}/Attache Weekly Review.shortcut"`]);
@@ -52,14 +55,14 @@ test('each Shortcut runs the launcher with its subcommand, then shows the result
   for (const t of [eod, wk]) {
     assert.match(t, /is\.workflow\.actions\.runshellscript[^]*is\.workflow\.actions\.notification/);
     const ids = [...t.matchAll(/<key>UUID<\/key>\s*<string>([0-9A-F-]{36})<\/string>/g)].map((m) => m[1]);
-    assert.equal(ids.length, 2);
-    assert.ok(t.includes(`<key>OutputUUID</key>\n          <string>${ids[0]}`) || t.includes(`<string>${ids[0]}</string>`), 'the notification reads the script output');
+    assert.equal(ids.length, 3, 'comment, script, notification');
+    assert.ok(t.includes(`<key>OutputUUID</key>\n          <string>${ids[1]}`) || t.includes(`<string>${ids[1]}</string>`), 'the notification reads the script output');
   }
   const lint = spawnSync('plutil', ['-lint', join(CACHE(f.home), 'Attache End of Day.shortcut')], { encoding: 'utf8' });
   if (lint.error === undefined) assert.equal(lint.status, 0, lint.stdout + lint.stderr);
 });
 
-test('a second run leaves an identical launcher alone; a different one is backed up first', () => {
+test('a second run leaves an identical stub alone; a different one is backed up first', () => {
   const f = fake(); f.run();
   assert.equal(JSON.parse(f.run().stdout).launcher.state, 'unchanged');
   assert.equal(readdirSync(dirname(DEST(f.home))).length, 1, 'no backup');
@@ -69,6 +72,36 @@ test('a second run leaves an identical launcher alone; a different one is backed
   assert.match(out.launcher.backup, /attache-trigger\.bak-\d{14}$/);
   assert.equal(readFileSync(out.launcher.backup, 'utf8'), '#!/bin/sh\necho old\n');
   assert.deepEqual(readFileSync(DEST(f.home)), launcher);
+});
+
+test('an old full copy of the launcher is replaced by the stub (backed up); --print calls it stale and leaves it', () => {
+  const f = fake();
+  mkdirSync(dirname(DEST(f.home)), { recursive: true });
+  writeFileSync(DEST(f.home), fullLauncher);
+  const plan = JSON.parse(f.run('--print').stdout);
+  assert.equal(plan.launcher.state, 'stale');
+  assert.deepEqual(readFileSync(DEST(f.home)), fullLauncher, '--print changes nothing');
+  const out = JSON.parse(f.run().stdout);
+  assert.equal(out.launcher.state, 'updated');
+  assert.deepEqual(readFileSync(out.launcher.backup), fullLauncher);
+  assert.deepEqual(readFileSync(DEST(f.home)), launcher);
+  assert.equal(JSON.parse(f.run('--print').stdout).launcher.state, 'unchanged');
+});
+
+test('every Shortcut starts with a Comment: Purpose, Use when, Needs, Input / Output, Used by, Source (with the version)', () => {
+  const f = fake(); f.run();
+  const json = (n) => JSON.parse(spawnSync('plutil', ['-convert', 'json', '-o', '-', join(CACHE(f.home), n + '.shortcut')], { encoding: 'utf8' }).stdout);
+  for (const [n, who] of [['Attache End of Day', 'Siri ("Attache End of Day"), OmniFocus Automation menu (End of Day), Claude (/attache:ofo-end-of-day)'],
+                          ['Attache Weekly Review', 'Siri ("Attache Weekly Review"), OmniFocus Automation menu (Weekly Review: Record the Week), Claude (/attache:ofo-weekly-review)']]) {
+    const first = json(n).WFWorkflowActions[0];
+    assert.equal(first.WFWorkflowActionIdentifier, 'is.workflow.actions.comment');
+    const lines = first.WFWorkflowActionParameters.WFCommentActionText.split('\n');
+    assert.deepEqual(lines.map((l) => l.split(':')[0]), ['Purpose', 'Use when', 'Needs', 'Input / Output', 'Used by', 'Source']);
+    assert.equal(lines[4], 'Used by: ' + who);
+    assert.match(lines[2], /Journals plugin.*Allow Running Scripts/);
+    assert.equal(lines[5], `Source: generated by ofo trigger-install ${VERSION}; edits are replaced on reinstall.`);
+    assert.equal(json(n).WFWorkflowActions[1].WFWorkflowActionIdentifier, 'is.workflow.actions.runshellscript');
+  }
 });
 
 test('--print shows the plan and changes nothing (no launcher, no files, shortcuts never called)', () => {
