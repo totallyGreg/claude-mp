@@ -35,6 +35,16 @@ Load: Skill tool `asana-workspace-manager` (external marketplace skill)
 5. **Dependencies API:** a task's `dependencies` field = its blockedBy list. Edit via `POST /tasks/{gid}/addDependencies` / `removeDependencies` with `{data:{dependencies:[…]}}`. Sub-field expansion (`opt_fields=dependencies.name`) does **not** return the sub-fields — GET each dependency task individually.
 6. **Bulk external writes need an explicit directive.** Auto-mode classifies mass Asana writes (bulk completions, dependency edits across many tasks) as "review, not directive" — get a clear per-batch go-ahead from the user before executing.
 
+## Issue or task
+
+Work already tracked in a tool (e.g. an OmniFocus task) needs no issue as well. Open one only when the repo
+or the work calls for it:
+- **The repo:** shared or public with other contributors, or it runs on issues → track there.
+- **The work:** it needs discussion or a spec, outlives the session, or others need to see it → issue.
+  A quick fix (a typo, a small bug) inside a tracked project → branch, fix, commit, complete the task.
+When both exist, the task holds the next action and links the issue, which holds the spec; never write the
+spec in both. Ask before opening an issue: others can see it.
+
 ## Cross-tool workflows
 
 Link only, never mirror: each item lives in one tracker, and OmniFocus holds the next action plus a
