@@ -16,6 +16,9 @@ import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
 import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv } from './plugin-install.js';
+import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
+import { writeDay, dailyNotePath } from './eod-write.js';
+import { openVault } from './eod-vault.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
@@ -997,6 +1000,13 @@ Commands:
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
   dropped [--since <date>] [--until <date>]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]
+                                    The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
+                                    (not Maintain🔁, not repeating), projects completed, tasks/projects dropped. --json: the record;
+                                    --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
+                                    leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
+                                    place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
+                                    change nothing. --create: make a missing note from the 🌄 New Day template. Never edits files itself.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1457,6 +1467,66 @@ function cmdDropped(args: string[]): void {
   runAction('ofo-list-dropped', payload);
 }
 
+function cmdEndOfDay(args: string[]): void {
+  let date = localDate(new Date());
+  let mode: 'json' | 'markdown' | 'print' = 'print';
+  let write = false, create = false;
+  let vault = 'Notes';
+  for (let i = 0; i < args.length; i++) {
+    switch (args[i]) {
+      case '--date':     date = args[++i] || ''; break;
+      case '--json':     mode = 'json'; break;
+      case '--markdown': mode = 'markdown'; break;
+      case '--print':    mode = 'print'; break;
+      case '--write':    write = true; break;
+      case '--create':   create = true; break;
+      case '--vault':    vault = args[++i] || ''; break;
+      default: die('Unknown flag: ' + args[i]);
+    }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) die('--date must be YYYY-MM-DD');
+  if (!vault) die('--vault needs a name');
+  if (create && !write) die('--create only applies with --write');
+
+  const { since, until } = dayBounds(date);
+  const inDay = (iso: string): boolean => iso >= since && iso < until;
+  const done = JSON.parse(runActionCapture('ofo-list-recently-completed', { sinceDate: since, untilDate: until, includeProjects: true, limit: 5000 }));
+  if (!done.success) die('Reading completed tasks failed: ' + (done.error ?? 'unknown error'));
+  // An older plug-in ignores untilDate and --projects: filter the window here, and leave the keys it cannot answer absent.
+  const data: DayData = { tasks: (done.tasks ?? []).filter((t: { completionDate: string }) => inDay(t.completionDate)) };
+  if (Array.isArray(done.projects)) data.projects = done.projects.filter((p: { completionDate: string }) => inDay(p.completionDate));
+  const drops = JSON.parse(runActionCapture('ofo-list-dropped', { sinceDate: since, untilDate: until }));
+  if (drops.success && Array.isArray(drops.tasks) && Array.isArray(drops.projects)) {
+    data.droppedTasks = drops.tasks.filter((t: { dropDate: string }) => inDay(t.dropDate));
+    data.droppedProjects = drops.projects.filter((p: { dropDate: string }) => inDay(p.dropDate));
+  }
+  const missing = [data.projects ? '' : 'projects_completed', data.droppedTasks ? '' : 'dropped_count, projects_dropped_count'].filter(Boolean);
+  if (missing.length) process.stderr.write('note: the installed Attache plug-in is older than this CLI, so ' + missing.join(' and ') + ' are left out. ' + DEPLOY_HINT + '\n');
+  const rec = buildRecord(date, data);
+
+  if (write) {
+    const session = openVault(vault);
+    try {
+      const r = writeDay(session.io, rec, { create, vault });
+      process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
+    } catch (e) {
+      die(e instanceof Error ? e.message : String(e));
+    } finally { session.close(); }
+    return;
+  }
+  if (mode === 'json') { process.stdout.write(JSON.stringify({ success: true, ...rec }, null, 2) + '\n'); return; }
+  if (mode === 'markdown') { process.stdout.write(renderSection(rec, null)); return; }
+
+  // --print: exactly what --write would leave, merged with the current note when it can be read
+  const note = dailyNotePath(date);
+  let current: string | null = null, state = 'not read';
+  try {
+    const session = openVault(vault);
+    try { current = session.io.read(note); state = current === null ? 'missing (--write needs --create)' : 'exists'; } finally { session.close(); }
+  } catch (e) { state = 'not read: ' + (e instanceof Error ? e.message : String(e)); }
+  process.stdout.write(`note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
+}
+
 function cmdFolders(args: string[]): void {
   let withProjects = false;
   for (let i = 0; i < args.length; i++) {
@@ -1508,6 +1578,7 @@ switch (command) {
   case 'project':               cmdProject(commandArgs); break;
   case 'completed':             cmdCompleted(commandArgs); break;
   case 'dropped':               cmdDropped(commandArgs); break;
+  case 'end-of-day':            cmdEndOfDay(commandArgs); break;
   case 'folders':               cmdFolders(commandArgs); break;
   case 'folder':                cmdFolder(commandArgs); break;
   case 'system-map':            cmdSystemMap(commandArgs); break;
