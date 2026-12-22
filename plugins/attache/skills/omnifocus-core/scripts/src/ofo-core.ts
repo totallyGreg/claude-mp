@@ -33,20 +33,26 @@ interface NoteRun { text: string; bold?: boolean; link?: string }
 
 const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
-const NOTE_URL_RE = /(?:https?|omnifocus):\/\/[^\s)>\]]+/g;
+const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
+// Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
+const NOTE_URL_RE = new RegExp('\\[([^\\[\\]\\n]+)\\]\\((' + NOTE_SCHEME + '[^\\s()]+)\\)|' + NOTE_SCHEME + '[^\\s)>\\]]+', 'gi');
 
-/** Split text into plain and link runs; a URL inside `](…)` stays plain so markdown links keep their text. */
+/** Split text into plain and link runs; `[text](url)` becomes one run showing its text, bare URLs link as themselves. */
 function linkRuns(text: string): NoteRun[] {
   const runs: NoteRun[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
   NOTE_URL_RE.lastIndex = 0;
   while ((m = NOTE_URL_RE.exec(text)) !== null) {
-    const url = m[0].replace(/[.,;:!?]+$/, '');
-    if (text.charAt(m.index - 1) === '(') continue;
     if (m.index > last) runs.push({ text: text.slice(last, m.index) });
-    runs.push({ text: url, link: url });
-    last = m.index + url.length;
+    if (m[2] !== undefined) {
+      runs.push({ text: m[1]!, link: m[2] });
+      last = m.index + m[0].length;
+    } else {
+      const url = m[0].replace(/[.,;:!?]+$/, '');
+      runs.push({ text: url, link: url });
+      last = m.index + url.length;
+    }
     NOTE_URL_RE.lastIndex = last;
   }
   if (last < text.length) runs.push({ text: text.slice(last) });
