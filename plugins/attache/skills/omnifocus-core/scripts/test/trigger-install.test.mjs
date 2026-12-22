@@ -39,13 +39,14 @@ test('installs the launcher, builds and signs both Shortcuts, prints the open co
   assert.deepEqual(out.open, [`open "${CACHE(f.home)}/Attache End of Day.shortcut"`, `open "${CACHE(f.home)}/Attache Weekly Review.shortcut"`]);
   const log = f.log().trim().split('\n');
   assert.equal(log.length, 2);
-  assert.match(log[0], /^sign --mode people-who-know-me --input .*Attache End of Day\.shortcut\.unsigned --output .*Attache End of Day\.shortcut$/);
+  assert.match(log[0], /^sign --mode people-who-know-me --input .*\.unsigned\/Attache End of Day\.shortcut --output .*Attache End of Day\.shortcut$/);
 });
 
 test('each Shortcut runs the launcher with its subcommand, then shows the result as a notification', () => {
   const f = fake(); f.run();
-  const eod = readFileSync(join(CACHE(f.home), 'Attache End of Day.shortcut'), 'utf8');
-  const wk = readFileSync(join(CACHE(f.home), 'Attache Weekly Review.shortcut'), 'utf8');
+  // the signed files are binary plists: read them as XML
+  const xml = (n) => spawnSync('plutil', ['-convert', 'xml1', '-o', '-', join(CACHE(f.home), n + '.shortcut')], { encoding: 'utf8' }).stdout;
+  const eod = xml('Attache End of Day'), wk = xml('Attache Weekly Review');
   assert.match(eod, /<string>exec "\$HOME\/\.local\/bin\/attache-trigger" end-of-day<\/string>/);
   assert.match(wk, /<string>exec "\$HOME\/\.local\/bin\/attache-trigger" weekly-review<\/string>/);
   for (const t of [eod, wk]) {
@@ -136,4 +137,22 @@ test('without --dev the settings file is never touched', () => {
   const f = fake();
   f.run();
   assert.ok(!existsSync(join(f.home, '.config')));
+});
+
+test('the file handed to `shortcuts sign` is a binary plist (bplist00) named *.shortcut (the real tool rejects other extensions), and still lints', () => {
+  const f = fake();
+  const stub = join(f.root, 'shortcuts');
+  // the stub keeps the first bytes of what it was asked to sign
+  writeFileSync(stub, `#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --input) i="$2";; --output) o="$2";; esac; shift; done\nhead -c 8 "$i" >> "${f.root}/magic.log"; echo >> "${f.root}/magic.log"; case "$i" in *.shortcut) ;; *) echo "bad extension: $i" >&2; exit 1;; esac; cp "$i" "$o"\n`);
+  assert.equal(f.run().status, 0);
+  assert.ok(readFileSync(join(f.root, 'magic.log'), 'latin1').length > 0);
+  assert.deepEqual(readFileSync(join(f.root, 'magic.log'), 'latin1').trim().split('\n'), ['bplist00', 'bplist00']);
+  for (const n of ['Attache End of Day', 'Attache Weekly Review']) {
+    const file = join(CACHE(f.home), `${n}.shortcut`);
+    assert.equal(readFileSync(file).subarray(0, 8).toString('latin1'), 'bplist00');
+    const lint = spawnSync('plutil', ['-lint', file], { encoding: 'utf8' });
+    assert.equal(lint.status, 0, lint.stdout + lint.stderr);
+    const xml = spawnSync('plutil', ['-convert', 'xml1', '-o', '-', file], { encoding: 'utf8' }).stdout;
+    assert.match(xml, /is\.workflow\.actions\.runshellscript[^]*is\.workflow\.actions\.notification/);
+  }
 });

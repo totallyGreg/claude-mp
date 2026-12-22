@@ -140,13 +140,18 @@ export function runTriggerInstall(env: TriggerEnv, opts: { printOnly: boolean; o
   chmodSync(dest, 0o755);
 
   mkdirSync(outDir, { recursive: true });
-  for (const f of files) {
-    const unsigned = `${f.file}.unsigned`;
-    writeFileSync(unsigned, shortcutPlist(f.kind, f.name, env.uuid().toUpperCase(), env.uuid().toUpperCase()));
-    try { env.run(env.shortcutsBin, ['sign', '--mode', 'people-who-know-me', '--input', unsigned, '--output', f.file]); }
-    finally { rmSync(unsigned, { force: true }); }
-    if (!existsSync(f.file)) throw new Error(`shortcuts sign produced no file for ${f.name}`);
-  }
+  // `shortcuts sign` rejects an input without the .shortcut extension ("isn't in the correct format"): same name, own folder
+  const stage = join(outDir, '.unsigned');
+  mkdirSync(stage, { recursive: true });
+  try {
+    for (const f of files) {
+      const unsigned = join(stage, `${f.name}.shortcut`);
+      writeFileSync(unsigned, shortcutPlist(f.kind, f.name, env.uuid().toUpperCase(), env.uuid().toUpperCase()));
+      env.run('plutil', ['-convert', 'binary1', unsigned]); // Shortcuts' own file format
+      env.run(env.shortcutsBin, ['sign', '--mode', 'people-who-know-me', '--input', unsigned, '--output', f.file]);
+      if (!existsSync(f.file)) throw new Error(`shortcuts sign produced no file for ${f.name}`);
+    }
+  } finally { rmSync(stage, { recursive: true, force: true }); }
   if (opts.dev) result.dev = devSettings(env, opts.dev, false);
   if (opts.open) for (const f of files) env.run('open', [f.file]);
   return result;
