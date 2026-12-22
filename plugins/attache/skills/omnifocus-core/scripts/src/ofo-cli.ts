@@ -1002,7 +1002,7 @@ Commands:
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
   end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]
                                     The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
-                                    (not Maintain🔁, not repeating), projects completed, tasks/projects dropped. --json: the record;
+                                    (not tagged Maintain🔁), projects completed, tasks/projects dropped. --json: the record;
                                     --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
                                     leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
                                     place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns

@@ -19,6 +19,7 @@ const DATA = {
   droppedTasks: [
     { id: 'd1', name: 'x', project: 'Alpha', dropDate: at(9, 0), tags: [], repeating: false },
     { id: 'd2', name: 'y', project: 'Alpha', dropDate: at(9, 1), tags: ['Maintain🔁'], repeating: false },
+    { id: 'd3', name: 'z', project: 'Alpha', dropDate: at(9, 2), tags: [], repeating: true },
   ],
   droppedProjects: [{ id: 'dp', name: 'Gone', dropDate: at(9, 0) }],
 };
@@ -29,15 +30,15 @@ test('dayBounds is local midnight to next local midnight', () => {
   assert.equal(b.until, new Date(2026, 11, 21).toISOString());
 });
 
-test('record: routine and repeating are excluded, a completed project is not also a task', () => {
+test('record: routine (tag only) is excluded, repeating without the tag counts, a completed project is not also a task', () => {
   const r = buildRecord('2026-12-20', DATA);
-  assert.equal(r.completed_count, 4); // a1 a2 b1 i1; r1 r2 routine; p1 is the project
-  assert.deepEqual(r.wins, ['Alpha · 2 tasks', 'Beta · 1 task', 'Inbox · 1 task']);
+  assert.equal(r.completed_count, 5); // a1 a2 b1 i1 r2 (repeating, untagged = real work); r1 is tagged routine; p1 is the project
+  assert.deepEqual(r.wins, ['Alpha · 3 tasks', 'Beta · 1 task', 'Inbox · 1 task']);
   assert.deepEqual(r.projects_completed, ['2026-12-20 · Earlier, with comma', '2026-12-20 · Done Project']);
-  assert.equal(r.dropped_count, 1);
+  assert.equal(r.dropped_count, 2); // d1, d3 (repeating untagged counts); d2 is tagged routine
   assert.equal(r.projects_dropped_count, 1);
-  assert.deepEqual(r.closed.map((c) => c.time), ['08:00', '09:05', '10:00', '23:01']);
-  assert.deepEqual(r.closed[0], { time: '08:00', project: 'Beta', task: 'Task b1', id: 'b1' });
+  assert.deepEqual(r.closed.map((c) => c.time), ['07:30', '08:00', '09:05', '10:00', '23:01']);
+  assert.deepEqual(r.closed[1], { time: '08:00', project: 'Beta', task: 'Task b1', id: 'b1' });
 });
 
 test('wins order by count desc, then name', () => {

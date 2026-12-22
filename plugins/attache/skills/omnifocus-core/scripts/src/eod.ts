@@ -52,8 +52,8 @@ const localTime = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes(
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const plural = (n: number): string => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 
-/** Routine work: tagged Maintain🔁 or repeating. Not part of the day's history. */
-function routine(i: Item, tag: string): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag) || !!i.repeating; }
+/** Routine work: tagged Maintain🔁 (tag only: a repeat rule alone does not count). Not part of the day's history. */
+function routine(i: Item, tag: string): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
 
 export function buildRecord(date: string, data: DayData, excludeTag: string = DEFAULT_EXCLUDE_TAG): EodRecord {
   const doneProjectIds = new Set((data.projects ?? []).map((p) => p.id));
