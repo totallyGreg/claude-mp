@@ -128,7 +128,7 @@
     lib.askDiscovery = async function(systemMap) {
         const utils = fm();
         const session = utils.createSession();
-        return this.discoverWithAI(session, systemMap, utils.promptCharBudget("report"), utils.generationOptions("report"));
+        return this.discoverWithAI(session, systemMap, utils.promptCharBudget("discovery"), utils.generationOptions("discovery"));
     };
 
     /**
@@ -1052,40 +1052,8 @@
     lib.discoverySpec = function() {
         return {
             name: "system-discovery-schema",
+            // organizationalStyle comes first: if the answer is ever cut short, the part the report needs most is already there
             properties: [
-                {
-                    name: "folderInsights",
-                    schema: {
-                        arrayOf: {
-                            name: "folder-insight",
-                            properties: [
-                                { name: "folderName" },
-                                {
-                                    name: "inferredType",
-                                    description: "area, archive, someday, reference, or general"
-                                },
-                                { name: "confidence", description: "high, medium, or low" },
-                                { name: "reasoning", isOptional: true }
-                            ]
-                        }
-                    }
-                },
-                {
-                    name: "tagInsights",
-                    schema: {
-                        arrayOf: {
-                            name: "tag-insight",
-                            properties: [
-                                { name: "tagName" },
-                                {
-                                    name: "inferredCategory",
-                                    description: "context, person, status, energy, time, area, or uncategorized"
-                                },
-                                { name: "suggestedMeaning" }
-                            ]
-                        }
-                    }
-                },
                 {
                     name: "organizationalStyle",
                     schema: {
@@ -1105,8 +1073,44 @@
                     }
                 },
                 {
+                    name: "folderInsights",
+                    schema: {
+                        maximumElements: 10,
+                        arrayOf: {
+                            name: "folder-insight",
+                            properties: [
+                                { name: "folderName" },
+                                {
+                                    name: "inferredType",
+                                    description: "area, archive, someday, reference, or general"
+                                },
+                                { name: "confidence", description: "high, medium, or low" },
+                                { name: "reasoning", isOptional: true }
+                            ]
+                        }
+                    }
+                },
+                {
+                    name: "tagInsights",
+                    schema: {
+                        maximumElements: 10,
+                        arrayOf: {
+                            name: "tag-insight",
+                            properties: [
+                                { name: "tagName" },
+                                {
+                                    name: "inferredCategory",
+                                    description: "context, person, status, energy, time, area, or uncategorized"
+                                },
+                                { name: "suggestedMeaning" }
+                            ]
+                        }
+                    }
+                },
+                {
                     name: "recommendations",
                     schema: {
+                        maximumElements: 5,
                         arrayOf: {
                             name: "recommendation",
                             properties: [

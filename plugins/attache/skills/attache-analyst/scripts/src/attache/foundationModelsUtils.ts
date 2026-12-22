@@ -100,12 +100,14 @@
     //   - Answer sizes: the maximumResponseTokens each action asked for before;
     //     'report' (1000) is new, for the two structured-report actions that set
     //     no cap (hierarchy analysis, Map System), so their answers are bounded
-    //     and can be reserved.
+    //     and can be reserved. 'discovery' (2000) is for System Discovery, whose full answer
+    //     (style, 10 folders, 10 tags, 5 recommendations, ~5K characters) was cut at 1000 on 2.50.0
+    //     (`ofo ai-check`: answer 4370 chars, no organizationalStyle); its input list still fits the window.
     const WINDOW_MACOS_27 = 8192;
     const WINDOW_MACOS_26 = 4096;
     const CHARS_PER_TOKEN = 3;
     const INSTRUCTION_RESERVE_TOKENS = 800;
-    const ANSWER_TOKENS = { question: 120, coaching: 250, priorities: 300, analysis: 400, review: 800, report: 1000 };
+    const ANSWER_TOKENS = { question: 120, coaching: 250, priorities: 300, analysis: 400, review: 800, report: 1000, discovery: 2000 };
 
     /**
      * Context window of the on-device model, in tokens: 8192 on macOS 27 or
@@ -128,7 +130,7 @@
      * Characters of input an action may send, once the instructions and its
      * answer are reserved. Count everything you send except the system prompt
      * (which the reserve covers) against this.
-     * @param {string} answerKind - key of ANSWER_TOKENS: question|coaching|priorities|analysis|review|report
+     * @param {string} answerKind - key of ANSWER_TOKENS: question|coaching|priorities|analysis|review|report|discovery
      * @returns {number}
      */
     lib.promptCharBudget = function(answerKind) {

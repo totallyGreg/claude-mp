@@ -58,7 +58,7 @@ test('contextSize: an unknown or unparseable version gets the safe 4096', () => 
 test('promptCharBudget leaves room for instructions and the answer in the window', () => {
   for (const [os, window] of [['26.0', 4096], ['27.2.1', 8192]]) {
     const lib = fm(os);
-    for (const kind of ['question', 'coaching', 'priorities', 'analysis', 'review', 'report']) {
+    for (const kind of ['question', 'coaching', 'priorities', 'analysis', 'review', 'report', 'discovery']) {
       const answer = lib.generationOptions(kind).maximumResponseTokens;
       const inputTokens = lib.promptCharBudget(kind) / 3;
       assert.ok(inputTokens + answer + 800 <= window, `${os} ${kind}: input ${inputTokens} + answer ${answer} + reserve 800 must fit ${window}`);
