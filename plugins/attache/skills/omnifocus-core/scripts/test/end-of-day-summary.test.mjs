@@ -2,7 +2,8 @@
 // The day's Summary callout: the on-device model (stubbed runner), the calling agent's layer, and the rerun rules.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecord, renderSection, SECTION_HEADING } from '../build/eod.js';
+import { buildRecord, renderSection, SECTION_HEADING, hasRealSummary } from '../build/eod.js';
+import { summaryForWrite } from '../build/eod-summary.js';
 import { writeDay, dailyNotePath } from '../build/eod-write.js';
 import { summarizeDay, renderSummaryCallout, buildPrompt, promptCharBudget, contextTokens, SUMMARY_SCHEMA, SUMMARY_INSTRUCTIONS, FM_BY } from '../build/eod-summary.js';
 import { sha256, stableSha } from '../build/eod-write.js';
@@ -153,4 +154,37 @@ test('the prompt shows task titles without "Next session:" and the instructions 
   assert.match(buildPrompt(rec).prompt, /- Alpha: Build the flat layout/);
   assert.ok(!/Next session/.test(buildPrompt(rec).prompt));
   assert.match(SUMMARY_INSTRUCTIONS, /Example answer/);
+});
+
+// --keep-summary: a rerun (button, Siri) must not rewrite a summary that is already there.
+test('keep-summary: a real callout is kept, fm is not asked, rerun writes nothing', () => {
+  const io = memoryIO({ [PATH]: NOTE });
+  let asked = 0;
+  const run = () => { asked++; return renderSummaryCallout(summarizeDay(REC, OK)); };
+  const first = summaryForWrite({ keep: true, note: io.read(PATH), run });
+  assert.equal(asked, 1, 'placeholder / no section: summarized');
+  assert.deepEqual(writeDay(io, REC, { create: false, vault: 'Notes', summary: first }).wrote, ['frontmatter', 'section']);
+  const after = io.files[PATH];
+  assert.ok(hasRealSummary(after));
+  const second = summaryForWrite({ keep: true, note: io.read(PATH), run });
+  assert.equal(second, null);
+  assert.equal(asked, 1, 'fm not asked again');
+  assert.deepEqual(writeDay(io, REC, { create: false, vault: 'Notes', summary: second }).wrote, [], 'nothing: already up to date');
+  assert.equal(io.files[PATH], after);
+});
+
+test('keep-summary: the "none yet" placeholder, a failed run and a missing note are summarized; without the flag a real one is replaced', () => {
+  const placeholder = '> [!ai]- Summary\n> none yet';
+  const note = NOTE.replace('# Summary 🏁', `## 🌒 Evening Wind Down\n\n${placeholder}\n\n# Summary 🏁`);
+  assert.equal(hasRealSummary(placeholder), false);
+  assert.equal(hasRealSummary(null), false);
+  assert.equal(hasRealSummary(''), false);
+  const run = () => 'NEW';
+  assert.equal(summaryForWrite({ keep: true, note: null, run }), 'NEW');
+  assert.equal(summaryForWrite({ keep: true, note: NOTE, run }), 'NEW');
+  const real = `---\nx: 1\n---\n${SECTION_HEADING}\n\n> [!ai]- Summary · by: me\n> Good day.\n\n### Closed today\nnone\n`;
+  assert.equal(hasRealSummary(real), true);
+  assert.equal(summaryForWrite({ keep: false, note: real, run }), 'NEW');
+  assert.equal(summaryForWrite({ keep: true, note: real, run }), null);
+  assert.equal(hasRealSummary(note.replace(placeholder, '> [!ai]- Summary\n> AI unavailable: x')), false, 'a failed run is retried, not pinned');
 });

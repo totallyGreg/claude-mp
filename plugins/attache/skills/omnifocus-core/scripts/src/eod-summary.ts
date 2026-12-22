@@ -6,7 +6,7 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { release, tmpdir } from 'os';
 import { join } from 'path';
-import { mdLiteral, type EodRecord } from './eod.js';
+import { mdLiteral, hasRealSummary, type EodRecord } from './eod.js';
 
 export const FM_BY = 'Apple Foundation Models';
 const CHARS_PER_TOKEN = 2.4;   // JSON of names and ids, per references/apple-fm.md (same as foundationModelsUtils.ts)
@@ -132,4 +132,12 @@ export function renderSummaryCallout(fm: SummaryResult | null, agent?: { name: s
     lines.push(...text.split('\n').map(quote));
   }
   return lines.join('\n');
+}
+
+/**
+ * The callout a write should use. With `keep` and a real Summary already in the note, null: the note's callout stays
+ * and the on-device model is not asked, so a second tap on the button changes nothing. Otherwise `run()` makes it.
+ */
+export function summaryForWrite(o: { keep: boolean; note: string | null; run: () => string | null }): string | null {
+  return o.keep && hasRealSummary(o.note) ? null : o.run();
 }

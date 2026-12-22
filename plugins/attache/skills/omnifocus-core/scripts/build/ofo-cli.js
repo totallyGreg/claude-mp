@@ -17,7 +17,7 @@ import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readM
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
 import { writeDay, dailyNotePath, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
-import { summarizeDay, renderSummaryCallout } from './eod-summary.js';
+import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekNotePath, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek } from './weekly-write.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
@@ -1170,7 +1170,7 @@ Commands:
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
   dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
-  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]... [--summarize] [--agent-summary FILE [--agent-name NAME]]
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]... [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]
                                     The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
                                     (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
                                     --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
@@ -1182,6 +1182,8 @@ Commands:
                                     says "AI unavailable: <error>" and the write still lands. --agent-summary FILE: the caller's own markdown (e.g.
                                     Claude's) goes in the same callout under "> **<NAME>:**" (--agent-name, default agent). With either flag the
                                     callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
+                                    --keep-summary (with --summarize): a Summary that already has real text (not "none yet", not "AI unavailable") is
+                                    kept and fm is not asked, so a rerun from the OmniFocus button or Siri writes nothing.
   weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write] [--vault NAME] [--exclude-tag NAME]...
                                     The week's OmniFocus numbers for the existing weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
@@ -1803,7 +1805,7 @@ function readPeriod(since, until) {
 function cmdEndOfDay(args) {
     let date = localDate(new Date());
     let mode = 'print';
-    let write = false, create = false, summarize = false;
+    let write = false, create = false, summarize = false, keepSummary = false;
     let agentFile = '', agentName = 'agent';
     let vault = 'Notes';
     const excludeTags = [];
@@ -1814,6 +1816,9 @@ function cmdEndOfDay(args) {
                 break;
             case '--summarize':
                 summarize = true;
+                break;
+            case '--keep-summary':
+                keepSummary = true;
                 break;
             case '--agent-summary':
                 agentFile = args[++i] || die('--agent-summary requires a file');
@@ -1851,6 +1856,10 @@ function cmdEndOfDay(args) {
         die('--vault needs a name');
     if (create && !write)
         die('--create only applies with --write');
+    if (keepSummary && !summarize)
+        die('--keep-summary only applies with --summarize');
+    if (keepSummary && agentFile)
+        die('--keep-summary and --agent-summary conflict: the agent summary replaces the callout');
     let agentText = '';
     if (agentFile) {
         try {
@@ -1870,10 +1879,28 @@ function cmdEndOfDay(args) {
         process.stderr.write(w + '\n');
     const rec = buildRecord(date, data, tags);
     // Without --summarize / --agent-summary the callout is left as it is; with either, it is replaced as a whole.
-    const fm = summarize ? summarizeDay(rec) : null;
-    if (fm && !fm.ok)
-        process.stderr.write('note: AI unavailable: ' + fm.error + '\n');
-    const summary = renderSummaryCallout(fm, agentText ? { name: agentName, text: agentText } : undefined);
+    // --keep-summary: a real callout already in the note stays, and fm is not asked (the OmniFocus button and Siri rerun this).
+    const makeSummary = () => {
+        const fm = summarize ? summarizeDay(rec) : null;
+        if (fm && !fm.ok)
+            process.stderr.write('note: AI unavailable: ' + fm.error + '\n');
+        return renderSummaryCallout(fm, agentText ? { name: agentName, text: agentText } : undefined);
+    };
+    const noteText = () => {
+        try {
+            const s = openVault(vault);
+            try {
+                return s.io.read(dailyNotePath(date));
+            }
+            finally {
+                s.close();
+            }
+        }
+        catch {
+            return null;
+        }
+    };
+    const summary = keepSummary ? summaryForWrite({ keep: true, note: noteText(), run: makeSummary }) : makeSummary();
     if (write) {
         const session = openVault(vault);
         try {

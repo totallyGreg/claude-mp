@@ -171,6 +171,23 @@ function dropCallout(text) {
         end++;
     return [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim();
 }
+/**
+ * True when the note's Evening Wind Down section holds a Summary callout with real text: not the "none yet" placeholder
+ * and not a failed run ("AI unavailable: ..."), which should be tried again. `--keep-summary` leaves such a callout alone.
+ */
+export function hasRealSummary(note) {
+    if (!note)
+        return false;
+    const lines = (currentSection(note) ?? note).split('\n');
+    const at = lines.findIndex((l) => SUMMARY_CALLOUT.test(l));
+    if (at < 0)
+        return false;
+    const body = [];
+    for (let i = at + 1; i < lines.length && /^>/.test(lines[i]); i++)
+        body.push(lines[i].replace(/^>\s?/, '').trim());
+    const text = body.join(' ').trim();
+    return text !== '' && text !== 'none yet' && !/^AI unavailable:/i.test(text);
+}
 /** The section for the note: ours rebuilt, the rest kept from `existing` (the current section text, or null). */
 export function renderSection(rec, existing, summary) {
     let preamble = '';
