@@ -38,7 +38,7 @@ On yes:
 ${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --vault Notes --summarize --agent-summary <file> --agent-name Claude --write
 ```
 
-If the note is missing, say so and ask before adding `--create` (it makes the note from the 🌄 New Day template).
+If the note is missing, say so and ask before adding `--create` (it makes the note the way the Obsidian Journals plugin would, from that journal's template; `--journal NAME` or `OFO_JOURNAL_DAILY` picks another journal).
 
 ## Step 4: Report
 

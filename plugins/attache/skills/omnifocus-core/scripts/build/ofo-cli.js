@@ -16,11 +16,11 @@ import { transport, transportName, buildDispatchScript, buildInlineScript } from
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
-import { writeDay, dailyNotePath, previewDay, introducedLint, lintHeader } from './eod-write.js';
+import { writeDay, dailyNote, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
-import { buildWeekRecord, weekRange, weekNotePath, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
-import { writeWeek } from './weekly-write.js';
+import { buildWeekRecord, weekRange, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
+import { writeWeek, weeklyNote } from './weekly-write.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
 const __filename = fileURLToPath(import.meta.url);
@@ -1216,13 +1216,15 @@ Commands:
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
   dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
-  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]... [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]... [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]
                                     The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
                                     (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
                                     --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
                                     leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
                                     place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
-                                    change nothing. --create: make a missing note from the 🌄 New Day template. Never edits files itself.
+                                    change nothing. --create: make a missing note the way the Obsidian Journals plugin would: its folder, name and template come from the
+                                    plugin's config (--journal NAME or OFO_JOURNAL_DAILY, default ☀️Periodic daily), then the journal key, date fields and
+                                    {{date}} variables are filled. Never edits files itself.
                                     --summarize: the Summary callout ("> [!ai]- Summary · by: Apple Foundation Models") gets a headline and up to
                                     three highlights from Apple's on-device model (/usr/bin/fm), prompted from the record only; if fm fails the callout
                                     says "AI unavailable: <error>" and the write still lands. --agent-summary FILE: the caller's own markdown (e.g.
@@ -1230,16 +1232,17 @@ Commands:
                                     callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
                                     --keep-summary (with --summarize): a Summary that already has real text (not "none yet", not "AI unavailable") is
                                     kept and fm is not asked, so a rerun from the OmniFocus button or Siri writes nothing.
-  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]...
+  weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]...
                                     The week's OmniFocus numbers for the weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
                                     Writes four keys only: completed_count, dropped_count, projects_dropped_count, projects_completed
                                     ("YYYY-MM-DD · Project"); routine (Routine🔁) work is left out; a key with no source stays absent, a real
                                     zero is 0. --json: the record; --print (default): the keys as --write would leave them, merged with the
                                     note (read-only); --write: through vault-write, keys replaced in place, body untouched, reruns change
-                                    nothing. --create: make a missing note from the 🗓 New Week template, then set journal-date and
-                                    journal-start-date (Monday), journal-end-date (Sunday) and Month/Quarter/Year (the Monday's) from the
-                                    week, not from today. Without --create a missing note is an error. Never edits files itself.
+                                    nothing. --create: make a missing note the way the Obsidian Journals plugin would: folder, name and
+                                    template from the plugin's config (--journal NAME or OFO_JOURNAL_WEEKLY, default ☀️Periodic weekly), then the
+                                    journal key, the date fields the journal asks for (the Monday, the Sunday) and the {{date}} variables
+                                    filled from the week, not from today. Without --create a missing note is an error. Never edits files itself.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1855,7 +1858,7 @@ function cmdEndOfDay(args) {
     let mode = 'print';
     let write = false, create = false, summarize = false, keepSummary = false;
     let agentFile = '', agentName = 'agent';
-    let vault = 'Notes';
+    let vault = 'Notes', journal;
     const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
@@ -1894,6 +1897,9 @@ function cmdEndOfDay(args) {
                 break;
             case '--vault':
                 vault = args[++i] || '';
+                break;
+            case '--journal':
+                journal = args[++i] || die('--journal requires a name');
                 break;
             default: die('Unknown flag: ' + args[i]);
         }
@@ -1938,7 +1944,7 @@ function cmdEndOfDay(args) {
         try {
             const s = openVault(vault);
             try {
-                return s.io.read(dailyNotePath(date));
+                return s.io.read(dailyNote(s.io, date, vault, journal).note);
             }
             finally {
                 s.close();
@@ -1952,7 +1958,7 @@ function cmdEndOfDay(args) {
     if (write) {
         const session = openVault(vault);
         try {
-            const r = writeDay(session.io, rec, { create, vault, summary });
+            const r = writeDay(session.io, rec, { create, vault, summary, journal });
             process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
         }
         catch (e) {
@@ -1972,11 +1978,12 @@ function cmdEndOfDay(args) {
         return;
     }
     // --print: exactly what --write would leave, merged with the current note when it can be read
-    const note = dailyNotePath(date);
+    let note = '(unknown: see below)';
     let current = null, state = 'not read', lint = '';
     try {
         const session = openVault(vault);
         try {
+            note = dailyNote(session.io, date, vault, journal).note;
             current = session.io.read(note);
             state = current === null ? 'missing (--write needs --create)' : 'exists';
             lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec, summary)));
@@ -1996,7 +2003,7 @@ function cmdWeeklyReview(args) {
     let mode = 'print';
     let write = false;
     let create = false;
-    let vault = 'Notes';
+    let vault = 'Notes', journal;
     const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
@@ -2024,6 +2031,9 @@ function cmdWeeklyReview(args) {
             case '--vault':
                 vault = args[++i] || '';
                 break;
+            case '--journal':
+                journal = args[++i] || die('--journal requires a name');
+                break;
             default: die('Unknown flag: ' + args[i]);
         }
     }
@@ -2043,12 +2053,12 @@ function cmdWeeklyReview(args) {
     catch (e) {
         die(e instanceof Error ? e.message : String(e));
     }
-    const note = weekNotePath(week);
     const session = openVault(vault);
     try {
+        const note = weeklyNote(session.io, week, vault, journal).note;
         const text = session.io.read(note);
         if (text === null && !write)
-            die(`The weekly note ${note} does not exist in vault "${vault}". Run again with --write --create to make it from the 🗓 New Week template.`);
+            die(`The weekly note ${note} does not exist in vault "${vault}". Run again with --write --create to make it from the weekly journal's template.`);
         // a missing note is made by --write --create with the ISO week's dates, so that is the range it will hold
         const range = text === null ? { ...isoWeekRange(week), source: 'iso-week' } : weekRange(text, week);
         if (text !== null && range.source === 'iso-week')
@@ -2061,7 +2071,7 @@ function cmdWeeklyReview(args) {
             process.stderr.write(w + '\n');
         const rec = buildWeekRecord(week, range, data, tags);
         if (write) {
-            const r = writeWeek(session.io, rec, { vault, create });
+            const r = writeWeek(session.io, rec, { vault, create, journal });
             process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
         }
         else if (mode === 'json') {

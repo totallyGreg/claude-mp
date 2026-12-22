@@ -1,0 +1,325 @@
+{
+  "journals": {
+    "☀️Periodic daily": {
+      "name": "☀️Periodic daily",
+      "write": {
+        "type": "day"
+      },
+      "timeline": {
+        "start": "",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "dateFormat": "YYYY-MM-DD",
+      "frontmatter": {
+        "dateField": "journal-date",
+        "startDateField": "journal-start-date",
+        "endDateField": "journal-end-date",
+        "noteletField": "journal-notelet",
+        "addStartDate": false,
+        "addEndDate": false
+      },
+      "numbering": {
+        "enabled": false,
+        "anchorDate": "",
+        "allowBefore": false,
+        "sources": [
+          {
+            "variable": "index",
+            "frontmatterKey": "journal-index",
+            "anchorValue": 1,
+            "reset": {
+              "kind": "never"
+            }
+          }
+        ]
+      },
+      "nameTemplate": "{{date}}",
+      "folder": "500 ♽ Cycles/520 🌄 Days/{{date:YYYY}}",
+      "templates": [
+        "900 📐Templates/910 File Templates/🌄 New Day.md"
+      ],
+      "confirmCreation": false,
+      "autoCreate": false,
+      "decorations": [
+        {
+          "mode": "and",
+          "conditions": [
+            {
+              "type": "has-note"
+            }
+          ],
+          "styles": [
+            {
+              "type": "shape",
+              "size": 0.4,
+              "shape": "circle",
+              "color": {
+                "type": "theme",
+                "name": "interactive-accent"
+              },
+              "placement_x": "center",
+              "placement_y": "bottom"
+            }
+          ]
+        }
+      ],
+      "prompts": [],
+      "notelets": {},
+      "tasks": {
+        "providers": {},
+        "filter": {
+          "mode": "and",
+          "conditions": []
+        },
+        "move": {
+          "source": "note",
+          "targetHeading": "",
+          "lookBack": 1,
+          "automatic": false
+        }
+      },
+      "navBlock": {
+        "type": "create",
+        "lines": [
+          [
+            {
+              "template": "{{date:ddd}}",
+              "fontSize": 1,
+              "bold": false,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "none",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": false
+            }
+          ],
+          [
+            {
+              "template": "{{date:D}}",
+              "fontSize": 2,
+              "bold": true,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "self",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": true
+            }
+          ],
+          [
+            {
+              "template": "{{relative_date}}",
+              "fontSize": 0.7,
+              "bold": false,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "none",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": false
+            }
+          ],
+          [
+            {
+              "template": "{{date:[W]w}}",
+              "fontSize": 1,
+              "bold": false,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "week",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": false
+            }
+          ],
+          [
+            {
+              "template": "{{date:MMMM}}",
+              "fontSize": 1,
+              "bold": false,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "month",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": false
+            }
+          ]
+        ],
+        "decorateWholeBlock": true,
+        "showAdjacent": "all"
+      },
+      "intervalBlock": {
+        "type": "create",
+        "lines": [],
+        "decorateWholeBlock": false,
+        "showAdjacent": "all"
+      }
+    },
+    "☀️Periodic weekly": {
+      "name": "☀️Periodic weekly",
+      "write": {
+        "type": "week"
+      },
+      "timeline": {
+        "start": "",
+        "end": {
+          "kind": "never"
+        }
+      },
+      "dateFormat": "GGGG-[W]ww",
+      "frontmatter": {
+        "dateField": "journal-date",
+        "startDateField": "journal-start-date",
+        "endDateField": "journal-end-date",
+        "noteletField": "journal-notelet",
+        "addStartDate": true,
+        "addEndDate": true
+      },
+      "numbering": {
+        "enabled": false,
+        "anchorDate": "",
+        "allowBefore": false,
+        "sources": [
+          {
+            "variable": "index",
+            "frontmatterKey": "journal-index",
+            "anchorValue": 1,
+            "reset": {
+              "kind": "never"
+            }
+          }
+        ]
+      },
+      "nameTemplate": "{{date}}",
+      "folder": "500 ♽ Cycles/530 🗓 Weeks",
+      "templates": [
+        "900 📐Templates/910 File Templates/🗓 New Week.md"
+      ],
+      "confirmCreation": false,
+      "autoCreate": false,
+      "decorations": [
+        {
+          "mode": "and",
+          "conditions": [
+            {
+              "type": "has-note"
+            }
+          ],
+          "styles": [
+            {
+              "type": "shape",
+              "size": 0.4,
+              "shape": "circle",
+              "color": {
+                "type": "theme",
+                "name": "interactive-accent"
+              },
+              "placement_x": "center",
+              "placement_y": "bottom"
+            }
+          ]
+        }
+      ],
+      "prompts": [],
+      "notelets": {},
+      "tasks": {
+        "providers": {},
+        "filter": {
+          "mode": "and",
+          "conditions": []
+        },
+        "move": {
+          "source": "note",
+          "targetHeading": "",
+          "lookBack": 1,
+          "automatic": false
+        }
+      },
+      "navBlock": {
+        "type": "create",
+        "lines": [
+          [
+            {
+              "template": "{{date:[W]w}}",
+              "fontSize": 3,
+              "bold": true,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "self",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": true
+            }
+          ],
+          [
+            {
+              "template": "{{relative_date}}",
+              "fontSize": 0.7,
+              "bold": false,
+              "italic": false,
+              "color": {
+                "type": "theme",
+                "name": "text-normal"
+              },
+              "background": {
+                "type": "transparent"
+              },
+              "link": "none",
+              "journal": "",
+              "linkDate": "",
+              "addDecorations": false
+            }
+          ]
+        ],
+        "decorateWholeBlock": false,
+        "showAdjacent": "all"
+      },
+      "intervalBlock": {
+        "type": "create",
+        "lines": [],
+        "decorateWholeBlock": false,
+        "showAdjacent": "all"
+      }
+    }
+  }
+}

@@ -11,7 +11,6 @@ import { DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { dayBounds, localDate, summarize, type DayData } from './eod.js';
 import { extractKeys, listBlock, mergeBlocks, readScalar, scalarBlock, type KeyBlock } from './frontmatter.js';
 
-export const weekNotePath = (week: string): string => `500 ♽ Cycles/530 🗓 Weeks/${week}.md`;
 export const WEEK_KEYS = ['completed_count', 'dropped_count', 'projects_dropped_count', 'projects_completed'];
 
 export interface WeekRange { start: string; end: string; source: 'frontmatter' | 'iso-week' }

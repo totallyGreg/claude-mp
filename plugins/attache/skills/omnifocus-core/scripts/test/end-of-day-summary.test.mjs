@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRecord, renderSection, SECTION_HEADING, hasRealSummary } from '../build/eod.js';
 import { summaryForWrite } from '../build/eod-summary.js';
-import { writeDay, dailyNotePath } from '../build/eod-write.js';
+import { writeDay } from '../build/eod-write.js';
 import { summarizeDay, renderSummaryCallout, buildPrompt, promptCharBudget, contextTokens, SUMMARY_SCHEMA, SUMMARY_INSTRUCTIONS, FM_BY } from '../build/eod-summary.js';
 import { sha256, stableSha } from '../build/eod-write.js';
 
@@ -12,13 +12,14 @@ const at = (h, m) => new Date(2026, 11, 20, h, m).toISOString();
 const task = (id, project, h, m, name = 'Task ' + id) => ({ id, name, project, completionDate: at(h, m), tags: [], repeating: false });
 const REC = buildRecord('2026-12-20', { tasks: [task('a1', 'Alpha', 9, 5, 'Ship the `x` build'), task('a2', 'Alpha', 9, 6), task('b1', 'Beta_One', 8, 0)], projects: [], droppedTasks: [], droppedProjects: [] });
 const NOTE = '---\ntags:\n- x\njournal-date: 2026-12-20\nwins: []\n---\n# T\n\n## Notes\n\n---\n## 🌒 Evening Wind Down\n---\n\n# Summary 🏁\n';
-const PATH = dailyNotePath('2026-12-20');
+import { CONFIG, CONFIG_PATH, DAY } from './journals-fixture.mjs';
+const PATH = DAY('2026-12-20');
 const answer = (o) => () => JSON.stringify(o);
 const OK = answer({ headline: 'Alpha and Beta_One moved.', highlights: ['Alpha work finished', 'Beta_One got started'] });
 
 function memoryIO(files) {
   const calls = [];
-  return { calls, files, read: (n) => files[n] ?? null,
+  return { calls, files, read: (n) => (n === CONFIG_PATH ? CONFIG : files[n] ?? null),
     apply(n, content, { base }) { if (sha256(files[n]) !== base && stableSha(files[n]) !== base) throw new Error('drift: changed'); files[n] = content; calls.push(n); },
     createFromTemplate() {} };
 }

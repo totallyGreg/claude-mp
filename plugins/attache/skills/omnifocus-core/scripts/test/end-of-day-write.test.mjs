@@ -7,21 +7,22 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildRecord, sectionBounds, SECTION_HEADING } from '../build/eod.js';
-import { writeDay, dailyNotePath, fixNewDay, sha256, stableSha, previewDay, introducedLint, lintHeader } from '../build/eod-write.js';
+import { writeDay, fixNewDay, sha256, stableSha, previewDay, introducedLint, lintHeader } from '../build/eod-write.js';
 import { renderSection, renderKeys } from '../build/eod.js';
+import { CONFIG, CONFIG_PATH, DAY } from './journals-fixture.mjs';
 
 const at = (h, m) => new Date(2026, 11, 20, h, m).toISOString();
 const task = (id, project, h, m, name = 'Task ' + id) => ({ id, name, project, completionDate: at(h, m), tags: [], repeating: false });
 const REC = buildRecord('2026-12-20', { tasks: [task('a1', 'Alpha, Inc', 9, 5), task('a2', 'Alpha, Inc', 9, 6), task('b1', 'Beta', 8, 0)], projects: [], droppedTasks: [], droppedProjects: [] });
 const NOTE = '---\ntags:\n- x\njournal-date: 2026-12-20\nwins: []\n---\n# T\n\n## Notes\n\n---\n## 🌒 Evening Wind Down\n---\n\n# Summary 🏁\n> [!Summary] `=this.wins`\n';
-const PATH = dailyNotePath('2026-12-20');
+const PATH = DAY('2026-12-20');
 
 // A stand-in for vault-write: whole-file or section replace, refuses a stale base.
 function memoryIO(files) {
   const calls = [];
   return {
     calls, files,
-    read: (n) => files[n] ?? null,
+    read: (n) => (n === CONFIG_PATH ? CONFIG : files[n] ?? null),
     apply(n, content, { base, section }) {
       if (sha256(files[n]) !== base && stableSha(files[n]) !== base) throw new Error('vault-write apply failed: {"error": "drift: changed since --base"}');
       if (section) {
@@ -82,7 +83,7 @@ test('--create makes the note and fixes the template dates for a past day', () =
   const io = memoryIO({}); io.createFromTemplate = (n) => { io.files[n] = tpl; };
   const rec = buildRecord('2026-03-05', { tasks: [] });
   const r = writeDay(io, rec, { create: true, vault: 'Notes' });
-  const t = io.files[dailyNotePath('2026-03-05')];
+  const t = io.files[DAY('2026-03-05')];
   assert.equal(r.created, true);
   assert.ok(t.includes('journal-date: 2026-03-05') && t.includes('Month: "[[2026-03|March]]"') && t.includes('Quarter: "[[2026Q1]]"') && t.includes('Year: "[[2026]]"'));
   assert.ok(t.includes('[[2026-03-04|Yesterday]] <=> [[2026-03-06|Tomorrow]]'));
@@ -96,6 +97,7 @@ test('real vault-write: two writes leave one copy; commas in names; section repl
   const dir = join(root, '500 ♽ Cycles', '520 🌄 Days', '2026');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '2026-12-20.md'), NOTE);
+  mkdirSync(join(root, '.obsidian/plugins/journals'), { recursive: true }); writeFileSync(join(root, CONFIG_PATH), CONFIG);
   writeFileSync(join(root, 'local.md'), `vault_path: ${root}\ncurator_write_zones: 500 ♽ Cycles\n`);
   const env = { ...process.env, ARCHIVIST_LOCAL_MD: join(root, 'local.md'), XDG_STATE_HOME: join(root, 'state'),
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgsign', GIT_CONFIG_VALUE_0: 'false', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
@@ -174,7 +176,7 @@ const bump = (t) => t.replace(/^date modified:.*$/m, 'date modified: 2026-12-20T
 test('a date-modified bump after the read does not refuse the write: one call, one run', () => {
   const io = memoryIO({ [PATH]: STAMPED });
   const read = io.read; let first = true;
-  io.read = (n) => { const t = read(n); if (first) { first = false; io.files[n] = bump(io.files[n]); } return t; }; // Obsidian saves right after our read
+  io.read = (n) => { const t = read(n); if (first && n === PATH) { first = false; io.files[n] = bump(io.files[n]); } return t; }; // Obsidian saves right after our read
   const r = writeDay(io, REC, { create: false, vault: 'x' });
   assert.deepEqual(r.wrote, ['frontmatter', 'section']);
   assert.equal(io.calls.length, 1);
@@ -201,6 +203,7 @@ test('real vault-write with a Linter date-modified rule: the first run lands, th
   mkdirSync(dir, { recursive: true }); mkdirSync(join(root, '.obsidian/plugins/obsidian-linter'), { recursive: true });
   writeFileSync(join(root, '.obsidian/plugins/obsidian-linter/data.json'), JSON.stringify({ ruleConfigs: { 'yaml-timestamp': { enabled: true, 'date-modified': true, format: 'YYYY-MM-DDTHH:mm:ssZ' } } }));
   writeFileSync(join(dir, '2026-12-20.md'), STAMPED);
+  mkdirSync(join(root, '.obsidian/plugins/journals'), { recursive: true }); writeFileSync(join(root, CONFIG_PATH), CONFIG);
   writeFileSync(join(root, 'local.md'), `vault_path: ${root}\ncurator_write_zones: 500 ♽ Cycles\n`);
   const env = { ...process.env, ARCHIVIST_LOCAL_MD: join(root, 'local.md'), XDG_STATE_HOME: join(root, 'state'),
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'commit.gpgsign', GIT_CONFIG_VALUE_0: 'false', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };

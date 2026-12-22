@@ -10,7 +10,6 @@
 import { DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
 import { dayBounds, localDate, summarize } from './eod.js';
 import { extractKeys, listBlock, mergeBlocks, readScalar, scalarBlock } from './frontmatter.js';
-export const weekNotePath = (week) => `500 ♽ Cycles/530 🗓 Weeks/${week}.md`;
 export const WEEK_KEYS = ['completed_count', 'dropped_count', 'projects_dropped_count', 'projects_completed'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (y, m, d) => new Date(y, m - 1, d);
