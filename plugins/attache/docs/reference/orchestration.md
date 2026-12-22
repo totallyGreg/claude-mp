@@ -49,7 +49,7 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
 - for vault work, no shell inside the vault folder: no `cd` into it, no interpreter or `sed`/`cut` run
   against its files, even read-only. The archivist guard asks the user to confirm every such command as a direct write.
   Read with the Read and Grep tools or a standalone `obsidian read/search/base:query`; write only with
-  `vault-write apply`, one call per file;
+  `vault-write apply`, one call per file (the architect also uses Write/Edit for structure in its zones);
 - the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
   and before each commit, and the report contract below.
 
