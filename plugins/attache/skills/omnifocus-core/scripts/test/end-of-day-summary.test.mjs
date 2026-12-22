@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRecord, renderSection, SECTION_HEADING } from '../build/eod.js';
 import { writeDay, dailyNotePath } from '../build/eod-write.js';
-import { summarizeDay, renderSummaryCallout, buildPrompt, promptCharBudget, contextTokens, SUMMARY_SCHEMA, FM_BY } from '../build/eod-summary.js';
+import { summarizeDay, renderSummaryCallout, buildPrompt, promptCharBudget, contextTokens, SUMMARY_SCHEMA, SUMMARY_INSTRUCTIONS, FM_BY } from '../build/eod-summary.js';
 import { sha256, stableSha } from '../build/eod-write.js';
 
 const at = (h, m) => new Date(2026, 11, 20, h, m).toISOString();
@@ -13,7 +13,7 @@ const REC = buildRecord('2026-12-20', { tasks: [task('a1', 'Alpha', 9, 5, 'Ship 
 const NOTE = '---\ntags:\n- x\njournal-date: 2026-12-20\nwins: []\n---\n# T\n\n## Notes\n\n---\n## 🌒 Evening Wind Down\n---\n\n# Summary 🏁\n';
 const PATH = dailyNotePath('2026-12-20');
 const answer = (o) => () => JSON.stringify(o);
-const OK = answer({ headline: 'Alpha and Beta_One moved.', highlights: ['Alpha: Task a2', 'Beta_One: Task b1'] });
+const OK = answer({ headline: 'Alpha and Beta_One moved.', highlights: ['Alpha work finished', 'Beta_One got started'] });
 
 function memoryIO(files) {
   const calls = [];
@@ -24,7 +24,7 @@ function memoryIO(files) {
 
 test('an answer becomes the callout: header, headline, highlights, names escaped', () => {
   const c = renderSummaryCallout(summarizeDay(REC, OK));
-  assert.equal(c, `> [!ai]- Summary · by: ${FM_BY}\n> Alpha and Beta_One moved.\n> - Alpha: Task a2\n> - Beta_One: Task b1`);
+  assert.equal(c, `> [!ai]- Summary · by: ${FM_BY}\n> Alpha and Beta_One moved.\n> - Alpha work finished\n> - Beta_One got started`);
   const md = renderSummaryCallout({ ok: true, summary: { headline: 'See [[x]] *now*', highlights: ['a\nb #tag'] } });
   assert.equal(md.split('\n').slice(1).join('\n'), '> See \\[\\[x\\]\\] \\*now\\*\n> - a b \\#tag');
 });
@@ -135,4 +135,22 @@ test('the section renders the new callout ahead of Closed today, other preamble 
   const out = renderSection(REC, existing, '> [!ai]- Summary · by: X\n> new');
   assert.ok(out.indexOf('> new') < out.indexOf('A human line.') && out.indexOf('A human line.') < out.indexOf('### Closed today'));
   assert.ok(!out.includes('> old'));
+});
+
+test('post-check: a highlight equal to a task title (case-insensitive, "Next session:" stripped) is dropped; the headline stays', () => {
+  const rec = buildRecord('2026-12-20', { tasks: [task('a', 'Alpha', 9, 0, 'Next session: Build the flat layout'), task('b', 'Alpha', 9, 1, 'Fix the parser.'), task('c', 'Beta', 9, 2, 'Other')], projects: [], droppedTasks: [], droppedProjects: [] });
+  const r = summarizeDay(rec, answer({ headline: 'Alpha moved.', highlights: ['build the FLAT layout', 'Alpha: Fix the parser', 'Next session: Other', 'The parser and layout work landed'] }));
+  assert.deepEqual(r.summary.highlights, ['The parser and layout work landed']);
+  const all = summarizeDay(rec, answer({ headline: 'Alpha moved.', highlights: ['Fix the parser'] }));
+  assert.equal(all.ok, true);
+  assert.equal(all.summary.headline, 'Alpha moved.');
+  assert.deepEqual(all.summary.highlights, []);
+  assert.match(renderSummaryCallout(all), /^> \[!ai\]- Summary · by: Apple Foundation Models\n> Alpha moved\.$/);
+});
+
+test('the prompt shows task titles without "Next session:" and the instructions carry an example', () => {
+  const rec = buildRecord('2026-12-20', { tasks: [task('a', 'Alpha', 9, 0, 'Next session: Build the flat layout')], projects: [], droppedTasks: [], droppedProjects: [] });
+  assert.match(buildPrompt(rec).prompt, /- Alpha: Build the flat layout/);
+  assert.ok(!/Next session/.test(buildPrompt(rec).prompt));
+  assert.match(SUMMARY_INSTRUCTIONS, /Example answer/);
 });

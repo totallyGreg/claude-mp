@@ -24,9 +24,12 @@ export const SUMMARY_SCHEMA = {
 } as const;
 
 export const SUMMARY_INSTRUCTIONS =
-  'You summarize one day of completed work from the record you are given. Use only what the record says: ' +
-  'never add tasks, projects, counts, reasons or plans. Copy project and task names exactly as written. ' +
-  'headline: one plain sentence. highlights: at most three, each naming a project or task from the record.';
+  'You write the summary line of a day from the record of what was completed. Use only what the record says: ' +
+  'never add tasks, projects, counts, reasons or plans. Copy project names exactly as written.\n' +
+  'headline: one plain sentence on what the day was mostly about, as an outcome. Never a list of project names.\n' +
+  'highlights: at most three outcomes that group several tasks or say what changed. Write your own words: never copy a task title, never start with "Next session:".\n' +
+  'Example record: Tasks completed: 4. Tasks per project: Garden shed 3, Inbox 1. Tasks: Garden shed: Next session: cut the roof panels to size; Garden shed: Buy screws and hinges; Garden shed: Paint the door frame; Inbox: Reply to the council letter.\n' +
+  'Example answer: {"headline":"Mostly Garden shed: the materials were bought and the panels and door frame prepared.","highlights":["The roof panels were cut and the door frame painted","Screws and hinges were bought","The council letter was answered"]}';
 
 export interface FmSummary { headline: string; highlights: string[] }
 export type SummaryResult = { ok: true; summary: FmSummary } | { ok: false; error: string };
@@ -62,9 +65,9 @@ export function buildPrompt(rec: EodRecord, charBudget: number = promptCharBudge
   ].join('\n');
   const tasksHead = 'Completed tasks (project: task):';
   const share = Math.max(0, charBudget - head.length - tasksHead.length - 120);
-  const kept = boundList(rec.closed, (c) => `- ${c.project}: ${c.task}`, (c) => perProject.get(c.project) ?? 0, share);
+  const kept = boundList(rec.closed, (c) => `- ${c.project}: ${stripNext(c.task)}`, (c) => perProject.get(c.project) ?? 0, share);
   const omitted = rec.closed.length - kept.length;
-  const lines = [head, tasksHead, ...kept.map((c) => `- ${c.project}: ${c.task}`)];
+  const lines = [head, tasksHead, ...kept.map((c) => `- ${c.project}: ${stripNext(c.task)}`)];
   if (omitted) lines.push(`(${omitted} more completed tasks are not listed; they are counted above.)`);
   return { prompt: lines.join('\n'), omitted };
 }
@@ -81,9 +84,10 @@ export function summarizeDay(rec: EodRecord, run: FmRunner = runFm): SummaryResu
   try {
     const j = JSON.parse(out) as Partial<FmSummary>;
     const headline = typeof j.headline === 'string' ? oneLine(j.headline) : '';
-    const highlights = (Array.isArray(j.highlights) ? j.highlights : []).filter((h): h is string => typeof h === 'string' && oneLine(h) !== '').map(oneLine).slice(0, 3);
+    const highlights = (Array.isArray(j.highlights) ? j.highlights : []).filter((h): h is string => typeof h === 'string' && oneLine(h) !== '').map(oneLine);
+    const own = dropCopiedHighlights(highlights, rec).slice(0, 3);
     if (!headline) return { ok: false, error: 'fm answered without a headline' };
-    return { ok: true, summary: { headline, highlights } };
+    return { ok: true, summary: { headline, highlights: own } };
   } catch { return { ok: false, error: 'fm did not answer with JSON: ' + oneLine(out).slice(0, 120) }; }
 }
 
@@ -99,6 +103,17 @@ export const runFm: FmRunner = ({ instructions, prompt, schema }) => {
     return r.stdout;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 };
+
+/** Task titles as the model should see them: the "Next session:" prefix is noise, not content. */
+export const stripNext = (s: string): string => s.replace(/^\s*next session\s*:\s*/i, '');
+const key = (s: string): string => oneLine(stripNext(s)).toLowerCase().replace(/[.\s]+$/, '');
+
+/** Post-check: drop highlights that only repeat a closed task's title (case-insensitive, "Next session:" stripped), with or without the project in front. The headline always stays. */
+export function dropCopiedHighlights(highlights: string[], rec: EodRecord): string[] {
+  const copies = new Set<string>();
+  for (const c of rec.closed) { copies.add(key(c.task)); copies.add(key(`${c.project}: ${c.task}`)); }
+  return highlights.filter((h) => !copies.has(key(h)));
+}
 
 const quote = (line: string): string => (line.trim() === '' ? '>' : '> ' + line);
 
