@@ -1409,26 +1409,33 @@ function listNeglectedProjects(args: OfoArgs): OfoResult {
 }
 
 /**
- * listRecentlyCompleted — tasks completed since the given date.
+ * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
+ * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
  */
 function listRecentlyCompleted(args: OfoArgs): OfoResult {
   const sinceDateStr = args['sinceDate'] as string | undefined;
+  const untilDateStr = args['untilDate'] as string | undefined;
   const groupByTag = args['groupByTag'] as boolean | undefined;
+  const includeProjects = args['includeProjects'] as boolean | undefined;
   const limit = (args['limit'] as number) || 200;
-  const since = sinceDateStr ? new Date(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
+  const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 7 * 86400000);
+  const until = untilDateStr ? parseDate(untilDateStr) : null;
 
   const results: any[] = [];
   flattenedTasks.forEach(function(t: Task) {
     if (results.length >= limit) return;
+    if (t.project) return;
     if (t.taskStatus !== Task.Status.Completed) return;
     if (!t.completionDate || t.completionDate < since) return;
+    if (until && t.completionDate >= until) return;
     results.push({
       id: t.id.primaryKey,
       name: t.name,
       project: t.containingProject ? t.containingProject.name : null,
       completionDate: t.completionDate.toISOString(),
-      tags: t.tags.map(function(tag: Tag) { return tag.name; })
+      tags: t.tags.map(function(tag: Tag) { return tag.name; }),
+      repeating: !!t.repetitionRule
     });
   });
 
@@ -1447,7 +1454,63 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
     });
     return { success: true, since: since.toISOString(), count: results.length, grouped: grouped };
   }
-  return { success: true, since: since.toISOString(), count: results.length, tasks: results };
+  const out: OfoResult = { success: true, since: since.toISOString(), count: results.length, tasks: results };
+  if (includeProjects) {
+    const projects: any[] = [];
+    flattenedProjects.forEach(function(p: Project) {
+      if (!p.completionDate || p.completionDate < since) return;
+      if (until && p.completionDate >= until) return;
+      projects.push({
+        id: p.id.primaryKey,
+        name: p.name,
+        completionDate: p.completionDate.toISOString(),
+        folder: p.parentFolder ? p.parentFolder.name : null
+      });
+    });
+    out['projects'] = projects;
+  }
+  return out;
+}
+
+/**
+ * listDropped — tasks and projects dropped in [sinceDate, untilDate) by their own dropDate.
+ * A task dropped only because its project or folder was dropped has no dropDate of its own and is left out.
+ */
+function listDropped(args: OfoArgs): OfoResult {
+  const sinceDateStr = args['sinceDate'] as string | undefined;
+  const untilDateStr = args['untilDate'] as string | undefined;
+  const limit = (args['limit'] as number) || 1000;
+  const since = sinceDateStr ? parseDate(sinceDateStr) : new Date(Date.now() - 86400000);
+  const until = untilDateStr ? parseDate(untilDateStr) : null;
+  const inWindow = function(d: Date | null): boolean {
+    return !!d && d >= since && (!until || d < until);
+  };
+
+  const tasks: any[] = [];
+  flattenedTasks.forEach(function(t: Task) {
+    if (tasks.length >= limit) return;
+    if (t.project) return;
+    if (!inWindow(t.dropDate)) return;
+    tasks.push({
+      id: t.id.primaryKey,
+      name: t.name,
+      project: t.containingProject ? t.containingProject.name : null,
+      dropDate: (t.dropDate as Date).toISOString(),
+      tags: t.tags.map(function(tag: Tag) { return tag.name; }),
+      repeating: !!t.repetitionRule
+    });
+  });
+  const projects: any[] = [];
+  flattenedProjects.forEach(function(p: Project) {
+    if (!inWindow(p.dropDate)) return;
+    projects.push({
+      id: p.id.primaryKey,
+      name: p.name,
+      dropDate: (p.dropDate as Date).toISOString(),
+      folder: p.parentFolder ? p.parentFolder.name : null
+    });
+  });
+  return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };
 }
 
 /**
@@ -1995,6 +2058,7 @@ function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
     case 'ofo-list-someday-maybe':       return listSomedayMaybe(args);
     case 'ofo-list-neglected-projects':  return listNeglectedProjects(args);
     case 'ofo-list-recently-completed':  return listRecentlyCompleted(args);
+    case 'ofo-list-dropped':             return listDropped(args);
     case 'ofo-list-projects-for-review': return listProjectsForReview(args);
     // D6.2 — project lifecycle
     case 'ofo-mark-project-reviewed':    return markProjectReviewed(args);

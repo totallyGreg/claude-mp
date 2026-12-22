@@ -84,6 +84,7 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.listSomedayMaybe = listSomedayMaybe;
   lib.listNeglectedProjects = listNeglectedProjects;
   lib.listRecentlyCompleted = listRecentlyCompleted;
+  lib.listDropped = listDropped;
   lib.listProjectsForReview = listProjectsForReview;
   // D6.2 — Project lifecycle
   lib.markProjectReviewed = markProjectReviewed;

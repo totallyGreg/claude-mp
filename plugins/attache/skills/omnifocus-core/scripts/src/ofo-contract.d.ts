@@ -38,6 +38,7 @@ declare type OfoAction =
   | 'ofo-list-someday-maybe'
   | 'ofo-list-neglected-projects'
   | 'ofo-list-recently-completed'
+  | 'ofo-list-dropped'
   | 'ofo-list-projects-for-review'
   // D6.2 — Project lifecycle
   | 'ofo-mark-project-reviewed'

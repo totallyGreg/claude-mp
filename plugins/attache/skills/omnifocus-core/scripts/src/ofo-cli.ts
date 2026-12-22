@@ -991,7 +991,12 @@ Commands:
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
-  completed --since <date> [--by-tag]   Tasks completed since date; optional grouping by tag (gtd-coach "what did you accomplish?")
+  completed --since <date> [--until <date>] [--by-tag] [--projects] [--exclude-routine [--exclude-tag NAME]]
+                                    Tasks completed since date (before --until, exclusive); --by-tag groups by tag (gtd-coach "what did you accomplish?");
+                                    --projects adds the projects completed in the window; --exclude-routine drops tasks tagged Maintain🔁.
+                                    A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
+  dropped [--since <date>] [--until <date>]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
+                                    dropDate is in the window: tasks dropped via their project or folder are left out.
   folders [--with-projects]         Folder hierarchy as tree; optionally include projects under each folder
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
@@ -1413,15 +1418,43 @@ function cmdProject(args: string[]): void {
 
 function cmdCompleted(args: string[]): void {
   let since: string | null = null;
-  let byTag = false;
+  let until: string | null = null;
+  let byTag = false, withProjects = false, routineOut = false;
+  let excludeTag = DEFAULT_EXCLUDE_TAG;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--since') since = args[++i] || null;
-    else if (args[i] === '--by-tag') byTag = true;
+    switch (args[i]) {
+      case '--since':           since = args[++i] || null; break;
+      case '--until':           until = args[++i] || null; break;
+      case '--by-tag':          byTag = true; break;
+      case '--projects':        withProjects = true; break;
+      case '--exclude-routine': routineOut = true; break;
+      case '--exclude-tag':     excludeTag = args[++i] || DEFAULT_EXCLUDE_TAG; break;
+      default: die('Unknown flag: ' + args[i]);
+    }
   }
   const payload: Record<string, unknown> = {};
   if (since) payload['sinceDate'] = since;
+  if (until) payload['untilDate'] = until;
   if (byTag) payload['groupByTag'] = true;
-  runAction('ofo-list-recently-completed', payload);
+  if (withProjects) payload['includeProjects'] = true;
+  if (!routineOut) { runAction('ofo-list-recently-completed', payload); return; }
+  const r = JSON.parse(runActionCapture('ofo-list-recently-completed', payload));
+  if (Array.isArray(r.tasks)) { r.tasks = excludeRoutine(r.tasks, excludeTag); r.count = r.tasks.length; }
+  process.stdout.write(JSON.stringify(r));
+}
+
+function cmdDropped(args: string[]): void {
+  let since: string | null = null;
+  let until: string | null = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--since') since = args[++i] || null;
+    else if (args[i] === '--until') until = args[++i] || null;
+    else die('Unknown flag: ' + args[i]);
+  }
+  const payload: Record<string, unknown> = {};
+  if (since) payload['sinceDate'] = since;
+  if (until) payload['untilDate'] = until;
+  runAction('ofo-list-dropped', payload);
 }
 
 function cmdFolders(args: string[]): void {
@@ -1474,6 +1507,7 @@ switch (command) {
   case 'projects':              cmdProjects(commandArgs); break;
   case 'project':               cmdProject(commandArgs); break;
   case 'completed':             cmdCompleted(commandArgs); break;
+  case 'dropped':               cmdDropped(commandArgs); break;
   case 'folders':               cmdFolders(commandArgs); break;
   case 'folder':                cmdFolder(commandArgs); break;
   case 'system-map':            cmdSystemMap(commandArgs); break;
