@@ -26,9 +26,9 @@ test('items without tags are kept', () => {
   assert.equal(isRoutine({ name: 'n' }), false);
 });
 
-test('default routine tag is Routine🔁; Maintain🔁 is upkeep work and stays', () => {
+test('default routine tag is Routine🔁; Maintain👷 is upkeep work and stays', () => {
   assert.equal(DEFAULT_EXCLUDE_TAG, 'Routine🔁');
-  assert.equal(isRoutine({ name: 'n', tags: ['Maintain🔁'] }), false);
+  assert.equal(isRoutine({ name: 'n', tags: ['Maintain👷'] }), false);
 });
 
 test('several exclusion tags', () => {
@@ -36,8 +36,14 @@ test('several exclusion tags', () => {
 });
 
 test('missing routine tag: one warning line each, nothing else', () => {
-  const known = tagNames([{ name: 'Mindset', children: [{ name: 'Maintain🔁', children: [] }] }, { name: 'Other' }]);
-  assert.deepEqual(known, ['Mindset', 'Maintain🔁', 'Other']);
+  const known = tagNames([{ name: 'Mindset', children: [{ name: 'Maintain👷', children: [] }] }, { name: 'Other' }]);
+  assert.deepEqual(known, ['Mindset', 'Maintain👷', 'Other']);
   assert.deepEqual(missingTagWarnings(known, 'Routine🔁'), ['routine tag Routine🔁 not found; nothing excluded']);
   assert.deepEqual(missingTagWarnings([...known, 'Routine🔁'], 'Routine🔁'), []);
+});
+
+test('a project copy is routine when its live project carries the tag, even if the copy does not', () => {
+  assert.equal(isRoutine({ name: 'Begin the day', tags: ['Maintain👷'], liveTags: ['Morning🕘', 'Routine🔁', 'Maintain👷'] }), true);
+  assert.equal(isRoutine({ name: 'Taxes', tags: ['Maintain👷'], liveTags: ['Maintain👷'] }), false, 'untagged live project: copy stays listed');
+  assert.equal(isRoutine({ name: 'One-off', tags: [] }), false, 'a non-copy has no liveTags and is unaffected');
 });

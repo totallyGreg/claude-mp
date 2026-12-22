@@ -20,7 +20,7 @@ function load(tasks, projects) {
     flattenedTasks: { forEach: (f) => tasks.forEach(f) },
     flattenedProjects: { forEach: (f) => projects.forEach(f) },
     Task: { Status: { Completed: 'Completed', Dropped: 'Dropped' } },
-    Project: { Status: { Active: 'Active', Done: 'Done', Dropped: 'Dropped' } },
+    Project: { Status: { Active: 'Active', Done: 'Done', Dropped: 'Dropped' }, byIdentifier: (id) => projects.find((p) => p.id.primaryKey === id) ?? null },
   };
   return new Function(...Object.keys(env), js + '\n;return { dispatch };')(...Object.values(env)).dispatch;
 }
@@ -67,4 +67,23 @@ test('dropped lists tasks with their own drop date and projects dropped in the w
   assert.deepEqual(r.tasks.map((t) => t.id), ['d1']);
   assert.deepEqual(r.tasks[0], { id: 'd1', name: 'dropped direct', project: 'P', dropDate: '2026-12-20T21:00:00.000Z', tags: [], repeating: false });
   assert.deepEqual(r.projects.map((p) => p.id), ['p3']);
+});
+
+test('a completed or dropped copy of a repeating project carries its live project\'s tags; non-copies and orphans do not', () => {
+  const ps = [
+    proj({ id: 'live', name: 'Begin the day', tags: ['Routine🔁', 'Maintain👷'] }),
+    proj({ id: 'live.535', name: 'Begin the day', done: D('2026-12-20T08:00:00Z'), tags: ['Maintain👷'] }),
+    proj({ id: 'tax', name: 'Taxes', tags: ['Maintain👷'] }),
+    proj({ id: 'tax.7', name: 'Taxes', done: D('2026-12-20T09:00:00Z'), tags: ['Maintain👷'] }),
+    proj({ id: 'gone.3', name: 'Orphan', done: D('2026-12-20T10:00:00Z') }),
+    proj({ id: 'plain', name: 'Plain', done: D('2026-12-20T11:00:00Z') }),
+    proj({ id: 'live.536', name: 'Begin the day', drop: D('2026-12-20T12:00:00Z') }),
+  ];
+  const d = load([], ps);
+  const done = Object.fromEntries(d({ action: 'ofo-list-recently-completed', includeProjects: true, ...DAY }).projects.map((p) => [p.id, p]));
+  assert.deepEqual(done['live.535'].liveTags, ['Routine🔁', 'Maintain👷']);
+  assert.deepEqual(done['tax.7'].liveTags, ['Maintain👷']);
+  assert.equal('liveTags' in done['gone.3'], false);
+  assert.equal('liveTags' in done['plain'], false);
+  assert.deepEqual(d({ action: 'ofo-list-dropped', ...DAY }).projects[0].liveTags, ['Routine🔁', 'Maintain👷']);
 });

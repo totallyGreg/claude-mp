@@ -1557,6 +1557,23 @@ function listNeglectedProjects(args) {
     return { success: true, daysSinceModified: daysSinceModified, count: results.length, projects: results };
 }
 /**
+ * liveTagNames — the tag names of the live project behind a completed or dropped copy of a repeating project.
+ * OmniFocus names such a copy `<liveId>.<digits>` and freezes its tags at completion time. Undefined when the
+ * id has no such suffix, or the live project is gone.
+ */
+function liveTagNames(p) {
+    const m = /^(.+)\.\d+$/.exec(p.id.primaryKey);
+    if (!m)
+        return undefined;
+    const live = Project.byIdentifier(m[1]);
+    return live ? live.tags.map(function (tag) { return tag.name; }) : undefined;
+}
+/** `{ liveTags }` for a project copy, nothing otherwise. */
+function liveTagsField(p) {
+    const t = liveTagNames(p);
+    return t ? { liveTags: t } : {};
+}
+/**
  * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
  * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
@@ -1620,7 +1637,8 @@ function listRecentlyCompleted(args) {
                 name: p.name,
                 completionDate: p.completionDate.toISOString(),
                 folder: p.parentFolder ? p.parentFolder.name : null,
-                tags: p.tags.map(function (tag) { return tag.name; })
+                tags: p.tags.map(function (tag) { return tag.name; }),
+                ...liveTagsField(p)
             });
         });
         out['projects'] = projects;
@@ -1666,7 +1684,8 @@ function listDropped(args) {
             name: p.name,
             dropDate: p.dropDate.toISOString(),
             folder: p.parentFolder ? p.parentFolder.name : null,
-            tags: p.tags.map(function (tag) { return tag.name; })
+            tags: p.tags.map(function (tag) { return tag.name; }),
+            ...liveTagsField(p)
         });
     });
     return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };

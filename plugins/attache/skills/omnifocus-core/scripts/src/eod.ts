@@ -17,9 +17,9 @@ const SEP = '·'; // U+00B7
 
 interface Item { id: string; name: string; project?: string | null; tags?: string[]; repeating?: boolean }
 export interface DoneTask extends Item { completionDate: string }
-export interface DoneProject { id: string; name: string; completionDate: string; tags?: string[] }
+export interface DoneProject { id: string; name: string; completionDate: string; tags?: string[]; liveTags?: string[] }
 export interface DroppedTask extends Item { dropDate: string }
-export interface DroppedProject { id: string; name: string; dropDate: string; tags?: string[] }
+export interface DroppedProject { id: string; name: string; dropDate: string; tags?: string[]; liveTags?: string[] }
 
 /** What OmniFocus said about the day. A field left undefined means "could not be read": its keys stay absent. */
 export interface DayData {
@@ -54,7 +54,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const plural = (n: number): string => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 
 /** Routine work: carries the routine tag (Routine🔁; tag only, a repeat rule alone does not count). Not part of the day's history. */
-function routine(i: { name: string; tags?: string[] }, tag: string | string[]): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
+function routine(i: { name: string; tags?: string[]; liveTags?: string[] }, tag: string | string[]): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [], ...(i.liveTags ? { liveTags: i.liveTags } : {}) }, tag); }
 
 /** The counts and lists both the day and the week report, routine work out, a completed project counted once (as a project). */
 export interface Summary {

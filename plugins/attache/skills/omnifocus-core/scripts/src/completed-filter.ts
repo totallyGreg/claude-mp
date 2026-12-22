@@ -11,18 +11,20 @@ export interface CompletedItem {
   name: string;
   project?: string | null;
   tags?: string[];
+  /** Tags of the live project behind a completed or dropped copy of a repeating project (id `<live>.<n>`). */
+  liveTags?: string[];
 }
 
-/** Marks recurring checklists. Maintain🔁 is upkeep work (a key rotation) and belongs in history. */
+/** Marks recurring checklists. Maintain👷 is upkeep work (a key rotation) and belongs in history. */
 export const DEFAULT_EXCLUDE_TAG = 'Routine🔁';
 
 type Tags = string | string[];
 const asList = (t: Tags): string[] => (Array.isArray(t) ? t : [t]);
 
-/** True for routine work: carries any exclusion tag. */
+/** True for routine work: carries any exclusion tag, itself or through its live project. */
 export function isRoutine(t: CompletedItem, excludeTag: Tags = DEFAULT_EXCLUDE_TAG): boolean {
   const wanted = asList(excludeTag);
-  return (t.tags || []).some((x) => wanted.includes(x));
+  return [...(t.tags || []), ...(t.liveTags || [])].some((x) => wanted.includes(x));
 }
 
 /** Drop routine items. */

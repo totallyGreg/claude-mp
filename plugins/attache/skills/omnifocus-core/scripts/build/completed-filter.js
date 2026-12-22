@@ -5,13 +5,13 @@
  * Filters by tag only. A repeat rule alone is not a signal: repeating clones have their
  * own ids, and real work (a 30-day key expiry) repeats too.
  */
-/** Marks recurring checklists. Maintain🔁 is upkeep work (a key rotation) and belongs in history. */
+/** Marks recurring checklists. Maintain👷 is upkeep work (a key rotation) and belongs in history. */
 export const DEFAULT_EXCLUDE_TAG = 'Routine🔁';
 const asList = (t) => (Array.isArray(t) ? t : [t]);
-/** True for routine work: carries any exclusion tag. */
+/** True for routine work: carries any exclusion tag, itself or through its live project. */
 export function isRoutine(t, excludeTag = DEFAULT_EXCLUDE_TAG) {
     const wanted = asList(excludeTag);
-    return (t.tags || []).some((x) => wanted.includes(x));
+    return [...(t.tags || []), ...(t.liveTags || [])].some((x) => wanted.includes(x));
 }
 /** Drop routine items. */
 export function excludeRoutine(items, excludeTag = DEFAULT_EXCLUDE_TAG) {

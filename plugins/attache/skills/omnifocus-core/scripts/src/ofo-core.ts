@@ -1409,6 +1409,24 @@ function listNeglectedProjects(args: OfoArgs): OfoResult {
 }
 
 /**
+ * liveTagNames — the tag names of the live project behind a completed or dropped copy of a repeating project.
+ * OmniFocus names such a copy `<liveId>.<digits>` and freezes its tags at completion time. Undefined when the
+ * id has no such suffix, or the live project is gone.
+ */
+function liveTagNames(p: Project): string[] | undefined {
+  const m = /^(.+)\.\d+$/.exec(p.id.primaryKey);
+  if (!m) return undefined;
+  const live = Project.byIdentifier(m[1] as string);
+  return live ? live.tags.map(function(tag: Tag) { return tag.name; }) : undefined;
+}
+
+/** `{ liveTags }` for a project copy, nothing otherwise. */
+function liveTagsField(p: Project): { liveTags?: string[] } {
+  const t = liveTagNames(p);
+  return t ? { liveTags: t } : {};
+}
+
+/**
  * listRecentlyCompleted — tasks completed since the given date (and before `untilDate`, if given).
  * Optionally groups results by tag for "What did I accomplish?" reports.
  * `includeProjects` adds the projects completed in the same window. Project root tasks are not tasks.
@@ -1465,7 +1483,8 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
         name: p.name,
         completionDate: p.completionDate.toISOString(),
         folder: p.parentFolder ? p.parentFolder.name : null,
-        tags: p.tags.map(function(tag: Tag) { return tag.name; })
+        tags: p.tags.map(function(tag: Tag) { return tag.name; }),
+        ...liveTagsField(p)
       });
     });
     out['projects'] = projects;
@@ -1509,7 +1528,8 @@ function listDropped(args: OfoArgs): OfoResult {
       name: p.name,
       dropDate: (p.dropDate as Date).toISOString(),
       folder: p.parentFolder ? p.parentFolder.name : null,
-      tags: p.tags.map(function(tag: Tag) { return tag.name; })
+      tags: p.tags.map(function(tag: Tag) { return tag.name; }),
+      ...liveTagsField(p)
     });
   });
   return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };
