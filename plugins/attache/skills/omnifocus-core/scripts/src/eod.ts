@@ -16,9 +16,9 @@ const SEP = '·'; // U+00B7
 
 interface Item { id: string; name: string; project?: string | null; tags?: string[]; repeating?: boolean }
 export interface DoneTask extends Item { completionDate: string }
-export interface DoneProject { id: string; name: string; completionDate: string }
+export interface DoneProject { id: string; name: string; completionDate: string; tags?: string[] }
 export interface DroppedTask extends Item { dropDate: string }
-export interface DroppedProject { id: string; name: string; dropDate: string }
+export interface DroppedProject { id: string; name: string; dropDate: string; tags?: string[] }
 
 /** What OmniFocus said about the day. A field left undefined means "could not be read": its keys stay absent. */
 export interface DayData {
@@ -52,10 +52,11 @@ const localTime = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes(
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const plural = (n: number): string => `${n} ${n === 1 ? 'task' : 'tasks'}`;
 
-/** Routine work: tagged Maintain🔁 (tag only: a repeat rule alone does not count). Not part of the day's history. */
-function routine(i: Item, tag: string): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
+/** Routine work: carries the routine tag (Routine🔁; tag only, a repeat rule alone does not count). Not part of the day's history. */
+function routine(i: { name: string; tags?: string[] }, tag: string | string[]): boolean { return isRoutine({ name: i.name, tags: i.tags ?? [] }, tag); }
 
-export function buildRecord(date: string, data: DayData, excludeTag: string = DEFAULT_EXCLUDE_TAG): EodRecord {
+export function buildRecord(date: string, data: DayData, excludeTag: string | string[] = DEFAULT_EXCLUDE_TAG): EodRecord {
+  const projects = data.projects?.filter((p) => !routine(p, excludeTag));
   const doneProjectIds = new Set((data.projects ?? []).map((p) => p.id));
   const tasks = data.tasks
     .filter((t) => !routine(t, excludeTag) && !doneProjectIds.has(t.id))
@@ -67,13 +68,13 @@ export function buildRecord(date: string, data: DayData, excludeTag: string = DE
   const wins = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([p, n]) => `${oneLine(p)} ${SEP} ${plural(n)}`);
 
   const rec: EodRecord = { date, wins, completed_count: closed.length, closed };
-  if (data.projects) {
-    rec.projects_completed = [...data.projects]
+  if (projects) {
+    rec.projects_completed = [...projects]
       .sort((a, b) => a.completionDate.localeCompare(b.completionDate))
       .map((p) => `${localDate(new Date(p.completionDate))} ${SEP} ${oneLine(p.name)}`);
   }
   if (data.droppedTasks) rec.dropped_count = data.droppedTasks.filter((t) => !routine(t, excludeTag)).length;
-  if (data.droppedProjects) rec.projects_dropped_count = data.droppedProjects.length;
+  if (data.droppedProjects) rec.projects_dropped_count = data.droppedProjects.filter((p) => !routine(p, excludeTag)).length;
   return rec;
 }
 

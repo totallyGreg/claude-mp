@@ -73,7 +73,7 @@ scripts/ofo perspective-rules "Name"         # Single perspective filter rules (
 scripts/ofo perspective-configure --name "View" --rules '[...]'  # Set perspective filter rules
 scripts/ofo completed-today                  # Today's completions categorized by tag (JSON)
 scripts/ofo completed-today --markdown       # Same, formatted for Obsidian append
-scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Maintain🔁)
+scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Routine🔁; --exclude-tag repeatable)
 scripts/ofo completed --since <date> [--until <date>] [--projects] [--exclude-routine]  # Tasks (and projects) completed in a window
 scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects dropped in a window (own dropDate only)
 scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]  # The day's history for the daily note (write goes through vault-write)

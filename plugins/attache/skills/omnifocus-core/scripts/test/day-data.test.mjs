@@ -13,7 +13,7 @@ const js = ts.transpileModule(readFileSync(src, 'utf-8'), { compilerOptions: { t
 const D = (s) => new Date(s);
 const task = (o) => ({ id: { primaryKey: o.id }, name: o.name ?? o.id, taskStatus: o.status ?? 'Completed', completionDate: o.done ?? null, dropDate: o.drop ?? null,
   containingProject: o.project ? { name: o.project } : null, project: o.root ?? null, tags: (o.tags ?? []).map((name) => ({ name })), repetitionRule: o.repeat ? { ruleString: 'FREQ=DAILY' } : null });
-const proj = (o) => ({ id: { primaryKey: o.id }, name: o.name, completionDate: o.done ?? null, dropDate: o.drop ?? null, parentFolder: o.folder ? { name: o.folder } : null });
+const proj = (o) => ({ id: { primaryKey: o.id }, name: o.name, completionDate: o.done ?? null, dropDate: o.drop ?? null, parentFolder: o.folder ? { name: o.folder } : null, tags: (o.tags ?? []).map((name) => ({ name })) });
 
 function load(tasks, projects) {
   const env = {
@@ -38,7 +38,7 @@ const tasks = [
   task({ id: 'd3', name: 'dropped other day', project: 'P', status: 'Dropped', drop: D('2026-12-19T12:00:00Z') }),
 ];
 const projects = [
-  proj({ id: 'p1', name: 'Done P', done: D('2026-12-20T22:00:00Z'), folder: 'F' }),
+  proj({ id: 'p1', name: 'Done P', done: D('2026-12-20T22:00:00Z'), folder: 'F', tags: ['Routine🔁'] }),
   proj({ id: 'p2', name: 'Done yesterday', done: D('2026-12-19T22:00:00Z') }),
   proj({ id: 'p3', name: 'Dropped P', drop: D('2026-12-20T10:00:00Z') }),
   proj({ id: 'p4', name: 'Dropped later', drop: D('2026-12-22T10:00:00Z') }),
@@ -54,7 +54,7 @@ test('completed honours until (exclusive), carries repeating, skips project root
 
 test('completed --projects lists the projects completed in the window', () => {
   const r = load(tasks, projects)({ action: 'ofo-list-recently-completed', includeProjects: true, ...DAY });
-  assert.deepEqual(r.projects, [{ id: 'p1', name: 'Done P', completionDate: '2026-12-20T22:00:00.000Z', folder: 'F' }]);
+  assert.deepEqual(r.projects, [{ id: 'p1', name: 'Done P', completionDate: '2026-12-20T22:00:00.000Z', folder: 'F', tags: ['Routine🔁'] }]);
 });
 
 test('without untilDate the window is open-ended (existing behaviour)', () => {

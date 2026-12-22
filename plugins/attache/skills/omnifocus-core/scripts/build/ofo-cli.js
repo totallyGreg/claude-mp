@@ -11,7 +11,7 @@ import { readFileSync, existsSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import { excludeRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
+import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } from './completed-filter.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
 import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
@@ -1143,7 +1143,7 @@ Commands:
   completed-today [--markdown] [--exclude-routine [--exclude-tag NAME]]
                                     Today's completions; capture-tagged items (Question/Discontent/Decide) get their own
                                     sections, the rest list under Tasks. --exclude-routine drops tasks tagged NAME
-                                    (default Maintain🔁)
+                                    (default Routine🔁; repeatable on completed, dropped, end-of-day)
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
@@ -1163,13 +1163,13 @@ Commands:
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
   completed --since <date> [--until <date>] [--by-tag] [--projects] [--exclude-routine [--exclude-tag NAME]]
                                     Tasks completed since date (before --until, exclusive); --by-tag groups by tag (gtd-coach "what did you accomplish?");
-                                    --projects adds the projects completed in the window; --exclude-routine drops tasks tagged Maintain🔁.
+                                    --projects adds the projects completed in the window; --exclude-routine drops tasks and projects tagged Routine🔁 (--exclude-tag NAME, repeatable, overrides).
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
-  dropped [--since <date>] [--until <date>]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
+  dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
-  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--exclude-tag NAME]...
                                     The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
-                                    (not tagged Maintain🔁), projects completed, tasks/projects dropped. --json: the record;
+                                    (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
                                     --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
                                     leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
                                     place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
@@ -1260,7 +1260,7 @@ Perspective-configure options:
 Completed-today options:
   --markdown                Output as markdown (default: JSON)
   --exclude-routine         Drop tasks carrying the tag NAME (tag only: a repeat rule alone is not routine)
-  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Maintain🔁)
+  --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Routine🔁; repeatable on completed, dropped, end-of-day)
   Queries "Completed Today" perspective, excludes Routine🔁,
   categorizes by Question❓, Discontent⁉️, Decide😤 tags.
   Pipe to obsidian-cli: ofo completed-today --markdown | obsidian append "path"
@@ -1658,11 +1658,21 @@ function cmdProject(args) {
     }
     die('Unknown project subcommand: ' + sub + ' (try: review, create, update)');
 }
+/** Warning lines for routine tags OmniFocus does not have; an unreadable tag list warns about nothing. */
+function routineWarnings(excludeTags) {
+    try {
+        const r = JSON.parse(runActionCapture('ofo-tags', {}));
+        return r.success && Array.isArray(r.tags) ? missingTagWarnings(tagNames(r.tags), excludeTags) : [];
+    }
+    catch {
+        return [];
+    }
+}
 function cmdCompleted(args) {
     let since = null;
     let until = null;
     let byTag = false, withProjects = false, routineOut = false;
-    let excludeTag = DEFAULT_EXCLUDE_TAG;
+    const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
             case '--since':
@@ -1681,7 +1691,7 @@ function cmdCompleted(args) {
                 routineOut = true;
                 break;
             case '--exclude-tag':
-                excludeTag = args[++i] || DEFAULT_EXCLUDE_TAG;
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
                 break;
             default: die('Unknown flag: ' + args[i]);
         }
@@ -1699,38 +1709,72 @@ function cmdCompleted(args) {
         runAction('ofo-list-recently-completed', payload);
         return;
     }
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
     const r = JSON.parse(runActionCapture('ofo-list-recently-completed', payload));
     if (Array.isArray(r.tasks)) {
-        r.tasks = excludeRoutine(r.tasks, excludeTag);
+        r.tasks = excludeRoutine(r.tasks, tags);
         r.count = r.tasks.length;
     }
+    if (Array.isArray(r.projects))
+        r.projects = excludeRoutine(r.projects, tags);
+    for (const w of routineWarnings(tags))
+        process.stderr.write(w + '\n');
     process.stdout.write(JSON.stringify(r));
 }
 function cmdDropped(args) {
     let since = null;
     let until = null;
+    let routineOut = false;
+    const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--since')
-            since = args[++i] || null;
-        else if (args[i] === '--until')
-            until = args[++i] || null;
-        else
-            die('Unknown flag: ' + args[i]);
+        switch (args[i]) {
+            case '--since':
+                since = args[++i] || null;
+                break;
+            case '--until':
+                until = args[++i] || null;
+                break;
+            case '--exclude-routine':
+                routineOut = true;
+                break;
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
+            default: die('Unknown flag: ' + args[i]);
+        }
     }
     const payload = {};
     if (since)
         payload['sinceDate'] = since;
     if (until)
         payload['untilDate'] = until;
-    runAction('ofo-list-dropped', payload);
+    if (!routineOut) {
+        runAction('ofo-list-dropped', payload);
+        return;
+    }
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const r = JSON.parse(runActionCapture('ofo-list-dropped', payload));
+    if (Array.isArray(r.tasks)) {
+        r.tasks = excludeRoutine(r.tasks, tags);
+        r.count = r.tasks.length;
+    }
+    if (Array.isArray(r.projects))
+        r.projects = excludeRoutine(r.projects, tags);
+    for (const w of routineWarnings(tags))
+        process.stderr.write(w + '\n');
+    process.stdout.write(JSON.stringify(r));
 }
 function cmdEndOfDay(args) {
     let date = localDate(new Date());
     let mode = 'print';
     let write = false, create = false;
     let vault = 'Notes';
+    const excludeTags = [];
     for (let i = 0; i < args.length; i++) {
         switch (args[i]) {
+            case '--exclude-tag':
+                excludeTags.push(args[++i] || die('--exclude-tag requires a tag name'));
+                break;
             case '--date':
                 date = args[++i] || '';
                 break;
@@ -1778,7 +1822,11 @@ function cmdEndOfDay(args) {
     const missing = [data.projects ? '' : 'projects_completed', data.droppedTasks ? '' : 'dropped_count, projects_dropped_count'].filter(Boolean);
     if (missing.length)
         process.stderr.write('note: the installed Attache plug-in is older than this CLI, so ' + missing.join(' and ') + ' are left out. ' + DEPLOY_HINT + '\n');
-    const rec = buildRecord(date, data);
+    const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
+    const warnings = routineWarnings(tags);
+    for (const w of warnings)
+        process.stderr.write(w + '\n');
+    const rec = buildRecord(date, data, tags);
     if (write) {
         const session = openVault(vault);
         try {
@@ -1817,7 +1865,7 @@ function cmdEndOfDay(args) {
     catch (e) {
         state = 'not read: ' + (e instanceof Error ? e.message : String(e));
     }
-    process.stdout.write(`note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
+    process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current))}`);
 }
 function cmdFolders(args) {
     let withProjects = false;

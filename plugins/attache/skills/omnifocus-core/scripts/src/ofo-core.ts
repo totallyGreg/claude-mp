@@ -1464,7 +1464,8 @@ function listRecentlyCompleted(args: OfoArgs): OfoResult {
         id: p.id.primaryKey,
         name: p.name,
         completionDate: p.completionDate.toISOString(),
-        folder: p.parentFolder ? p.parentFolder.name : null
+        folder: p.parentFolder ? p.parentFolder.name : null,
+        tags: p.tags.map(function(tag: Tag) { return tag.name; })
       });
     });
     out['projects'] = projects;
@@ -1507,7 +1508,8 @@ function listDropped(args: OfoArgs): OfoResult {
       id: p.id.primaryKey,
       name: p.name,
       dropDate: (p.dropDate as Date).toISOString(),
-      folder: p.parentFolder ? p.parentFolder.name : null
+      folder: p.parentFolder ? p.parentFolder.name : null,
+      tags: p.tags.map(function(tag: Tag) { return tag.name; })
     });
   });
   return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };
