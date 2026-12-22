@@ -74,6 +74,9 @@ scripts/ofo perspective-configure --name "View" --rules '[...]'  # Set perspecti
 scripts/ofo completed-today                  # Today's completions categorized by tag (JSON)
 scripts/ofo completed-today --markdown       # Same, formatted for Obsidian append
 scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Maintain🔁)
+scripts/ofo completed --since <date> [--until <date>] [--projects] [--exclude-routine]  # Tasks (and projects) completed in a window
+scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects dropped in a window (own dropDate only)
+scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME]  # The day's history for the daily note (write goes through vault-write)
 scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source
