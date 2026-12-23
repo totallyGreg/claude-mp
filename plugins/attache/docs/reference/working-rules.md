@@ -65,11 +65,17 @@ form: see below.
 The user gives feedback in one line from anywhere; every piece is acted on and answered.
 
 - **Capture:** an OmniFocus task carrying the Feedback tag (Quick Entry, Siri: "add to OmniFocus:
-  feedback …"), or "feedback: …" in chat, which Attache turns into the same task.
+  feedback …"), or "feedback: …" in chat, which Attache turns into the same task. Friction reports
+  (`foundry:wtf`) land the same way, so every Mac's friction is in one place; when the OmniFocus write
+  fails they fall back to `~/.claude/agent-issues/reports/`. Builders never call `ofo`: they list friction
+  in their report and Attache files it.
 - **Read:** at session start (the Session start step) and at the end of each round, list the open Feedback
-  items.
-- **Fix:** each item becomes a fix in the right place: a friction report (`foundry:wtf`), a memory (see
-  Memory lifecycle), an Attache rule change (agent text or a reference, via the repo), or a task.
+  items (`ofo list tagged "Feedback🔊"`). If the fallback folder holds reports and `ofo` works, run the
+  wtf skill's `import-reports.sh` first.
+- **Fix:** each item becomes a fix in the right place, at the strongest level that's cheap (a tool, a
+  check, a test, a routine, then a rule, then memory): a task in the project that owns what it improves, a
+  repo issue through `trk` (GitHub for claude-mp, GitLab for work tools; ask first, others can see it), a
+  memory (see Memory lifecycle), or an Attache rule change (agent text or a reference, via the repo).
 - **Answer:** complete the item with a note saying what changed and where, with a link.
 - **One trail:** the round report's `Improve:` line and the Feedback items share it. Each Improve line
   that is not already a Feedback item is a candidate, and each Feedback answer is quoted in the next Improve

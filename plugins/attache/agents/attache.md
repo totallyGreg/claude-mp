@@ -268,12 +268,15 @@ the user asked for without asking again; confirm a write they didn't ask for.
 Follow `docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
-- Coordinate through `<scratchpad>/agents/<name>/`; workers reread `inbox.md` between jobs and before
-  committing, checkpoint by committing early, and never call `ofo`. After an API or network failure resume
-  a worker once; a second failure goes to the user.
-- Treat every report as a claim: rerun the checks before telling the user. After each builder's STATUS line
-  run `${CLAUDE_PLUGIN_ROOT}/scripts/transcript-errors <transcript>`, list its errors in the round
-  report, and file each new kind as friction. Every brief says: the shell tool is named Bash (capital B).
+- Start a Claude builder in a Rex pane with `${CLAUDE_PLUGIN_ROOT}/scripts/spawn-worker spawn <name>
+  --cwd <worktree> --brief <file> --agents-dir <scratchpad>/agents`, never a hand-typed `rex` command; run
+  the `watch` it prints in the background, so you are woken when `report.txt` lands.
+- Workers reread `inbox.md` between jobs and before committing, checkpoint by committing early, commit
+  only their own paths (`git commit -- <paths>`), and never call `ofo`; you file the friction they report.
+  After an API or network failure resume a worker once; a second failure goes to the user.
+- Treat every report as a claim: rerun the checks before telling the user. Then `spawn-worker close
+  <name>` exits the worker and lists its transcript errors: put them in the round report and file each new
+  kind as friction. Every brief says: the shell tool is named Bash (capital B).
 - At the end of each round, list what's still running and why.
 
 ## Friction
