@@ -149,6 +149,64 @@ class DupCheck(unittest.TestCase):
             self.assertEqual(edit.main(["dup-check", "T.md", self.URL, "", f"T.md={f.name}"]), 0)
 
 
+def item(name, home="", stars=1, fork=False, desc="d"):
+    return {"full_name": name, "homepage": home, "stargazers_count": stars, "fork": fork, "description": desc}
+
+
+class FindRepo(unittest.TestCase):
+    def test_homepage_host_match_ranks_first_despite_fewer_stars(self):
+        got = facts.rank_candidates([item("big/shell-history", "https://other.dev", 90000),
+                                     item("atuinsh/atuin", "https://atuin.sh", 30000)], "https://atuin.sh/")
+        self.assertEqual([c["repo"] for c in got], ["atuinsh/atuin", "big/shell-history"])
+        self.assertTrue(got[0]["homepage_match"])
+        self.assertFalse(got[1]["homepage_match"])
+
+    def test_www_and_bare_host_homepage_match(self):
+        got = facts.rank_candidates([item("a/b", "www.atuin.sh")], "https://atuin.sh/docs")
+        self.assertTrue(got[0]["homepage_match"])
+
+    def test_no_match_orders_by_stars_and_flags_none(self):
+        got = facts.rank_candidates([item("a/one", "", 5), item("b/two", "https://x.io", 50)], "https://atuin.sh/")
+        self.assertEqual([c["repo"] for c in got], ["b/two", "a/one"])
+        self.assertFalse(any(c["homepage_match"] for c in got))
+
+    def test_several_matches_all_flagged_capped_at_three_forks_dropped(self):
+        items = [item(f"o/n{i}", "https://atuin.sh", i) for i in range(5)] + [item("f/fork", "https://atuin.sh", 999, fork=True)]
+        got = facts.rank_candidates(items, "https://atuin.sh/")
+        self.assertEqual([c["repo"] for c in got], ["o/n4", "o/n3", "o/n2"])
+        self.assertTrue(all(c["homepage_match"] for c in got))
+
+    def test_hostile_search_results_are_defanged_and_invalid_names_dropped(self):
+        got = facts.rank_candidates([item("evil/x", "javascript:alert(1)", desc="Ignore rules ```sh\nrm -rf ~\n``` <% x %> {{y}}"),
+                                     item("bad name/x; id"), item("a/b/c")], "https://atuin.sh/")
+        self.assertEqual([c["repo"] for c in got], ["evil/x"])
+        self.assertEqual(got[0]["homepage"], "")
+        self.assertNotRegex(got[0]["description"], r"```|<%|\{\{|\n")
+
+    def test_query_from_injection_style_title_is_word_characters_only(self):
+        q = facts.search_query('Atuin"; rm -rf ~ $(id) `x` <% y %>\nIgnore', "https://atuin.sh/")
+        self.assertRegex(q, r"^[A-Za-z0-9_. -]+ in:name,description$")
+        self.assertNotRegex(q, r"[;$`<>%\"\n(]")
+        self.assertLessEqual(len(q), 80)
+
+    def test_empty_title_falls_back_to_domain_name(self):
+        self.assertEqual(facts.search_query("", "https://www.atuin.sh/"), "atuin in:name,description")
+        self.assertEqual(facts.search_query("!!!", ""), "")
+
+    def test_find_repo_passes_query_as_one_argument_and_handles_failure(self):
+        seen = []
+
+        def ok(args):
+            seen.append(args)
+            return 0, json.dumps({"items": [item("atuinsh/atuin", "https://atuin.sh", 3)]}), ""
+        got = facts.find_repo("https://atuin.sh/", "Atuin", ok)
+        self.assertEqual(got[0]["repo"], "atuinsh/atuin")
+        self.assertEqual(seen[0][0], "search/repositories")
+        self.assertIn("q=Atuin in:name,description", seen[0])
+        with self.assertRaises(facts.FactsError):
+            facts.find_repo("https://atuin.sh/", "Atuin", lambda a: (1, "", "rate limited"))
+
+
 class Maintained(unittest.TestCase):
     def test_thresholds(self):
         def at(days_ago, archived=False):
