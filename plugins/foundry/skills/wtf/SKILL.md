@@ -73,6 +73,10 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 
 ## Where Reports Go
 
-Reports are stored in `~/.claude/agent-issues/reports/` — a per-user global store, not a per-repo `.local/` directory. This is intentional: friction filed while working in repo A (e.g., a downstream consumer) needs to be visible to `/ss-improve` and `/as-improve` runs in repo B (where the skill or agent actually lives). The `project:` frontmatter records where each report was filed.
+1. **OmniFocus first.** If `ofo` is available (`$OFO` or on PATH; foundry does not require attache), the script creates one Inbox task tagged `Feedback🔊`: name = your one-line description, note = the full report. OmniFocus syncs, so every Mac sees it. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
+2. **Local fallback.** With no `ofo`, or if the create fails or exceeds 30 s (`WTF_OFO_TIMEOUT` overrides), the report is written to `~/.claude/agent-issues/reports/` with a `fallback: <reason>` frontmatter field. The `project:` field records where the friction was hit.
+3. **Import.** `bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh [--dry-run]` moves local files into OmniFocus, deleting each only after its task exists; failures stay. It prints `moved N, kept M`.
 
-The improvement loops (`/ss-improve` Step 0d, `/as-improve` Step 0b) scan this directory, filter by skill or agent name, and surface matching reports — including the originating project — as advisory context. They never replace evaluation scores; they highlight real user pain to prioritize.
+Subagents and builders that must not call `ofo` should put friction in their own report instead of filing it.
+
+`/ss-wtf list`, `/ss-improve` (Step 0e) and `/as-improve` (Step 0c) read both places. They treat reports as advisory context and never replace evaluation scores.

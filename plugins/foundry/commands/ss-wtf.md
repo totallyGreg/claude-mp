@@ -39,7 +39,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
   --session "<session-id>"
 ```
 
-3. **Confirm** what was filed (directory path, filename) and continue.
+3. **Confirm** where it went (OmniFocus task link, or the local file path with its fallback reason) and continue.
 
 If `$ARGUMENTS` is empty, ask the user:
 - What went wrong?
@@ -49,27 +49,28 @@ Then file the report with the gathered details.
 
 ## Listing Reports
 
-If MODE is `list`:
+If MODE is `list`, show both places:
+
+1. **OmniFocus** (when `ofo` is available: `$OFO` or `command -v ofo`):
+
+```bash
+"${OFO:-ofo}" list tagged "Feedback🔊"
+```
+
+2. **Local folder**, anything not yet imported:
 
 ```bash
 reports_dir="$HOME/.claude/agent-issues/reports"
-
-if [[ -d "$reports_dir" ]] && ls "$reports_dir"/*.md >/dev/null 2>&1; then
-  for f in "$reports_dir"/*.md; do
-    # Parse YAML frontmatter for date, type, name, category, project
-    # and the description body. Render as a row in the summary table.
-    :
-  done
-else
-  echo "No friction reports found."
-fi
+ls "$reports_dir"/*.md 2>/dev/null
 ```
 
-Present reports as a markdown table:
+Parse each local file's YAML frontmatter (date, type, name, category, project) and its description body.
 
-| Date | Type | Name | Category | Project | Description |
-|------|------|------|----------|---------|-------------|
+Present one markdown table; OmniFocus tasks first, then local files labelled **not yet in OmniFocus; run `import-reports.sh`** (`${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh`):
 
-The reports live in the per-user global store (`~/.claude/agent-issues/reports/`), so this list shows friction filed from any repo — the `Project` column records where each was hit.
+| Date | Type | Name | Category | Project | Description | Where |
+|------|------|------|----------|---------|-------------|-------|
 
-If no reports exist, say "No friction reports found. Use `/ss-wtf <description>` to file one."
+OmniFocus task notes hold the same frontmatter, so read type, name, category and project from the note. If `ofo` is unavailable, list only the local folder. Both stores are per-user, so this shows friction filed from any repo.
+
+If neither has reports, say "No friction reports found. Use `/ss-wtf <description>` to file one."

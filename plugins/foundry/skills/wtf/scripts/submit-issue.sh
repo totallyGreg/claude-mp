@@ -1,10 +1,13 @@
 #!/bin/bash
-# submit-issue.sh — Write a friction report to ~/.claude/agent-issues/reports/
+# submit-issue.sh — File a friction report.
 #
-# Reports are stored in a global per-user store so improvement loops
-# (/ss-improve, /as-improve) can surface friction filed from any repo,
-# not just the one currently being improved. The `project:` frontmatter
-# records where the friction was hit.
+# Primary: one OmniFocus task (tag Feedback🔊, Inbox) via the optional ofo CLI,
+# so every Mac sees it. Fallback (no ofo, or the create fails/times out): a file
+# in ~/.claude/agent-issues/reports/ with a `fallback: <reason>` frontmatter
+# field; import-reports.sh moves those into OmniFocus later. The `project:`
+# frontmatter records where the friction was hit.
+#
+# Env: OFO (path to ofo), WTF_OFO_TIMEOUT (seconds, default 30)
 #
 # Usage:
 #   submit-issue.sh --type <type> --name <name> --category <category> \
@@ -55,14 +58,11 @@ if [[ -z "$project" ]]; then
   project="$(pwd)"
 fi
 
-reports_dir="$HOME/.claude/agent-issues/reports"
-mkdir -p "$reports_dir"
-
 timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-filename_ts=$(date -u +"%Y-%m-%d-%H%M%S")
-filename="${filename_ts}-$$.md"
 
-cat > "$reports_dir/$filename" <<REPORT
+# build_report [extra-frontmatter-line]
+build_report() {
+  cat <<REPORT
 ---
 type: ${type}
 name: "${name}"
@@ -70,9 +70,29 @@ category: ${category}
 project: "${project}"
 session: "${session}"
 date: ${timestamp}
----
+${1:+$1
+}---
 
 ${description}
 REPORT
+}
 
-echo "Friction report filed: ~/.claude/agent-issues/reports/$filename"
+# shellcheck source=lib-ofo.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-ofo.sh"
+
+reason="ofo not found"
+ofo="$(wtf_find_ofo)"
+if [[ -n "$ofo" ]]; then
+  if wtf_ofo_create "$ofo" "$description" "$(build_report)"; then
+    echo "Friction report filed in OmniFocus: omnifocus:///task/${WTF_TASK_ID} (task ${WTF_TASK_ID}, tag ${WTF_TAG})"
+    exit 0
+  fi
+  reason="$WTF_REASON"
+fi
+
+reports_dir="$HOME/.claude/agent-issues/reports"
+mkdir -p "$reports_dir"
+filename="$(date -u +"%Y-%m-%d-%H%M%S")-$$.md"
+build_report "fallback: \"${reason}\"" > "$reports_dir/$filename"
+echo "Friction report filed locally (OmniFocus unavailable: ${reason}): ~/.claude/agent-issues/reports/$filename"
+echo "Run import-reports.sh to move it into OmniFocus later."
