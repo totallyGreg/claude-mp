@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""spawn-worker: start a Claude worker in a Rex pane beside the lead, and close it afterwards.
+
+spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
+    Makes D/NAME/ (brief.md, an empty inbox.md, meta.json; removes an old report.txt), then splits a
+    Rex pane beside $REX_BLOCK without taking focus and starts `claude --model M "<brief>"` there in a
+    login zsh. The brief is the worker's first prompt, read from the file: no typing into the pane, so
+    no text/Enter race. Prints JSON with the block id, the report path, and `watch`: a command for the
+    lead to run in the background, so the harness wakes it when report.txt appears (no polling).
+close NAME [--agents-dir D]
+    Sends /exit to the worker's pane, then runs transcript-errors on the worker's newest session
+    transcript and prints the result as JSON.
+
+D defaults to $ATTACHE_AGENTS_DIR, else $TMPDIR/attache-agents. Attache passes <scratchpad>/agents.
+Never calls OmniFocus. Doc: docs/reference/orchestration.md.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECTS = os.path.expanduser("~/.claude/projects")
+
+
+def rex_bin():
+    return os.environ.get("SPAWN_WORKER_REX", "rex")
+
+
+def agents_dir(arg):
+    if arg:
+        return arg
+    return os.environ.get("ATTACHE_AGENTS_DIR") or os.path.join(
+        os.environ.get("TMPDIR", "/tmp"), "attache-agents")
+
+
+def slug(path):
+    """Claude Code's transcript folder name for a working directory."""
+    return re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(path))
+
+
+def die(msg):
+    print(json.dumps({"success": False, "error": msg}))
+    sys.exit(1)
+
+
+def spawn_argv(name, cwd, brief, model, anchor):
+    inner = "cd {} && claude --model {} \"$(cat {})\"".format(
+        shlex.quote(cwd), shlex.quote(model), shlex.quote(brief))
+    argv = [rex_bin(), "run", "--split", "right", "--focus=false", "--label", name, "--json"]
+    if anchor:
+        argv += ["-b", anchor]
+    return argv + ["--", "zsh", "-lic", inner]
+
+
+def cmd_spawn(a):
+    cwd = os.path.abspath(a.cwd)
+    if not os.path.isdir(cwd):
+        die("No such working directory: " + cwd)
+    if not os.path.isfile(a.brief):
+        die("No such brief: " + a.brief)
+    d = os.path.join(agents_dir(a.agents_dir), a.name)
+    os.makedirs(d, exist_ok=True)
+    brief = os.path.join(d, "brief.md")
+    if os.path.abspath(a.brief) != brief:
+        shutil.copyfile(a.brief, brief)
+    open(os.path.join(d, "inbox.md"), "a").close()
+    report = os.path.join(d, "report.txt")
+    if os.path.exists(report):
+        os.remove(report)
+    anchor = os.environ.get("REX_BLOCK")
+    argv = spawn_argv(a.name, cwd, brief, a.model, anchor)
+    meta = {"name": a.name, "cwd": cwd, "model": a.model, "started": time.time(), "block": None}
+    if a.dry_run:
+        meta["argv"] = argv
+    else:
+        if not anchor:
+            die("REX_BLOCK is not set: run the lead inside Rex")
+        r = subprocess.run(argv, capture_output=True, text=True)
+        if r.returncode != 0:
+            die("rex run failed: " + (r.stderr or r.stdout).strip())
+        try:
+            meta["block"] = json.loads(r.stdout)["block_ids"][0]
+        except (ValueError, KeyError, IndexError):
+            m = re.search(r"block:[0-9a-f-]+", r.stdout)
+            meta["block"] = m.group(0) if m else None
+    with open(os.path.join(d, "meta.json"), "w") as f:
+        json.dump(meta, f)
+    watch = "until test -s {0}; do sleep 30; done; head -1 {0}".format(shlex.quote(report))
+    out = {"success": True, "name": a.name, "block": meta["block"], "dir": d, "report": report,
+           "watch": watch}
+    if a.dry_run:
+        out["argv"] = argv
+    print(json.dumps(out))
+
+
+def newest_transcript(cwd, since):
+    files = [p for p in glob.glob(os.path.join(PROJECTS, slug(cwd), "*.jsonl"))
+             if os.path.getmtime(p) >= since]
+    return max(files, key=os.path.getmtime) if files else None
+
+
+def cmd_close(a):
+    d = os.path.join(agents_dir(a.agents_dir), a.name)
+    try:
+        with open(os.path.join(d, "meta.json")) as f:
+            meta = json.load(f)
+    except OSError:
+        die("No worker named " + a.name + " in " + agents_dir(a.agents_dir))
+    closed = False
+    if meta.get("block"):
+        s = subprocess.run([rex_bin(), "send", "-b", meta["block"], "/exit"], capture_output=True)
+        k = subprocess.run([rex_bin(), "send-key", "-b", meta["block"], "enter"], capture_output=True)
+        closed = s.returncode == 0 and k.returncode == 0
+    session = newest_transcript(meta["cwd"], meta.get("started", 0))
+    errors = None
+    if session:
+        r = subprocess.run([os.path.join(HERE, "transcript-errors"), session],
+                           capture_output=True, text=True)
+        try:
+            errors = json.loads(r.stdout)
+        except ValueError:
+            errors = r.stdout.strip() or r.stderr.strip()
+    print(json.dumps({"success": True, "name": a.name, "closed": closed, "session": session,
+                      "errors": errors}))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="spawn-worker", description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("spawn", help="start a worker in a Rex pane beside the lead")
+    s.add_argument("name")
+    s.add_argument("--cwd", required=True)
+    s.add_argument("--brief", required=True)
+    s.add_argument("--model", default="sonnet")
+    s.add_argument("--agents-dir")
+    s.add_argument("--dry-run", action="store_true", help="prepare the folder, print the rex command, run nothing")
+    c = sub.add_parser("close", help="exit the worker and list its tool errors")
+    c.add_argument("name")
+    c.add_argument("--agents-dir")
+    a = p.parse_args()
+    (cmd_spawn if a.cmd == "spawn" else cmd_close)(a)
+
+
+if __name__ == "__main__":
+    main()

@@ -10,7 +10,7 @@ description: >-
   Do NOT use for fixing the friction itself (use skillsmith or agentsmith instead).
 metadata:
   author: J. Greg Williams
-  version: "1.1.0"
+  version: "1.2.0"
 compatibility: claude-code
 license: MIT
 ---
