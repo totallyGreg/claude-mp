@@ -449,6 +449,15 @@ function cmdUpdate(args) {
             case '--plain-note':
                 argObj.plainNote = true;
                 break;
+            case '--note-section':
+                argObj.noteSection = args[++i] || '';
+                break;
+            case '--text':
+                argObj.noteText = args[++i] || '';
+                break;
+            case '--create':
+                argObj.create = true;
+                break;
             case '--due': {
                 const val = args[++i] || '';
                 argObj.due = val === 'clear' ? null : val;
@@ -520,6 +529,9 @@ function cmdUpdate(args) {
             default: die('Unknown option: ' + args[i]);
         }
         i++;
+    }
+    if ((argObj.noteSection !== undefined || argObj.create) && (argObj.noteSection === undefined || argObj.noteText === undefined)) {
+        die('--note-section NAME needs --text TEXT (and --create needs --note-section)');
     }
     // --add-tag/--remove-tag: the tag action does it (as `ofo tag` did); alone, that is the whole update.
     if (addTags.length > 0 || removeTags.length > 0) {
@@ -1489,12 +1501,14 @@ Commands:
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project update <id> [--name|--note|--note-append|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
                                     --complete-with-last-action: the project completes when its last action does (info shows completeWithLastAction)
                                     --note-append adds to the project's note, keeping its rich text
+                                    --note-section NAME --text TEXT rewrites only the NAME: section of the note in place (links and bold elsewhere stay);
+                                    --create appends the section when the note has none
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
                                     Flags: --show (human summary), --json (raw JSON, default),
@@ -1552,6 +1566,8 @@ Update options:
   --parallel                Make this task's children run in parallel
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
   --plain-note              Write --note/--note-append as plain text
+  --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (State, Next action, ...) of the note in place;
+                            --create appends it when missing; errors if absent or repeated
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
   --repeat RRULE|clear      Set or clear the repeat (e.g. FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2)
@@ -2023,6 +2039,15 @@ function cmdProject(args) {
                 case '--plain-note':
                     payload['plainNote'] = true;
                     break;
+                case '--note-section':
+                    payload['noteSection'] = args[++i] || '';
+                    break;
+                case '--text':
+                    payload['noteText'] = args[++i] || '';
+                    break;
+                case '--create':
+                    payload['create'] = true;
+                    break;
                 case '--status':
                     payload['status'] = args[++i] || '';
                     break;
@@ -2075,6 +2100,9 @@ function cmdProject(args) {
                     break;
                 default: die('Unknown flag: ' + args[i]);
             }
+        }
+        if ((payload['noteSection'] !== undefined || payload['create']) && (payload['noteSection'] === undefined || payload['noteText'] === undefined)) {
+            die('--note-section NAME needs --text TEXT (and --create needs --note-section)');
         }
         runAction('ofo-update-project', payload);
         return;

@@ -31,7 +31,7 @@ declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
-const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
+const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
 // Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
@@ -126,6 +126,77 @@ function applyNote(obj: Task | Project, note: string, append: boolean, plain: bo
     holder.note = append ? existing + plainSep + note : note;
     return 'Rich-text note failed, wrote plain text instead: ' + String(e);
   }
+}
+
+/**
+ * Find the section called `name` in a note given as paragraph strings (Text.paragraphs: each keeps its
+ * trailing newline). A section is its label line plus every line up to the next known label. Pure.
+ * `matches` counts the label lines called `name`; `first` describes the first one: its paragraph, the last
+ * non-blank paragraph of the section, and the label text (`State:`, `State (x):`) that starts its line.
+ */
+function findNoteSection(paragraphs: string[], name: string): { matches: number; first?: { start: number; last: number; label: string } } {
+  const lines = paragraphs.map(function(p) { return p.replace(/\n$/, ''); });
+  let matches = 0;
+  let first: { start: number; last: number; label: string } | undefined;
+  lines.forEach(function(l, i) {
+    const m = NOTE_LABEL_RE.exec(l);
+    if (!m || m[1] !== name) return;
+    matches++;
+    if (first) return;
+    let last = i;
+    for (let j = i + 1; j < lines.length && !NOTE_LABEL_RE.test(lines[j]!); j++) {
+      if (lines[j]!.trim() !== '') last = j;
+    }
+    first = { start: i, last: last, label: m[0] };
+  });
+  return first ? { matches: matches, first: first } : { matches: matches };
+}
+
+/**
+ * Rewrite one labelled section of a Task or Project note in place, through Text ranges, so the label, the
+ * blank lines and everything outside the section keep their characters and styles. With create, a missing
+ * section is appended. Returns an error message, or {created}.
+ */
+function applyNoteSection(obj: Task | Project, name: string, text: string, create: boolean): { error?: string; created?: boolean } {
+  if (NOTE_LABELS.indexOf(name) < 0) return { error: "Unknown note label '" + name + "' (known: " + NOTE_LABELS.join(', ') + ')' };
+  const holder = obj as unknown as { note: string; noteText: Text };
+  const noteText = holder.noteText;
+  const paras = noteText.paragraphs;
+  const found = findNoteSection(paras.map(function(p) { return p.string; }), name);
+  if (found.matches > 1) return { error: "'" + name + ":' appears " + found.matches + ' times in the note; fix it by hand or use --note' };
+  if (!found.first) {
+    if (!create) return { error: "No '" + name + ":' section in the note" };
+    const existing = holder.note || '';
+    const sep = existing === '' ? '' : /\n\n$/.test(existing) ? '' : /\n$/.test(existing) ? '\n' : '\n\n';
+    const runs: NoteRun[] = (sep ? [{ text: sep }] : []);
+    runs.push({ text: name + ':', bold: true });
+    linkRuns(' ' + text).forEach(function(r) { runs.push(r); });
+    noteText.append(runsToText(runs));
+    return { created: true };
+  }
+  const sec = found.first;
+  const ranges = noteText.ranges(TextComponent.Paragraphs, false);
+  if (ranges.length !== paras.length) return { error: 'Cannot locate the section: paragraph ranges do not match the note' };
+  const anchored = [Text.FindOption.Anchored];
+  const labelRange = noteText.find(sec.label, anchored, ranges[sec.start]!);
+  if (!labelRange) return { error: 'Cannot locate the ' + name + ': label in the note' };
+  let from = labelRange.end;
+  const hasSpace = noteText.find(' ', anchored, new Text.Range(from, ranges[sec.start]!.end));
+  if (hasSpace) from = hasSpace.end;
+  let to = ranges[sec.last]!.end;
+  if (/\n$/.test(paras[sec.last]!.string)) {
+    const nl = noteText.find('\n', [Text.FindOption.Backwards, Text.FindOption.Anchored], ranges[sec.last]!);
+    if (nl) to = nl.start;
+  }
+  const runs = linkRuns((hasSpace || text === '' ? '' : ' ') + text);
+  noteText.replace(new Text.Range(from, to), runsToText(runs));
+  return {};
+}
+
+/** Result fields for a --note-section update: the section name, and created when --create added it. */
+function sectionFields(r: { created?: boolean } | null, name: unknown): { section?: string; created?: boolean } {
+  if (!r) return {};
+  return r.created ? { section: name as string, created: true } : { section: name as string };
 }
 
 /** "[object Task.Status: Dropped]" → "Dropped"; Omni enums stringify with their type wrapper. */
@@ -531,6 +602,12 @@ function updateTask(args: OfoArgs): OfoResult {
   const id = args.id as string;
   const t = Task.byIdentifier(id);
   if (!t) return { success: false, error: 'Task not found: ' + id };
+  let sectionResult: { error?: string; created?: boolean } | null = null;
+  if (args.noteSection !== undefined) {
+    if (args.noteText === undefined) return { success: false, error: '--note-section needs --text' };
+    sectionResult = applyNoteSection(t, args.noteSection as string, args.noteText as string, args.create === true);
+    if (sectionResult.error) return { success: false, error: sectionResult.error };
+  }
   if (args.name !== undefined) t.name = args.name as string;
   let noteWarning: string | null = null;
   if (args.note !== undefined) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
@@ -594,7 +671,8 @@ function updateTask(args: OfoArgs): OfoResult {
       repetitionAnchor: t.repetitionRule ? enumName(t.repetitionRule.anchorDateKey) : null,
       repetitionCatchUp: t.repetitionRule ? t.repetitionRule.catchUpAutomatically : null
     },
-    ...(noteWarning ? { noteWarning } : {})
+    ...(noteWarning ? { noteWarning } : {}),
+    ...sectionFields(sectionResult, args.noteSection)
   };
 }
 
@@ -1656,7 +1734,7 @@ function listProjectsForReview(args: OfoArgs): OfoResult {
   return { success: true, beforeDate: before.toISOString(), count: results.length, total: total, truncated: results.length < total, projects: results };
 }
 
-/** Projects whose own status is On Hold (a project under a dropped folder is not listed). */
+/** Projects whose own status is On Hold (only the project's own status is checked, so a project under a dropped folder is still listed). */
 function listOnHoldProjects(_args: OfoArgs): OfoResult {
   const results: object[] = [];
   flattenedProjects.forEach(function(p: Project) {
@@ -1837,6 +1915,12 @@ function updateProject(args: OfoArgs): OfoResult {
   const p = Project.byIdentifier(id);
   if (!p) return { success: false, error: 'Project not found: ' + id };
 
+  let sectionResult: { error?: string; created?: boolean } | null = null;
+  if (args['noteSection'] !== undefined) {
+    if (args['noteText'] === undefined) return { success: false, error: '--note-section needs --text' };
+    sectionResult = applyNoteSection(p, args['noteSection'] as string, args['noteText'] as string, args['create'] === true);
+    if (sectionResult.error) return { success: false, error: sectionResult.error };
+  }
   if (args['name'] !== undefined) p.name = args['name'] as string;
   let noteWarning: string | null = null;
   if (args['note'] !== undefined) noteWarning = applyNote(p, args['note'] as string, false, args['plainNote'] === true);
@@ -1892,7 +1976,8 @@ function updateProject(args: OfoArgs): OfoResult {
       completeWithLastAction: p.completedByChildren,
       ...reviewFields(p)
     },
-    ...(noteWarning ? { noteWarning } : {})
+    ...(noteWarning ? { noteWarning } : {}),
+    ...sectionFields(sectionResult, args['noteSection'])
   };
 }
 

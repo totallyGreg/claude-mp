@@ -65,6 +65,7 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
 | Change a project (status, folder, type, review, append to its note, complete with last action) | `ofo project update <id> …` (`--note-append TEXT`, `--complete-with-last-action` / `--no-complete-with-last-action`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
+| Rewrite one section of a note (State, Next action) | `ofo update <id> --note-section State --text "…" [--create]`, same on `ofo project update <id>`; only that section changes, links and bold elsewhere stay |
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
 | Change Attache's focus | Don't re-point the perspective: it is fixed. Flag the new project and unflag the old: `ofo project update <id> --flagged` / `--unflag` (confirm with the user) |
