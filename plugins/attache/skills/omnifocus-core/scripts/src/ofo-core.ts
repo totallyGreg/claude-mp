@@ -246,6 +246,7 @@ function getTask(args: OfoArgs): OfoResult {
         tags: p.tags.map(function(tag: Tag) { return tag.name; }),
         taskCount: p.flattenedTasks.length,
         sequential: p.sequential,
+        completeWithLastAction: p.completedByChildren,
         parentFolder: p.parentFolder ? p.parentFolder.name : null,
         reviewInterval: p.reviewInterval ? {
           steps: p.reviewInterval.steps,
@@ -1767,6 +1768,7 @@ function updateProject(args: OfoArgs): OfoResult {
   if (args['flagged'] !== undefined) p.flagged = args['flagged'] as boolean;
   if (args['sequential'] !== undefined) p.sequential = args['sequential'] as boolean;
   if (args['singleActions'] !== undefined) p.containsSingletonActions = args['singleActions'] as boolean;
+  if (args['completeWithLastAction'] !== undefined) p.completedByChildren = args['completeWithLastAction'] as boolean;
   if (args['due'] !== undefined) p.dueDate = args['due'] === null ? null : parseDate(args['due'] as string);
   if (args['defer'] !== undefined) p.deferDate = args['defer'] === null ? null : parseDate(args['defer'] as string);
 
@@ -1811,6 +1813,7 @@ function updateProject(args: OfoArgs): OfoResult {
       status: String(p.status),
       sequential: p.sequential,
       singleActions: p.containsSingletonActions,
+      completeWithLastAction: p.completedByChildren,
       ...reviewFields(p)
     },
     ...(noteWarning ? { noteWarning } : {})

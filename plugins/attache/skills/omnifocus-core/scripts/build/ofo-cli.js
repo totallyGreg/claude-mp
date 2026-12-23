@@ -1457,6 +1457,7 @@ Commands:
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
+                                    --complete-with-last-action: the project completes when its last action does (info shows completeWithLastAction)
                                     --note-append adds to the project's note, keeping its rich text
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
@@ -2010,6 +2011,12 @@ function cmdProject(args) {
                     break;
                 case '--not-single-actions':
                     payload['singleActions'] = false;
+                    break;
+                case '--complete-with-last-action':
+                    payload['completeWithLastAction'] = true;
+                    break;
+                case '--no-complete-with-last-action':
+                    payload['completeWithLastAction'] = false;
                     break;
                 case '--flagged':
                     payload['flagged'] = true;

@@ -260,6 +260,7 @@ function getTask(args) {
                 tags: p.tags.map(function (tag) { return tag.name; }),
                 taskCount: p.flattenedTasks.length,
                 sequential: p.sequential,
+                completeWithLastAction: p.completedByChildren,
                 parentFolder: p.parentFolder ? p.parentFolder.name : null,
                 reviewInterval: p.reviewInterval ? {
                     steps: p.reviewInterval.steps,
@@ -1933,6 +1934,8 @@ function updateProject(args) {
         p.sequential = args['sequential'];
     if (args['singleActions'] !== undefined)
         p.containsSingletonActions = args['singleActions'];
+    if (args['completeWithLastAction'] !== undefined)
+        p.completedByChildren = args['completeWithLastAction'];
     if (args['due'] !== undefined)
         p.dueDate = args['due'] === null ? null : parseDate(args['due']);
     if (args['defer'] !== undefined)
@@ -1983,6 +1986,7 @@ function updateProject(args) {
             status: String(p.status),
             sequential: p.sequential,
             singleActions: p.containsSingletonActions,
+            completeWithLastAction: p.completedByChildren,
             ...reviewFields(p)
         },
         ...(noteWarning ? { noteWarning } : {})
