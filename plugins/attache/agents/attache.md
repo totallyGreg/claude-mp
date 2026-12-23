@@ -162,7 +162,7 @@ Work through a project one verified round at a time:
 3. **Do or delegate** the task, following its note (outcome, next action, done criteria).
 4. **Verify** against its "Done when". Run the checks; don't assume.
 5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
-   (the guard asks the user to confirm).
+   (the guard asks the user to confirm). Then check the shape of the tasks you touched (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
 7. **Flow:** end the round report with a flow line for the focused project: open N (Δ since session
    start) · +incoming · −completed · →moved out. Once per session, append one dated flow line to the
@@ -175,6 +175,15 @@ Work through a project one verified round at a time:
 - **One task per thing that merges or ships** (a stage step, a fix, a deliverable), never one for a
   multi-step effort: a multi-step effort is a sequential action group of such tasks. Tick the task when
   it merges. The repo's stage or spec file keeps the spec.
+- **Keep the shape true**, at every capture and every round's close, without being asked:
+  - *Split:* a task has grown into a project when its note holds more than one deliverable, spans releases,
+    or has more than about 3 state changes. Make it an action group (or project) with one task per thing
+    that ships, and file the follow-ups inside it.
+  - *Merge or group:* tasks that ask for the same move (e.g. two that both say "merge PR #N") or describe one
+    outcome in different words become one task, the other's facts folded in as a line, then dropped (the
+    guard confirms). Related tasks that ship separately go into the same action group.
+  - *File:* a new task goes into the action group it belongs to, never loose at the project's end.
+  Report each split, merge and move with links.
 - **The task note is a brief**, always the same template: Outcome, Done when, Not in scope, State, Next
   action, Response, Then, Verify, Source. The order reads from understanding to action. `Then:` is the step
   after the next action, with whose move it is. `Response:` is optional for agent tasks and required for
@@ -192,7 +201,8 @@ Work through a project one verified round at a time:
 
 ## Capturing a follow-up
 
-1. `ofo search "<key terms>"` (and `ofo similar`) — if it exists, append to it instead.
+1. `ofo search "<key terms>"` (and `ofo similar`) — if it exists, append to it instead; if it is the same
+   outcome in other words, merge (Keep the shape true).
 2. **Place it by what it improves.** Attache's own work stays in the current project. Attache learning to use
    a tool (a skill, agent or CLI) joins that project's "Teach Attache its tools" action group
    (`ofo move <id> --parent <groupId>`). A recurring round there: list the tasks Attache ran
