@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""tool_facts: deterministic GitHub facts for a tool note. No LLM, no vault, no writes.
+
+Usage: tool_facts <github url | owner/name> [--now=YYYY-MM-DD]
+       tool_facts --normalize-url <url>   prints {"url","repo"} for the duplicate search ("" when not usable)
+Prints one JSON object: repo, language, license, stars, last_release, maintained, documentation,
+summary, logo, topics. Calls only `gh api repos/{r}` and `gh api repos/{r}/releases/latest`.
+Exit 0 ok, 2 not a GitHub repo or invalid owner/name, 3 gh failed.
+Doc: SKILL.md step 1.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import date, datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from enrich_common import clean, normalize_url  # noqa: E402
+
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+GITHUB_URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)", re.I)
+ACTIVE_DAYS, SLOW_DAYS = 180, 540
+
+
+class FactsError(Exception):
+    def __init__(self, msg, code=2):
+        super().__init__(msg)
+        self.code = code
+
+
+def parse_repo(arg):
+    """`owner/name` from a github.com URL or a bare owner/name; FactsError otherwise."""
+    arg = arg.strip()
+    m = GITHUB_URL.match(arg)
+    if m:
+        name = re.sub(r"\.git$", "", m.group(2))
+        cand = f"{m.group(1)}/{name}"
+    elif "://" in arg or arg.lower().startswith("www.") or arg.count("/") != 1:
+        raise FactsError(f"not a GitHub repo URL: {clean(arg, 80)!r}; leave the facts blank")
+    else:
+        cand = arg
+    if not REPO_RE.match(cand) or any(p.strip(".") == "" for p in cand.split("/")):
+        raise FactsError(f"invalid owner/name: {clean(arg, 80)!r}")
+    return cand
+
+
+def maintained(archived, pushed_at, today):
+    if archived:
+        return "Archived"
+    if not pushed_at:
+        return ""
+    age = (today - datetime.strptime(pushed_at[:10], "%Y-%m-%d").date()).days
+    return "Active" if age <= ACTIVE_DAYS else "Slow" if age <= SLOW_DAYS else "Stale"
+
+
+def https_url(value, cap=300):
+    value = clean(value, cap)
+    return value if re.match(r"^https://\S+$", value) else ""
+
+
+def build_facts(repo, data, release, today):
+    """Pure: gh repo JSON (+ latest release JSON or None) to the facts dict."""
+    lic = (data.get("license") or {}).get("spdx_id") or ""
+    home = str(data.get("homepage") or "").strip()
+    if re.match(r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?$", home):  # bare host: assume https
+        home = "https://" + home
+    published = (release or {}).get("published_at") or ""
+    return {
+        "repo": repo,
+        "language": clean(data.get("language"), 40),
+        "license": "" if lic == "NOASSERTION" else clean(lic, 40),
+        "stars": int(data.get("stargazers_count") or 0),
+        "last_release": published[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", published) else "",
+        "maintained": maintained(bool(data.get("archived")), data.get("pushed_at"), today),
+        "documentation": https_url(home),
+        "summary": clean(data.get("description"), 200),
+        "logo": https_url((data.get("owner") or {}).get("avatar_url")),
+        "topics": [clean(t, 30) for t in (data.get("topics") or [])[:10]],
+    }
+
+
+def gh_api(path):
+    p = subprocess.run(["gh", "api", path], capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
+
+
+def fetch(repo, runner=gh_api):
+    code, out, err = runner(f"repos/{repo}")
+    if code != 0:
+        raise FactsError(f"gh api repos/{repo} failed: {clean(err or out, 120)}", 3)
+    data = json.loads(out)
+    code, out, _ = runner(f"repos/{repo}/releases/latest")
+    release = json.loads(out) if code == 0 else None  # 404 = no releases
+    return data, release
+
+
+def main(argv):
+    if argv[:1] == ["--normalize-url"] and len(argv) == 2:
+        out = {"url": normalize_url(argv[1])}
+        try:
+            out["repo"] = parse_repo(argv[1])
+        except FactsError:
+            out["repo"] = ""
+        print(json.dumps(out))
+        return 0
+    now = next((a.split("=", 1)[1] for a in argv if a.startswith("--now=")), None)
+    args = [a for a in argv if not a.startswith("--now=")]
+    if len(args) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        repo = parse_repo(args[0])
+        data, release = fetch(repo)
+        today = datetime.strptime(now, "%Y-%m-%d").date() if now else date.today()
+        print(json.dumps(build_facts(repo, data, release, today), ensure_ascii=False))
+        return 0
+    except FactsError as e:
+        print(f"tool_facts: {e}", file=sys.stderr)
+        return e.code
+    except ValueError as e:
+        print(f"tool_facts: bad gh output: {clean(e, 80)}", file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

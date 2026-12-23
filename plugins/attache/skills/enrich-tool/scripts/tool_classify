@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""tool_classify: pick kind and category for a tool with Apple Foundation Models (`fm`).
+
+Tool-less, enum-constrained, greedy. Input is title + description + topics, capped at ~500 chars,
+on stdin as JSON {"title","summary","topics":[]}. Prints {"kind","category"}; a field is "" when fm
+is unavailable, errors, or answers outside the enum. Only fields named by --need are asked.
+Usage: tool_classify [--need kind,category] < input.json
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from enrich_common import CATEGORIES, KINDS, clean  # noqa: E402
+
+ENUMS = {"kind": KINDS, "category": CATEGORIES}
+CAP = 500
+
+
+def brief(item):
+    topics = ", ".join(clean(t, 30) for t in (item.get("topics") or [])[:10])
+    return clean(f"{item.get('title', '')}. {item.get('summary', '')} Topics: {topics}", CAP)
+
+
+def schema(need):
+    props = {k: {"type": "string", "enum": ENUMS[k]} for k in need}
+    return {"title": "ToolClass", "type": "object", "additionalProperties": False,
+            "x-order": list(need), "required": list(need), "properties": props}
+
+
+def fm_respond(sch, prompt, runner=subprocess.run):
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+        json.dump(sch, f)
+        f.flush()
+        p = runner(["fm", "respond", "--no-stream", "-g", "--schema", f.name, prompt],
+                   capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError("fm failed")
+    return json.loads(p.stdout)
+
+
+def classify(item, need, respond=fm_respond):
+    out = {k: "" for k in need}
+    prompt = ("Classify this software tool. kind: what form it takes. category: its main use. "
+              "Answer only from the allowed values.\n\n" + brief(item))
+    try:
+        data = respond(schema(need), prompt)
+    except (RuntimeError, ValueError, OSError):
+        return out
+    for k in need:
+        if isinstance(data, dict) and data.get(k) in ENUMS[k]:
+            out[k] = data[k]
+    return out
+
+
+def main(argv):
+    need = ["kind", "category"]
+    if "--need" in argv:
+        need = [n for n in argv[argv.index("--need") + 1].split(",") if n in ENUMS]
+    try:
+        item = json.load(sys.stdin)
+    except ValueError:
+        item = {}
+    print(json.dumps(classify(item if isinstance(item, dict) else {}, need)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

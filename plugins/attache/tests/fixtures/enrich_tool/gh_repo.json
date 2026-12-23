@@ -1,0 +1,1 @@
+{"full_name":"rtk-ai/rtk","description":"CLI proxy that reduces LLM token consumption by 60-90%","language":"Rust","stargazers_count":4210,"archived":false,"pushed_at":"2026-12-01T10:00:00Z","homepage":"https://rtk-ai.app","license":{"spdx_id":"MIT"},"owner":{"avatar_url":"https://avatars.githubusercontent.com/u/1?v=4"},"topics":["cli","llm","rust"]}
