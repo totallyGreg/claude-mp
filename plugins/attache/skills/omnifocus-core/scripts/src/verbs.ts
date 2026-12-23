@@ -6,7 +6,7 @@
 
 /** Public `<noun> <verb>` → internal command, for nouns whose verbs had hyphenated or top-level names. */
 const TWO_WORD: Record<string, Record<string, string>> = {
-  plugin: { install: 'plugin-install' },
+  bundle: { install: 'bundle-install' },
   trigger: { install: 'trigger-install' },
   ai: { check: 'ai-check' },
   perspective: { show: 'perspective', rules: 'perspective-rules', set: 'perspective-configure' },
@@ -14,6 +14,9 @@ const TWO_WORD: Record<string, Record<string, string>> = {
 
 /** Internal command and its arguments for argv (without the program name). */
 export function canonical(argv: string[]): string[] {
+  // Old names for installing the Attache OmniFocus bundle (an .omnifocusjs macOS bundle): `plugin install`, `plugin-install`.
+  if (argv[0] === 'plugin-install') return ['bundle-install', 'Attache', ...argv.slice(1)];
+  if (argv[0] === 'plugin' && argv[1] === 'install') return ['bundle-install', 'Attache', ...argv.slice(2)];
   const [noun, verb, ...rest] = argv;
   if (noun === undefined) return argv;
   const mapped = verb !== undefined ? TWO_WORD[noun]?.[verb] : undefined;

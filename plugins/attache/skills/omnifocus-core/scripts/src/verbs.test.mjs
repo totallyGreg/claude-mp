@@ -5,7 +5,8 @@ import { canonical, sinceWord } from '../build/verbs.js';
 
 test('new names map to the internal commands; old names pass through (hidden aliases)', () => {
   const cases = [
-    [['plugin', 'install', '--print'], ['plugin-install', '--print']],
+    [['bundle', 'install', 'Attache', '--print'], ['bundle-install', 'Attache', '--print']],
+    [['plugin', 'install', '--print'], ['bundle-install', 'Attache', '--print']],
     [['trigger', 'install'], ['trigger-install']],
     [['ai', 'check', '--schemas'], ['ai-check', '--schemas']],
     [['perspective', 'show', 'Attache: Current'], ['perspective', 'Attache: Current']],
@@ -15,7 +16,7 @@ test('new names map to the internal commands; old names pass through (hidden ali
     [['list', 'tagged', 'AI Agent 🤖'], ['tagged', 'AI Agent 🤖']],
     [['project', 'mark-reviewed', 'p1'], ['project', 'review', 'p1']],
     // old names and untouched verbs are already internal
-    [['plugin-install'], ['plugin-install']], [['stalled'], ['stalled']], [['tagged', 'x'], ['tagged', 'x']],
+    [['plugin-install', '--print'], ['bundle-install', 'Attache', '--print']], [['stalled'], ['stalled']], [['tagged', 'x'], ['tagged', 'x']],
     [['project', 'review', 'p1'], ['project', 'review', 'p1']], [['list', 'inbox'], ['list', 'inbox']], [[], []],
   ];
   for (const [input, want] of cases) assert.deepEqual(canonical(input), want, input.join(' '));

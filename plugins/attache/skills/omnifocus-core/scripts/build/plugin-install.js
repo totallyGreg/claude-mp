@@ -1,5 +1,5 @@
 /**
- * `ofo plugin-install` without the dialog: check the bundle, quit OmniFocus, swap the bundle into the Plug-Ins
+ * `ofo bundle install Attache --dev-swap` (development only), without the dialog: check the bundle, quit OmniFocus, swap the bundle into the Plug-Ins
  * folder that holds the installed Attache.omnifocusjs, reopen OmniFocus, wait until it reports the new version.
  * Process control and the version read come in as `env`, so tests run the whole flow without OmniFocus.
  */

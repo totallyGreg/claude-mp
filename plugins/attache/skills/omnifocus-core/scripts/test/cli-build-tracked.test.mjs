@@ -49,5 +49,5 @@ test('ofo <verb> --help prints that verb\'s help, never runs it (no OmniFocus ne
   const pu = help('project', 'update', '--help');
   assert.match(pu, /^  project update <id>/);
   assert.doesNotMatch(pu, /project create/);
-  assert.match(help('plugin', 'install', '--help'), /^  plugin install /);
+  assert.match(help('bundle', 'install', '--help'), /^  bundle install /);
 });

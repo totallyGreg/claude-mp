@@ -1,5 +1,5 @@
 // Run: node --test test/plugin-install-flow.test.mjs  (macOS: uses ditto; needs no OmniFocus, never quits or opens anything)
-// `ofo plugin-install` now swaps the bundle itself. These pin: a bundle whose Resources do not match the manifest is
+// `ofo bundle install Attache --dev-swap` (development only) swaps the bundle itself. These pin: a bundle whose Resources do not match the manifest is
 // refused (OmniFocus silently dropped such a plug-in on 2.50.0), the order of the steps, the backup, and the failure texts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,8 +93,8 @@ test('folders are found by the installed bundle they hold', () => {
   assert.equal(pi.pluginDirCandidates('/h').length, 2);
 });
 
-test('--print shows the steps, the folder and the backup, and changes nothing', () => {
-  const r = spawnSync(join(here, '..', 'ofo'), ['plugin-install', '--print'], { encoding: 'utf8' });
+test('--dev-swap --print shows the steps, the folder and the backup, and changes nothing', () => {
+  const r = spawnSync(join(here, '..', 'ofo'), ['bundle', 'install', 'Attache', '--dev-swap', '--print'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.dryRun, true);

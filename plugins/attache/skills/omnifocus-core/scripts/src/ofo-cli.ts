@@ -82,7 +82,7 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin install` (no build needed: the bundle ships with the plugin; on a Mac without it, click Install in the dialog), then rerun `ofo stats`.';
+const DEPLOY_HINT = 'Install the matching Attache bundle: run `ofo bundle install Attache` (no build needed: the bundle ships with ofo) and click Install or Replace in OmniFocus, then rerun `ofo stats`.';
 
 /** Global output options (--fields, --brief, --only-*), set once from argv; null = unshaped. */
 let SHAPE: Shape | null = null;
@@ -884,7 +884,7 @@ function processRunning(): boolean {
 
 /** Ask iCloud to download a placeholder bundle and wait up to 30 s; stop if it is still a placeholder. */
 function downloadPlaceholder(c: InstalledCopy): void {
-  process.stderr.write('ofo plugin install: iCloud has not downloaded ' + c.path + '; downloading it first\n');
+  process.stderr.write('ofo bundle install: iCloud has not downloaded ' + c.path + '; downloading it first\n');
   try { execFileSync('brctl', ['download', c.path], { stdio: 'ignore' }); } catch { /* checked below */ }
   for (let waited = 0; waited < 30; waited += 2) {
     if (!readCopy(c.path).placeholder) return;
@@ -900,14 +900,14 @@ const REAL_INSTALL_ENV: InstallEnv = {
   sleep: sleepSeconds,
   open: () => { execFileSync('open', ['-g', '-a', 'OmniFocus']); },
   pluginVersion: reportedPluginVersion,
-  log: (step) => { process.stderr.write('ofo plugin install: ' + step + '\n'); },
+  log: (step) => { process.stderr.write('ofo bundle install: ' + step + '\n'); },
 };
 
 /**
- * Install the matching Attache plug-in from the shipped build: quit OmniFocus, swap the bundle into the Plug-Ins folder
- * that holds the installed one (old bundle backed up), reopen OmniFocus, wait for the new version.
- * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
- * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
+ * Install a shipped OmniFocus bundle (today only Attache): open it; OmniFocus shows Install, or Replace when the manifest
+ * version is newer. A dev checkout without the shipped bundle builds it first. --print: dry run.
+ * --dev-swap (development only, for iterating without the dialog): quit OmniFocus, back up and swap the bundle in the
+ * Plug-Ins folder that holds the installed copy, reopen, wait for the new version. --target <dir> names that folder.
  */
 function pluginVersion(): string {
   try { return JSON.parse(readFileSync(join(__dirname, '..', '..', '..', '..', '.claude-plugin', 'plugin.json'), 'utf-8')).version ?? 'unknown'; }
@@ -942,16 +942,29 @@ function cmdTriggerInstall(args: string[]): void {
   } catch (e) { die(e instanceof Error ? e.message : String(e)); }
 }
 
-function cmdPluginInstall(args: string[]): void {
-  let printOnly = false, openDialog = false, target: string | null = null;
+/** The OmniFocus bundles ofo ships (macOS .omnifocusjs bundles), by name. */
+const SHIPPED_BUNDLES: Record<string, string> = { attache: 'Attache.omnifocusjs' };
+
+function cmdBundleInstall(args: string[]): void {
+  let printOnly = false, devSwap = false, target: string | null = null, name: string | null = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (a === '--print') printOnly = true;
-    else if (a === '--open') openDialog = true;
+    if (!a.startsWith('-') && name === null) name = a;
+    else if (a === '--print') printOnly = true;
+    else if (a === '--open') { /* the default since 13.10.0; kept so old instructions still work */ }
+    else if (a === '--dev-swap') devSwap = true;
     else if (a === '--target') { target = args[++i] ?? null; if (!target) die('--target needs a Plug-Ins folder'); }
     else die('Unknown flag: ' + a);
   }
-  const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', 'Attache.omnifocusjs');
+  if (target && !devSwap) die('--target only applies to --dev-swap');
+  const list = Object.values(SHIPPED_BUNDLES).map(function(f) { return f.replace(/\.omnifocusjs$/, ''); });
+  if (name === null) {
+    process.stdout.write(JSON.stringify({ success: true, bundles: list, usage: 'ofo bundle install <name> [--print]' }));
+    return;
+  }
+  const file = SHIPPED_BUNDLES[name.replace(/\.omnifocusjs$/i, '').toLowerCase()];
+  if (!file) die('No bundle named ' + JSON.stringify(name) + '. ofo ships: ' + list.join(', '));
+  const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', file);
   const buildScript = join(ATTACHE_ANALYST_DIR, 'scripts', 'build-attache.sh');
   let source = 'shipped';
   if (!existsSync(bundle)) {
@@ -965,28 +978,9 @@ function cmdPluginInstall(args: string[]): void {
   const version = readManifest(bundle)?.version ?? null;
   const result: Record<string, unknown> = { success: true, bundle, source, version };
 
-  // What is installed, read by manifest. An iCloud placeholder hides an installed copy from OmniFocus, whose
-  // Install dialog then adds a second one (ds5, 2026-12-23), so a placeholder is downloaded before deciding.
-  const dirs = target ? [target] : pluginDirCandidates(homedir());
-  let copies = installedCopies(dirs);
-  const waiting = attacheCopies(copies).filter(function(c) { return c.placeholder; });
-  if (waiting.length > 0) {
-    if (printOnly) result['placeholders'] = waiting.map(function(c) { return c.path; });
-    else { for (const c of waiting) downloadPlaceholder(c); copies = installedCopies(dirs); }
-  }
-  const attache = attacheCopies(copies);
-  const stale = ofoCoreCopies(copies);
-  if (stale.length > 0) {
-    result['staleOfoCore'] = stale.map(function(c) { return c.path; });
-    result['staleOfoCoreNote'] = 'ofo-core was merged into Attache in March 2026: remove it in OmniFocus (Automation > Configure).';
-  }
-  if (attache.length > 1) die('Found ' + attache.length + ' Attache plug-ins, and OmniFocus loads each one: ' +
-    attache.map(function(c) { return c.path + ' (' + (c.version ?? 'version unknown') + ')'; }).join('; ') +
-    '. Keep the one in the iCloud Plug-Ins folder, remove the others in OmniFocus (Automation > Configure > Show in Finder), then rerun.');
-  // A Mac with no Attache plug-in has nothing to swap: OmniFocus's Install dialog places it.
-  if (attache.length === 0 && !target && !openDialog) { openDialog = true; result['firstInstall'] = true; }
-
-  if (openDialog) {
+  // Installing is opening the bundle: OmniFocus's own dialog places it, or offers Replace when the manifest
+  // version is newer than the installed one. ofo reads no Plug-Ins folder and never quits OmniFocus.
+  if (!devSwap) {
     result['wouldRun'] = ['open', bundle];
     if (printOnly) {
       result['dryRun'] = true;
@@ -996,13 +990,25 @@ function cmdPluginInstall(args: string[]): void {
     }
     try { execFileSync('open', [bundle]); } catch { die('Could not open ' + bundle); }
     delete result['wouldRun'];
-    result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
+    result['next'] = 'In OmniFocus, click Install or Replace (restart OmniFocus if it asks), then run `ofo stats`: pluginVersion must equal pluginSourceVersion.';
     process.stdout.write(JSON.stringify(result));
     return;
   }
 
-  const installed = attache[0];   // none without --target went to the dialog above
-  if (!installed) die('No installed Attache in ' + target + '. Install it once with `ofo plugin install --open`.');
+  // --dev-swap: a development shortcut for iterating without clicking the dialog each build. Not an install route.
+  const dirs = target ? [target] : pluginDirCandidates(homedir());
+  let copies = installedCopies(dirs);
+  const waiting = attacheCopies(copies).filter(function(c) { return c.placeholder; });
+  if (waiting.length > 0) {
+    if (printOnly) result['placeholders'] = waiting.map(function(c) { return c.path; });
+    else { for (const c of waiting) downloadPlaceholder(c); copies = installedCopies(dirs); }
+  }
+  const attache = attacheCopies(copies);
+  if (attache.length > 1) die('Found ' + attache.length + ' Attache plug-ins, and OmniFocus loads each one: ' +
+    attache.map(function(c) { return c.path + ' (' + (c.version ?? 'version unknown') + ')'; }).join('; ') +
+    '. Remove the extras in OmniFocus (Automation > Configure), then rerun.');
+  const installed = attache[0];
+  if (!installed) die('--dev-swap needs an installed Attache to replace; install it once with `ofo bundle install Attache`.');
   const pluginsDir = dirname(installed.path);
   const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR, bundleName: basename(installed.path) };
   result['pluginsDir'] = pluginsDir;
@@ -1141,14 +1147,10 @@ Commands:
   ai check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
                                     its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem, dailyReview, monthlyReview, horizonsReview, processInbox, analyzeSelected (--project <id> or the first inbox task)
-  plugin install [--print|--open|--target <dir>]
-                                    Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
-                                    its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
-                                    reopens OmniFocus, waits for the new version. No plug-in installed yet (new Mac) or --open:
-                                    OmniFocus shows its Install dialog. Finds installed copies by manifest id in every Plug-Ins
-                                    folder: downloads an iCloud placeholder first, stops if two Attache copies are installed,
-                                    reports a leftover ofo-core plug-in.
-                                    --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
+  bundle install [<name>] [--print] Open a shipped OmniFocus bundle (.omnifocusjs) in OmniFocus: click Install or Replace
+                                    (Replace when its manifest version is newer). 'ofo bundle install Attache' installs the
+                                    plug-in ofo talks to; no name lists the bundles ofo ships. Reads no Plug-Ins folder, never
+                                    quits OmniFocus. --print: show the path, open nothing
   trigger install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
                                     ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
                                     "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
@@ -1299,7 +1301,7 @@ URL handling:
 
 Prerequisites:
   - OmniFocus must be running
-  - The Attache plug-in must be installed in OmniFocus (ofo plugin install)
+  - The Attache bundle must be installed in OmniFocus (ofo bundle install Attache)
   - First command triggers a one-time approval dialog
 `);
 }
@@ -1358,7 +1360,7 @@ function cmdSystemMap(args: string[]): void {
   const p = PlugIn.find(${JSON.stringify(ATTACHE_PLUGIN_ID)});
   if (!p) { Pasteboard.general.string = JSON.stringify({success:false, error:"Attache plugin not installed"}); return; }
   const lib = p.library("systemDiscovery");
-  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in Attache plugin (run: ofo plugin install)"}); return; }
+  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in the Attache bundle (run: ofo bundle install Attache)"}); return; }
   let map;
   try { map = lib.discoverSystem({depth: ${JSON.stringify(depth)}}); }
   catch (e) { Pasteboard.general.string = JSON.stringify({success:false, error:"discoverSystem threw: " + String(e)}); return; }
@@ -1939,7 +1941,7 @@ if (command === '--version' || command === '-V') {
 
 // `ofo <verb> --help` and `ofo <noun> <verb> --help` print that verb's help, never run it ("Project not found: --help").
 const verbHelp = publicArgv.slice(1, 3).some(function(a) { return a === '--help' || a === '-h'; });
-if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && command !== 'trigger-install' && !verbHelp) {
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'bundle-install' && command !== 'trigger-install' && !verbHelp) {
   checkOmniFocus();
 }
 
@@ -1966,7 +1968,7 @@ else switch (command) {
   case 'stats':                 cmdStats(); break;
   case 'api':                   cmdApi(commandArgs); break;
   case 'ai-check':              cmdAiCheck(commandArgs); break;
-  case 'plugin-install':        cmdPluginInstall(commandArgs); break;
+  case 'bundle-install':        cmdBundleInstall(commandArgs); break;
   case 'trigger-install':       cmdTriggerInstall(commandArgs); break;
   case 'clarity':               cmdClarity(commandArgs); break;
   case 'stalled':               cmdStalled(commandArgs); break;

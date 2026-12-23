@@ -5,13 +5,18 @@
  */
 /** Public `<noun> <verb>` → internal command, for nouns whose verbs had hyphenated or top-level names. */
 const TWO_WORD = {
-    plugin: { install: 'plugin-install' },
+    bundle: { install: 'bundle-install' },
     trigger: { install: 'trigger-install' },
     ai: { check: 'ai-check' },
     perspective: { show: 'perspective', rules: 'perspective-rules', set: 'perspective-configure' },
 };
 /** Internal command and its arguments for argv (without the program name). */
 export function canonical(argv) {
+    // Old names for installing the Attache OmniFocus bundle (an .omnifocusjs macOS bundle): `plugin install`, `plugin-install`.
+    if (argv[0] === 'plugin-install')
+        return ['bundle-install', 'Attache', ...argv.slice(1)];
+    if (argv[0] === 'plugin' && argv[1] === 'install')
+        return ['bundle-install', 'Attache', ...argv.slice(2)];
     const [noun, verb, ...rest] = argv;
     if (noun === undefined)
         return argv;

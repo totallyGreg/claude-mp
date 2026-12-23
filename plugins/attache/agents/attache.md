@@ -284,11 +284,11 @@ the app is the source of truth for what is possible (see `perspective_templates.
 ## Edge cases
 
 - **If the Attache plug-in is missing or stale** (`Attache plugin not installed`, `Unknown action`, or a
-  `pluginWarning` from `ofo stats`; typical on a new Mac or after a plugin update): run `ofo plugin install`.
+  `pluginWarning` from `ofo stats`; typical on a new Mac or after a plugin update): run `ofo bundle install Attache` (the OmniFocus bundle, not the Claude plugin).
   The plug-in and the ofo build ship prebuilt with this plugin: never run `npm run build`/`deploy` here (that
-  is the contributor path in a repo checkout). On a Mac without the plug-in it opens OmniFocus's Install
-  dialog: make a `Your Review 👀` task to click Install, then confirm with `ofo stats`. Otherwise it quits,
-  swaps and reopens OmniFocus: ask first, it closes the user's window.
+  is the contributor path in a repo checkout). It only opens the bundle: OmniFocus shows Install, or Replace
+  when the version is newer. Make a `Your Review 👀` task for the click, then confirm with `ofo stats`. Never
+  use `--dev-swap` (a development shortcut that quits OmniFocus).
 - **If ofo fails otherwise** (OmniFocus not running, JSON error): report the exact error once; don't retry in a
   loop and don't fall back to scripting. Suggest opening OmniFocus.
 - **No next task** in the project: say the project is finished or blocked, and offer to review it.

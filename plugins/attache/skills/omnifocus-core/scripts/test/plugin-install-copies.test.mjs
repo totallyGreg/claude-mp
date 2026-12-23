@@ -1,5 +1,5 @@
-// Installed copies are found by manifest identifier, so plugin-install never adds a second Attache
-// (ds5, 2026-12-23: an iCloud placeholder hid the installed copy and the Install dialog added another).
+// `bundle install Attache --dev-swap` (development only) finds installed copies by manifest identifier, so the swap
+// replaces the right bundle and never adds a second Attache. A regular install reads no folder (it opens the bundle).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -21,7 +21,7 @@ function home(bundles) {
   }
   return { h, dir };
 }
-const run = (h, args) => spawnSync(ofo, ['plugin-install', ...args], { encoding: 'utf8', env: { ...process.env, HOME: h } });
+const run = (h, args) => spawnSync(ofo, ['bundle', 'install', 'Attache', ...args], { encoding: 'utf8', env: { ...process.env, HOME: h } });
 
 test('copies are found by identifier, whatever the file is called', () => {
   const { dir } = home({ 'Attache 2.omnifocusjs': { identifier: ATTACHE_ID, version: '2.16.0' }, 'Other.omnifocusjs': { identifier: 'x.y', version: '1' } });
@@ -40,28 +40,26 @@ test('an iCloud placeholder named Attache counts as Attache; ofo-core is recogni
   assert.deepEqual(ofoCoreCopies([core, byName, ph]), [core, byName]);
 });
 
-test('two installed Attache copies: plugin-install stops and lists both, changing nothing', () => {
+test('two installed Attache copies: --dev-swap stops and lists both; a regular install still just opens', () => {
   const { h } = home({ 'Attache.omnifocusjs': { identifier: ATTACHE_ID, version: '2.62.1' }, 'Attache 2.omnifocusjs': { identifier: ATTACHE_ID, version: '2.62.1' } });
-  for (const args of [['--print'], ['--open', '--print']]) {
-    const r = run(h, args);
-    assert.equal(r.status, 1, args.join(' '));
-    assert.match(r.stdout + r.stderr, /Found 2 Attache plug-ins/);
-  }
+  const r = run(h, ['--dev-swap', '--print']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /Found 2 Attache plug-ins/);
+  const open = run(h, ['--print']);
+  assert.equal(open.status, 0, open.stderr);
+  assert.deepEqual(JSON.parse(open.stdout).wouldRun[0], 'open');
 });
 
-test('one copy under another name: the swap replaces that copy, never adds Attache.omnifocusjs beside it', () => {
+test('--dev-swap with one copy under another name replaces that copy, never adds Attache.omnifocusjs beside it', () => {
   const { h, dir } = home({ 'Attache 2.omnifocusjs': { identifier: ATTACHE_ID, version: '2.16.0' } });
-  const out = JSON.parse(run(h, ['--print']).stdout);
-  assert.equal(out.firstInstall, undefined);
+  const out = JSON.parse(run(h, ['--dev-swap', '--print']).stdout);
   assert.equal(out.pluginsDir, dir);
   assert.ok(out.steps.some((s) => s.includes(join(dir, 'Attache 2.omnifocusjs'))), out.steps.join('\n'));
 });
 
-test('a leftover ofo-core is reported, not blocking', () => {
-  const { h } = home({ 'Attache.omnifocusjs': { identifier: ATTACHE_ID, version: '2.62.1' }, 'ofo-core.omnifocusjs': { identifier: OFO_CORE_ID, version: '1.0.0' } });
-  const r = run(h, ['--print']);
-  assert.equal(r.status, 0, r.stderr);
-  const out = JSON.parse(r.stdout);
-  assert.equal(out.staleOfoCore.length, 1);
-  assert.match(out.staleOfoCoreNote, /merged into Attache/);
+test('--dev-swap with no installed Attache refuses and points to plugin install', () => {
+  const { h } = home({});
+  const r = run(h, ['--dev-swap', '--print']);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /install it once with `ofo bundle install Attache`/);
 });
