@@ -63,7 +63,8 @@ agent_name=$(basename "<TARGET>" .md)
 reports_dir="$HOME/.claude/agent-issues/reports"
 
 # OmniFocus: Feedback🔊 tasks whose name or note mentions the name
-"${OFO:-ofo}" list tagged "Feedback🔊" 2>/dev/null | grep -i "$agent_name"
+# ofo search matches the name in the task name or note (the report frontmatter)
+"${OFO:-ofo}" search "$agent_name" 2>/dev/null | jq -r '.tasks[]? | select(.tags | index("Feedback🔊")) | "\(.id)\t\(.name)"'
 
 # Local folder: reports not yet imported into OmniFocus
 if [[ -d "$reports_dir" ]]; then
