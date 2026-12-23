@@ -8,8 +8,8 @@ spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
     no text/Enter race. Prints JSON with the block id, the report path, and `watch`: a command for the
     lead to run in the background, so the harness wakes it when report.txt appears (no polling).
 close NAME [--agents-dir D]
-    Sends /exit to the worker's pane, then runs transcript-errors on the worker's newest session
-    transcript and prints the result as JSON.
+    Sends /exit to the worker's pane, then runs transcript-errors on the worker's own transcript (spawn
+    gives each worker a --session-id, so workers sharing a worktree are told apart) and prints JSON.
 
 D defaults to $ATTACHE_AGENTS_DIR, else $TMPDIR/attache-agents. Attache passes <scratchpad>/agents.
 Never calls OmniFocus. Doc: docs/reference/orchestration.md.
@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = os.path.expanduser("~/.claude/projects")
@@ -51,9 +52,9 @@ def die(msg):
     sys.exit(1)
 
 
-def spawn_argv(name, cwd, brief, model, anchor):
-    inner = "cd {} && claude --model {} \"$(cat {})\"".format(
-        shlex.quote(cwd), shlex.quote(model), shlex.quote(brief))
+def spawn_argv(name, cwd, brief, model, anchor, session):
+    inner = "cd {} && claude --model {} --session-id {} \"$(cat {})\"".format(
+        shlex.quote(cwd), shlex.quote(model), session, shlex.quote(brief))
     argv = [rex_bin(), "run", "--split", "right", "--focus=false", "--label", name, "--json"]
     if anchor:
         argv += ["-b", anchor]
@@ -76,8 +77,10 @@ def cmd_spawn(a):
     if os.path.exists(report):
         os.remove(report)
     anchor = os.environ.get("REX_BLOCK")
-    argv = spawn_argv(a.name, cwd, brief, a.model, anchor)
-    meta = {"name": a.name, "cwd": cwd, "model": a.model, "started": time.time(), "block": None}
+    session = str(uuid.uuid4())
+    argv = spawn_argv(a.name, cwd, brief, a.model, anchor, session)
+    meta = {"name": a.name, "cwd": cwd, "model": a.model, "started": time.time(), "block": None,
+            "session": session}
     if a.dry_run:
         meta["argv"] = argv
     else:
@@ -101,7 +104,11 @@ def cmd_spawn(a):
     print(json.dumps(out))
 
 
-def newest_transcript(cwd, since):
+def transcript(cwd, session, since):
+    """The worker's own transcript (its --session-id); older meta without one: the newest since spawn."""
+    if session:
+        p = os.path.join(PROJECTS, slug(cwd), session + ".jsonl")
+        return p if os.path.exists(p) else None
     files = [p for p in glob.glob(os.path.join(PROJECTS, slug(cwd), "*.jsonl"))
              if os.path.getmtime(p) >= since]
     return max(files, key=os.path.getmtime) if files else None
@@ -119,7 +126,7 @@ def cmd_close(a):
         s = subprocess.run([rex_bin(), "send", "-b", meta["block"], "/exit"], capture_output=True)
         k = subprocess.run([rex_bin(), "send-key", "-b", meta["block"], "enter"], capture_output=True)
         closed = s.returncode == 0 and k.returncode == 0
-    session = newest_transcript(meta["cwd"], meta.get("started", 0))
+    session = transcript(meta["cwd"], meta.get("session"), meta.get("started", 0))
     errors = None
     if session:
         r = subprocess.run([os.path.join(HERE, "transcript-errors"), session],

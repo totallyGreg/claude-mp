@@ -64,7 +64,7 @@ rex send -b NAME /exit && rex send-key -b NAME enter
 
 - **Add work mid-run** by appending to an `inbox.md` the brief tells the worker to reread before coding and before each commit; typing into the pane (`rex send`, then `rex send-key enter` as a separate call) is the fallback.
 - **The brief names the report path and fields**; completion is that file, not text on screen. A one-shot worker (`pi -p`, `claude -p`) can instead use `rex run --wait`, which returns its exit status.
-- **Shared worktree:** each party commits only its own paths (`git commit -- <paths>`).
+- **Shared worktree:** each party commits only its own paths (`git commit -- <paths>`; `git add <file>` first for a new file, since `--` skips untracked files).
 - **Verify before acting on it.** Check edits with `git diff` and the project's checks; a report is a claim.
 - **Panes get no `SendMessage`.** Claude Code's split-pane teammates need tmux or iTerm2; a lead in Rex (no `$TMUX`) gets in-process `/team-spawn` teammates. The brief and the report file are the channel.
 

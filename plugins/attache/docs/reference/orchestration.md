@@ -70,7 +70,7 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
 - the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
   and before each commit, and the report contract below;
-- in a shared worktree: commit only your own paths (`git commit -- <paths>`).
+- in a shared worktree: commit only your own paths (`git commit -- <paths>`; a new file needs `git add <file>` first, since `--` skips untracked files).
 
 ## The report contract
 

@@ -55,6 +55,7 @@ class SpawnWorkerTest(unittest.TestCase):
             self.assertIn(flag, argv)
         self.assertEqual(argv[-3:-1], ["zsh", "-lic"])
         self.assertIn("claude --model sonnet", argv[-1])
+        self.assertRegex(argv[-1], r"--session-id [0-9a-f-]{36} ")
         self.assertIn("'%s'" % self.cwd, argv[-1], "a path with a space is quoted")
         self.assertIn(str(d / "report.txt"), out["watch"])
         self.assertFalse(self.log.exists(), "dry run calls no rex")
@@ -87,6 +88,22 @@ class SpawnWorkerTest(unittest.TestCase):
         code, out = self.spawn()
         self.assertEqual(code, 1)
         self.assertIn("REX_BLOCK", out["error"])
+
+
+    def test_close_reads_its_own_transcript_when_two_share_a_worktree(self):
+        self.spawn()
+        self.run_sw("spawn", "w2", "--cwd", str(self.cwd), "--brief", str(self.brief),
+                    "--agents-dir", str(self.agents))
+        metas = {n: json.loads((self.agents / n / "meta.json").read_text()) for n in ("w1", "w2")}
+        self.assertNotEqual(metas["w1"]["session"], metas["w2"]["session"])
+        import re
+        proj = self.root / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.cwd))
+        proj.mkdir(parents=True)
+        for n in ("w2", "w1"):  # w1 written last: the newest file
+            (proj / (metas[n]["session"] + ".jsonl")).write_text("")
+        code, out = self.run_sw("close", "w2", "--agents-dir", str(self.agents))
+        self.assertEqual(code, 0)
+        self.assertTrue(out["session"].endswith(metas["w2"]["session"] + ".jsonl"))
 
 
 class SlugTest(unittest.TestCase):
