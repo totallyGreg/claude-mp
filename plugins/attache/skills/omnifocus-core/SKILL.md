@@ -79,7 +79,7 @@ scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects drop
 scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]  # The day's history for the daily note (write goes through vault-write); --summarize / --agent-summary fill the Summary callout
 scripts/ofo weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME]  # The week's numbers into the weekly note's frontmatter (write goes through vault-write; --create makes a missing note from the New Week template)
 scripts/ofo trigger install [--print] [--open] [--dev|--no-dev]  # Outside-Claude triggers: copies scripts/attache-trigger to ~/.local/bin, builds and signs the Shortcuts "Attache End of Day" / "Attache Weekly Review" into ~/Library/Caches/ofo/shortcuts/, prints the `open` commands (one click each); --dev points the launcher at this ofo through ~/.config/attache/trigger.env (test before release), --no-dev undoes it; the OmniFocus Automation menu and Siri then run the same ofo command as Claude
-scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
+scripts/ofo dump                             # Snapshot JSON: all active tasks (--limit N, --notes), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source
 ```

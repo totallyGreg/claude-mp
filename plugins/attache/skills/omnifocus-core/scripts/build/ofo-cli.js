@@ -1004,8 +1004,24 @@ function cmdCompletedToday(args) {
 function cmdTags() {
     runAction('ofo-tags', {});
 }
-function cmdDump() {
-    runAction('ofo-dump', {});
+function cmdDump(args) {
+    const payload = {};
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--notes':
+                payload['notes'] = true;
+                break;
+            case '--limit': {
+                const n = Number(args[++i]);
+                if (!Number.isInteger(n) || n < 1)
+                    die('--limit needs a whole number of 1 or more');
+                payload['limit'] = n;
+                break;
+            }
+            default: die('Unknown flag: ' + args[i]);
+        }
+    }
+    runAction('ofo-dump', payload);
 }
 function cmdStats() {
     const raw = runActionCapture('ofo-stats', {});
@@ -1388,7 +1404,9 @@ Commands:
   perspective show <name> [--id ID] [--limit N]   A custom perspective's items (evaluates its filter rules)
   perspective rules [name]          Filter rules of one custom perspective, or of all
   perspective set [options]         Set filter rules on a perspective
-  dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
+  dump [--notes] [--limit N]        Full database snapshot (active tasks, projects, perspectives) as JSON
+                                    All active tasks by default; --notes adds each task's note; --limit N cuts the
+                                    task list and then truncated: true and totalTasks say so
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
@@ -2497,7 +2515,7 @@ else
             cmdCompletedToday(commandArgs);
             break;
         case 'dump':
-            cmdDump();
+            cmdDump(commandArgs);
             break;
         case 'stats':
             cmdStats();

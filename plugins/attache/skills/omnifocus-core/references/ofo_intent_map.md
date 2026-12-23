@@ -31,6 +31,7 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | A project's tasks | `ofo project tasks <id\|name>` (remaining tasks in order, with dates; add `--brief`) |
 | A project's next task | `ofo project next <id\|name>`: the first Next/Available task in order, compact, with its `doneWhen` lines |
 | A task's done criteria | `ofo info <id> --fields id,name,doneWhen` (`doneWhen`: the note's `Done when:` lines) |
+| Everything active in one snapshot (with notes, capped) | `ofo dump [--notes] [--limit N]` (no cap by default; a cut list says `truncated: true` and `totalTasks`) |
 | A task's children and its action group | `ofo info <id> --fields id,name,children,parent` (children: id, name, taskStatus; parent null outside an action group) |
 | A project's fields (status, folder, sequential, completeWithLastAction) | `ofo info <project id>` |
 | Completed recently | `ofo completed [--since <date|today>] [--until <date|today>] [--by-tag] [--projects]`, `ofo end-of-day --markdown` for the daily note; add `--exclude-routine [--exclude-tag NAME]...` to drop tasks and projects tagged `Routine🔁` (recurring checklists; tag only, a repeat rule alone does not count; `Maintain♾️` upkeep work stays; `--exclude-tag` is repeatable and overrides; a missing tag warns `routine tag Routine🔁 not found; nothing excluded`) |

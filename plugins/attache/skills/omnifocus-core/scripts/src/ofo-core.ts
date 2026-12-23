@@ -1128,15 +1128,19 @@ function getPerspectiveRules(args: OfoArgs): OfoResult {
 
 // === DUMP ===
 
-function dumpDatabase(_args: OfoArgs): OfoResult {
-  const MAX_ITEMS = 500;
+function dumpDatabase(args: OfoArgs): OfoResult {
+  // No cap unless asked: `limit` cuts the list and the result says so (truncated, totalTasks).
+  const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : Infinity;
+  const withNotes = args.notes === true;
 
   const activeTasks: object[] = [];
+  let totalTasks = 0;
   flattenedTasks.forEach(function(t: Task) {
-    if (activeTasks.length >= MAX_ITEMS) return;
     if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return;
     if (t.effectivelyCompleted || t.effectivelyDropped) return;
-    activeTasks.push({
+    totalTasks++;
+    if (activeTasks.length >= limit) return;
+    const item: Record<string, unknown> = {
       id: t.id.primaryKey,
       name: t.name,
       project: t.containingProject ? t.containingProject.name : null,
@@ -1145,7 +1149,9 @@ function dumpDatabase(_args: OfoArgs): OfoResult {
       deferDate: t.deferDate ? t.deferDate.toISOString() : null,
       tags: t.tags.map(function(tag: Tag) { return tag.name; }),
       estimatedMinutes: t.estimatedMinutes
-    });
+    };
+    if (withNotes) item.note = t.note || null;
+    activeTasks.push(item);
   });
 
   const activeProjects: object[] = [];
@@ -1165,9 +1171,6 @@ function dumpDatabase(_args: OfoArgs): OfoResult {
     return p.name;
   });
 
-  const warnings: string[] = [];
-  if (activeTasks.length >= MAX_ITEMS) warnings.push('Task list truncated at ' + MAX_ITEMS + ' items');
-
   const result: OfoResult = {
     success: true,
     taskCount: activeTasks.length,
@@ -1176,7 +1179,10 @@ function dumpDatabase(_args: OfoArgs): OfoResult {
     projects: activeProjects,
     perspectives: perspectiveNames
   };
-  if (warnings.length > 0) result.warnings = warnings;
+  if (activeTasks.length < totalTasks) {
+    result.truncated = true;
+    result.totalTasks = totalTasks;
+  }
   return result;
 }
 

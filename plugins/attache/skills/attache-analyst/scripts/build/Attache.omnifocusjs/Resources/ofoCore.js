@@ -1265,17 +1265,21 @@ function getPerspectiveRules(args) {
     return { success: true, rules: result };
 }
 // === DUMP ===
-function dumpDatabase(_args) {
-    const MAX_ITEMS = 500;
+function dumpDatabase(args) {
+    // No cap unless asked: `limit` cuts the list and the result says so (truncated, totalTasks).
+    const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : Infinity;
+    const withNotes = args.notes === true;
     const activeTasks = [];
+    let totalTasks = 0;
     flattenedTasks.forEach(function (t) {
-        if (activeTasks.length >= MAX_ITEMS)
-            return;
         if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
             return;
         if (t.effectivelyCompleted || t.effectivelyDropped)
             return;
-        activeTasks.push({
+        totalTasks++;
+        if (activeTasks.length >= limit)
+            return;
+        const item = {
             id: t.id.primaryKey,
             name: t.name,
             project: t.containingProject ? t.containingProject.name : null,
@@ -1284,7 +1288,10 @@ function dumpDatabase(_args) {
             deferDate: t.deferDate ? t.deferDate.toISOString() : null,
             tags: t.tags.map(function (tag) { return tag.name; }),
             estimatedMinutes: t.estimatedMinutes
-        });
+        };
+        if (withNotes)
+            item.note = t.note || null;
+        activeTasks.push(item);
     });
     const activeProjects = [];
     flattenedProjects.forEach(function (p) {
@@ -1302,9 +1309,6 @@ function dumpDatabase(_args) {
     const perspectiveNames = Perspective.Custom.all.map(function (p) {
         return p.name;
     });
-    const warnings = [];
-    if (activeTasks.length >= MAX_ITEMS)
-        warnings.push('Task list truncated at ' + MAX_ITEMS + ' items');
     const result = {
         success: true,
         taskCount: activeTasks.length,
@@ -1313,8 +1317,10 @@ function dumpDatabase(_args) {
         projects: activeProjects,
         perspectives: perspectiveNames
     };
-    if (warnings.length > 0)
-        result.warnings = warnings;
+    if (activeTasks.length < totalTasks) {
+        result.truncated = true;
+        result.totalTasks = totalTasks;
+    }
     return result;
 }
 // === STATS ===
