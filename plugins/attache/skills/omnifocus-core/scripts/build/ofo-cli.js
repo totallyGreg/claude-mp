@@ -197,6 +197,19 @@ function cmdDrop(args) {
     }
     runAction('ofo-drop', { id, allOccurrences, force });
 }
+function cmdDelete(args) {
+    if (args.length < 1)
+        die('Usage: ofo delete <id|omnifocus-url> [--force]');
+    const id = parseOmniFocusUrl(args[0]);
+    let force = false;
+    for (let i = 1; i < args.length; i++) {
+        if (args[i] === '--force')
+            force = true;
+        else
+            die('Unknown option: ' + args[i]);
+    }
+    runAction('ofo-delete', { id, force });
+}
 // --- Stdin Helpers ---
 function readStdin() {
     if (process.stdin.isTTY)
@@ -1381,6 +1394,9 @@ Commands:
   complete <id|url>                 Mark a task as complete
   drop <id|url> [--all] [--force]  Drop single occurrence (--all stops repeating; refuses to
                                     end a project's last action unless --force)
+  delete <id|url> [--force]         Delete ONE task for good (its subtasks go too; undo only in OmniFocus). Refuses projects,
+                                    folders and tags, and a project's last action when it completes with its last action
+                                    unless --force. Prefer drop; ask the user first
   create --name "..." [options]     Create a new task (also accepts stdin)
   update <id|url> [options]         Update task properties
                                     --project takes a project id or exact name (create too);
@@ -2477,6 +2493,9 @@ else
             break;
         case 'drop':
             cmdDrop(commandArgs);
+            break;
+        case 'delete':
+            cmdDelete(commandArgs);
             break;
         case 'create':
             cmdCreate(commandArgs);

@@ -361,6 +361,40 @@ function dropTask(args) {
     t.drop(allOccurrences);
     return { success: true, task: { id: t.id.primaryKey, name: t.name, dropped: true } };
 }
+// === DELETE ===
+/** Delete ONE task (its subtasks go with it). Projects, folders and tags are refused. */
+function deleteTask(args) {
+    const id = args.id;
+    if (Project.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a project: ofo delete removes single tasks only.' };
+    if (Folder.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a folder: ofo delete removes single tasks only.' };
+    if (Tag.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a tag: ofo delete removes single tasks only.' };
+    const t = Task.byIdentifier(id);
+    if (!t)
+        return { success: false, error: 'Task not found: ' + id };
+    if (t.project)
+        return { success: false, error: 'Refusing to delete a project: ofo delete removes single tasks only.' };
+    // Same guard as drop: deleting the last remaining action of a "complete with last action" project
+    // would leave it with nothing to complete; refuse unless --force. Subtasks go with the task.
+    const proj = t.containingProject;
+    if (proj && proj.completedByChildren && !args.force) {
+        const going = { [t.id.primaryKey]: true };
+        t.flattenedChildren.forEach(function (c) { going[c.id.primaryKey] = true; });
+        const others = proj.flattenedTasks.filter(function (x) {
+            return !going[x.id.primaryKey] && !x.completed &&
+                x.taskStatus !== Task.Status.Completed && x.taskStatus !== Task.Status.Dropped;
+        });
+        if (others.length === 0) {
+            return { success: false, error: 'Deleting "' + t.name + '" would leave project "' + proj.name +
+                    '" with no remaining actions, and it completes with its last action. Use --force to delete anyway.' };
+        }
+    }
+    const out = { id: t.id.primaryKey, name: t.name, deleted: true, deletedSubtasks: t.flattenedChildren.length };
+    deleteObject(t);
+    return { success: true, task: out };
+}
 // === CREATE ===
 function createTask(args) {
     let location = inbox.ending;
@@ -2254,6 +2288,7 @@ function dispatch(args) {
         case 'ofo-info': return getTask(args);
         case 'ofo-complete': return completeTask(args);
         case 'ofo-drop': return dropTask(args);
+        case 'ofo-delete': return deleteTask(args);
         case 'ofo-create': return createTask(args);
         case 'ofo-update': return updateTask(args);
         case 'ofo-move': return moveTask(args);

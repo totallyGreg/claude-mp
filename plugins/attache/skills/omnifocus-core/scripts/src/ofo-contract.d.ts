@@ -32,6 +32,7 @@ declare type OfoAction =
   | 'ofo-clarity'
   | 'ofo-stalled'
   | 'ofo-drop'
+  | 'ofo-delete'
   | 'ofo-health'
   // D6.2 — GTD-essential queries (System Map convention-dependent)
   | 'ofo-list-waiting-for'
