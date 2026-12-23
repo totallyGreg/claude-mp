@@ -34,7 +34,7 @@ One-off action: a plain command is enough. Don't build an automation.
 3. **Check the boundaries** (below) before drawing the flow.
 4. **Comment header.** A Shortcut starts with a Comment action; a perspective starts with a lens comment.
 5. **Install the glue as a stub.** The installed launcher only hands over to the newest engine, so it
-   never goes stale (`ofo trigger-install`).
+   never goes stale (`ofo trigger install`).
 6. **Match the note-creating config.** Before automating note creation, read the plug-in that creates the
    notes (Journals) and match it; the template defines what a new note looks like.
 7. **Approve before applying.** Bulk or user-facing changes become an approve-to-apply review task

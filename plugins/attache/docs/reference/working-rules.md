@@ -98,7 +98,7 @@ Attache keeps captures from piling up unresolved, in every project it manages.
   the groups is the priority. Reorder or rename only after the user approves; never undo a manual order.
 
 **ofo gaps** (file as friction; ofo is not built here): a verb listing a project's tasks with their
-group, created date and last-modified date (the stale sweep needs it; `ofo stalled` and
+group, created date and last-modified date (the stale sweep needs it; `ofo projects stalled` and
 `projects neglected` only cover projects); bulk move already exists (`ofo move <ids> --parent`).
 
 ## 4. Memory lifecycle
