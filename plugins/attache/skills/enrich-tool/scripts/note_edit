@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""note_edit: build and check an enrich-tool write. Works on scratch copies of a note, never the vault.
+
+  note_edit fit   <note-copy> <fit-text-file>   print the note with the Fit block inserted or replaced
+  note_edit check <original-copy> <new-copy>    exit 0 when the change is inside the write allowlist,
+                                                else print each violation and exit 2
+
+The caller reads the note with `obsidian read` into a scratch file, runs `fit`, then `check`, and only
+then hands the result to `vault-write apply --role curator`. Allowlist: SKILL.md "Write allowlist".
+"""
+
+import difflib
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from enrich_common import CATEGORIES, CONTROL, FENCE, FIT_CLOSE, FIT_OPEN, KINDS, RECOMMENDED  # noqa: E402
+
+# Overwritten on every run (idempotent re-run replaces the agent's own values).
+ALWAYS = {"repo", "language", "license", "stars", "last_release", "maintained", "enriched",
+          "recommended_status", "overlaps"}
+# Written only while blank (logo also while it is a GitHub favicon).
+BLANK_ONLY = {"documentation", "summary", "kind", "category", "logo"}
+GITHUB_FAVICON = re.compile(r"github\.(com|githubassets\.com)/.*(favicon|fluidicon)|favicon.*github", re.I)
+BAD_TEXT = re.compile(r"```|~~~|<%|\$=|\{\{|dataview", re.I)
+KEY_LINE = re.compile(r"^([A-Za-z_][\w ]*):(.*)$")
+BEFORE_HEADINGS = ("## Notes 📓", "## References")
+FIT_BLOCK = re.compile(r"(?:^## Fit[ \t]*\n)?" + re.escape(FIT_OPEN) + r".*?" + re.escape(FIT_CLOSE) + r"\n?",
+                       re.S | re.M)
+
+
+def clean_lines(text):
+    """Fit text made safe: fences, control chars, markers, Templater/Dataview openers removed."""
+    text = FENCE.sub(" ", text).replace("`", "").replace(FIT_OPEN, "").replace(FIT_CLOSE, "")
+    out = []
+    for line in text.splitlines():
+        line = CONTROL.sub(" ", line)
+        line = line.replace("<%", "< %").replace("{{", "{ {").replace("$=", "$ =")
+        line = re.sub(r"(?i)dataview", "data view", line)
+        out.append(line.rstrip())
+    return "\n".join(out).strip("\n")
+
+
+def split_note(text):
+    """(frontmatter dict key -> normalised value, body). Frontmatter missing gives ({}, text)."""
+    m = re.match(r"^---\n(.*?)\n---\n?", text, re.S)
+    if not m:
+        return {}, text
+    fm, key = {}, None
+    for line in m.group(1).split("\n"):
+        k = KEY_LINE.match(line)
+        if k and not line.startswith((" ", "\t", "-")):
+            key = k.group(1).strip()
+            fm[key] = k.group(2).strip()
+        elif key is not None:
+            fm[key] += "\n" + line.rstrip()
+    return {k: v.strip().strip("\"'").strip() for k, v in fm.items()}, text[m.end():]
+
+
+def fit_apply(note, body):
+    """Note text with the Fit block (between the markers) inserted or its inner text replaced."""
+    block = f"{FIT_OPEN}\n{clean_lines(body)}\n{FIT_CLOSE}\n"
+    pat = re.compile(re.escape(FIT_OPEN) + r".*?" + re.escape(FIT_CLOSE) + r"\n?", re.S)
+    if pat.search(note):
+        return pat.sub(lambda _: block, note, count=1)
+    block = "## Fit\n" + block + "\n"
+    lines = note.splitlines(keepends=True)
+    for heading in BEFORE_HEADINGS:
+        for i, line in enumerate(lines):
+            if line.startswith(heading):
+                return "".join(lines[:i]) + block + "".join(lines[i:])
+    return note.rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n"
+
+
+def check(orig, new):
+    """List of violations (empty = allowed)."""
+    bad = []
+    ofm, obody = split_note(orig)
+    nfm, nbody = split_note(new)
+    kind_set = not ofm.get("kind") and bool(nfm.get("kind"))
+    for key in sorted(set(ofm) | set(nfm)):
+        before, after = ofm.get(key, ""), nfm.get(key, "")
+        if before == after:
+            continue
+        if key not in nfm:
+            bad.append(f"frontmatter key removed: {key}")
+        elif key in ALWAYS:
+            pass
+        elif key in BLANK_ONLY:
+            if before and not (key == "logo" and GITHUB_FAVICON.search(before)):
+                bad.append(f"{key} already has a value; the agent fills blanks only")
+        elif key == "title":
+            if ofm.get("enriched"):
+                bad.append("title may change only on a fresh clip (enriched empty)")
+        elif key == "host":
+            if before or nfm.get("kind") != "Plugin":
+                bad.append("host may be set only when kind is Plugin and host is blank")
+        else:
+            bad.append(f"frontmatter key not writable by the agent: {key}")
+        if BAD_TEXT.search(after):
+            bad.append(f"{key}: value holds code fence, template or dataview syntax")
+    if nfm.get("kind") and nfm["kind"] not in KINDS:
+        bad.append(f"kind not in enum: {nfm['kind']}")
+    if nfm.get("category") and nfm["category"] not in CATEGORIES:
+        bad.append(f"category not in enum: {nfm['category']}")
+    rec = nfm.get("recommended_status", "")
+    if rec and rec not in RECOMMENDED:
+        bad.append(f"recommended_status must be one of {', '.join(RECOMMENDED)} (never Use): {rec}")
+    if len(FIT_BLOCK.findall(nbody)) > 1 or nbody.count(FIT_OPEN) != nbody.count(FIT_CLOSE):
+        bad.append("Fit markers are duplicated or unbalanced")
+    # Body: outside the Fit block only a README link line (and, when kind is newly set, headings) may be added.
+    o_rest, n_rest = FIT_BLOCK.sub("", obody).splitlines(), FIT_BLOCK.sub("", nbody).splitlines()
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, o_rest, n_rest, autojunk=False).get_opcodes():
+        if tag in ("delete", "replace"):
+            bad.append(f"body text removed or changed outside Fit: {o_rest[i1]!r}")
+        if tag in ("insert", "replace"):
+            for line in n_rest[j1:j2]:
+                if not line.strip() or re.match(r"^\s*[-*]\s*README:\s", line):
+                    continue
+                if kind_set and re.match(r"^#{2,3} \S", line):
+                    continue
+                bad.append(f"body line added outside Fit: {line[:60]!r}")
+    added = [l for l in nbody.splitlines() if l not in set(obody.splitlines())]
+    for line in added:
+        if BAD_TEXT.search(line):
+            bad.append(f"added line holds code fence, template or dataview syntax: {line[:60]!r}")
+    return bad
+
+
+def main(argv):
+    read = lambda p: open(p, encoding="utf-8").read()  # noqa: E731
+    if len(argv) == 3 and argv[0] == "fit":
+        sys.stdout.write(fit_apply(read(argv[1]), read(argv[2])))
+        return 0
+    if len(argv) == 3 and argv[0] == "check":
+        problems = check(read(argv[1]), read(argv[2]))
+        for p in problems:
+            print(f"note_edit: refused: {p}", file=sys.stderr)
+        return 2 if problems else 0
+    print(__doc__, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
