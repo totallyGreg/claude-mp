@@ -690,6 +690,18 @@ function listTasks(args: OfoArgs): OfoResult {
         results.push(taskSummary(t));
       }
     });
+  } else if (filter === 'deferred-soon') {
+    // Active tasks that become available between now and N days ahead, soonest first.
+    const days = (args.days as number) || 7;
+    const cutoff = new Date(now.getTime() + days * 86400000);
+    const hits: Task[] = [];
+    flattenedTasks.forEach(function(t: Task) {
+      if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return;
+      if (t.effectivelyCompleted || t.effectivelyDropped || t.completed) return;
+      if (t.deferDate && t.deferDate >= now && t.deferDate <= cutoff) hits.push(t);
+    });
+    hits.sort(function(a: Task, b: Task) { return a.deferDate!.getTime() - b.deferDate!.getTime(); });
+    hits.slice(0, limit).forEach(function(t: Task) { results.push(taskSummary(t)); });
   }
 
   return { success: true, filter: filter, count: results.length, tasks: results };
@@ -1613,6 +1625,16 @@ function listProjectsForReview(args: OfoArgs): OfoResult {
   return { success: true, beforeDate: before.toISOString(), count: results.length, total: total, truncated: results.length < total, projects: results };
 }
 
+/** Projects whose own status is On Hold (a project under a dropped folder is not listed). */
+function listOnHoldProjects(_args: OfoArgs): OfoResult {
+  const results: object[] = [];
+  flattenedProjects.forEach(function(p: Project) {
+    if (p.status !== Project.Status.OnHold) return;
+    results.push({ id: p.id.primaryKey, name: p.name, folder: p.parentFolder ? p.parentFolder.name : null });
+  });
+  return { success: true, count: results.length, projects: results };
+}
+
 // === D6.2 — PROJECT LIFECYCLE ===
 
 /**
@@ -2136,6 +2158,7 @@ function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
     case 'ofo-list-recently-completed':  return listRecentlyCompleted(args);
     case 'ofo-list-dropped':             return listDropped(args);
     case 'ofo-list-projects-for-review': return listProjectsForReview(args);
+    case 'ofo-list-on-hold-projects':    return listOnHoldProjects(args);
     // D6.2 — project lifecycle
     case 'ofo-mark-project-reviewed':    return markProjectReviewed(args);
     case 'ofo-list-folders':             return listFolders(args);

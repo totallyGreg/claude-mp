@@ -24,6 +24,8 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Check that an Attache AI action's model calls work, without clicking through its form (read-only, background) | `ofo ai check analyzeHierarchy --folder <name\|id> [--depth folders\|folders-projects\|complete]` prints per batch: level, prompt chars, error text or an answer summary; `verdict` and `frontmost` say whether it passed and whether the front app stayed put (`unchanged: null` = not measured). `ofo ai check --schemas` compiles every action's response schema inside OmniFocus with no model call: run it after each plug-in install; `probes` shows which number/boolean schema types this OmniFocus accepts. Other actions: `weeklyReview`, `dailyReview`, `monthlyReview` (first Area in the System Map), `horizonsReview`, `processInbox` (first inbox item), `discoverSystem`, `reviewAssist --project <id>`, `analyzeSelected [--project <id>]` (first open task, else the first inbox task); each reports `answer.keys/chars`, and an empty or key-less answer fails the batch |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
 | Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
+| What becomes available soon (deferred) | `ofo list deferred-soon [N]` (default 7 days, soonest first) |
+| Projects on hold | `ofo projects on-hold` (id, name, folder) |
 | Inbox | `ofo list inbox` or `/ofo-inbox` |
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo projects stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |

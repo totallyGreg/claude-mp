@@ -617,13 +617,13 @@ function cmdSimilar(args) {
 }
 function cmdList(args) {
     const filter = args[0] || 'inbox';
-    if (!['inbox', 'flagged', 'today', 'overdue', 'due-soon', 'waiting-for', 'someday-maybe'].includes(filter)) {
-        die('Unknown filter: ' + filter + '. Use: inbox, flagged, today, overdue, due-soon [N], waiting-for, someday-maybe');
+    if (!['inbox', 'flagged', 'today', 'overdue', 'due-soon', 'deferred-soon', 'waiting-for', 'someday-maybe'].includes(filter)) {
+        die('Unknown filter: ' + filter + '. Use: inbox, flagged, today, overdue, due-soon [N], deferred-soon [N], waiting-for, someday-maybe');
     }
-    if (filter === 'due-soon') {
+    if (filter === 'due-soon' || filter === 'deferred-soon') {
         const days = args[1] ? parseInt(args[1], 10) : 7;
         if (isNaN(days) || days < 1)
-            die('due-soon requires a positive number of days (e.g. ofo list due-soon 3)');
+            die(filter + ' requires a positive number of days (e.g. ofo list ' + filter + ' 3)');
         runAction('ofo-list', { filter, days });
         return;
     }
@@ -1466,6 +1466,7 @@ Commands:
   folder rename <id|name> --name "..."           Rename a folder
   folder move <id|name> --parent NAME | --root   Reparent a folder (or move to top level)
   projects flagged                  Flagged active projects (id, name, folder, dueDate, taskCount)
+  projects on-hold                  Projects whose own status is On Hold (id, name, folder)
   projects neglected [--days N]     Active projects not modified in N days (default 30)
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
@@ -1493,6 +1494,7 @@ Filters for 'list':
   today                      Due today, flagged, or planned today
   overdue                    Past due date
   due-soon [N]               Due in next N days (default 7)
+  deferred-soon [N]          Active tasks whose defer date falls in the next N days (default 7), soonest first
   tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project
   waiting-for [--tag NAME] [--days N]  Tasks tagged as Waiting For. If --tag omitted,
                              resolves from SystemMap.conventions.waitingTag (D7.5).
@@ -1786,7 +1788,7 @@ function cmdSystemMap(args) {
 function cmdProjects(args) {
     const sub = args[0];
     if (!sub)
-        die('Usage: ofo projects <subcommand> — try: flagged, neglected, review');
+        die('Usage: ofo projects <subcommand> — try: flagged, neglected, on-hold, review');
     if (sub === 'flagged') {
         const raw = runActionCapture('ofo-dump', {});
         let dump;
@@ -1809,6 +1811,10 @@ function cmdProjects(args) {
         runAction('ofo-list-neglected-projects', { daysSinceModified: days });
         return;
     }
+    if (sub === 'on-hold') {
+        runAction('ofo-list-on-hold-projects', {});
+        return;
+    }
     if (sub === 'review') {
         let before = null;
         for (let i = 1; i < args.length; i++) {
@@ -1821,7 +1827,7 @@ function cmdProjects(args) {
         runAction('ofo-list-projects-for-review', payload);
         return;
     }
-    die('Unknown projects subcommand: ' + sub + ' (try: flagged, neglected, review)');
+    die('Unknown projects subcommand: ' + sub + ' (try: flagged, neglected, on-hold, review)');
 }
 /**
  * `ofo project next <id|name>` (#300 P2): the project's next task, compact, with its Done when lines.
