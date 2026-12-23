@@ -39,9 +39,23 @@ OmniFocus, at hand-off and at merge. A worker's checkpoint is committing early o
 or network failure Attache reads the branch and the task's State and resumes the worker once (SendMessage,
 re-creating a removed worktree if needed); a second failure goes to the user.
 
+## Shell-heavy work and model choice
+
+**Shell-heavy work:** read the user's terminal-guru profile first (`$TERMINAL_GURU_PROFILE`, else
+`${XDG_CONFIG_HOME:-~/.config}/terminal-guru/profile.md`) for preferred search, filter and task tools, and run
+`mise tasks ls` in the repo before hand-writing a command. Don't copy the preferences here; the profile owns
+them. No profile: suggest `/terminal-guru:workflow-discover`.
+
+**Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
+eval sweeps — verify their output. Apple Foundation Models (`fm`) come first for small structured tasks
+(always available, free); `decide` (d3-flash) where classification accuracy matters. A Sonnet subagent for building from a clear brief. Keep design
+decisions, root causes, security and anything whose failure would be silent on the hosted main model.
+
 ## The brief
 
 Every brief is complete on its own (the worker doesn't share Attache's conversation) and carries:
+- the line "The shell tool is named Bash (capital B)": every builder without it made one failed
+  lowercase `bash` call (7 of 7 on 2026-12-22);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
 - provenance for any write: `user confirmed <what> via <how> on <date>`;
 - limits: no push/install, no `~/.claude` or `~/.config` edits, vault only through the archivist, tests in
@@ -71,6 +85,28 @@ leftovers: still running, files left behind, anything to clean up
 The reply to Attache is at most 10 lines: the status line, the one thing that matters most, and the
 report path. Attache treats every report as a claim: it reruns the checks, reads the diff, and records the
 result in OmniFocus before telling the user.
+
+## Capturing errors
+
+Every error a worker hits is captured, not only the ones that blocked it. After each builder's STATUS
+line (its `report.txt` first line), Attache scans that session's transcript:
+
+```
+${CLAUDE_PLUGIN_ROOT}/scripts/transcript-errors <session.jsonl | session-id> [--format text]
+```
+
+The transcript is `~/.claude/projects/<cwd-slug>/<session>.jsonl`. The script is read-only. It lists
+each kind of tool error with a count and one example, as JSON or short text: `no_such_tool`
+("No such tool available"), `hook_block`, `permission_denied`, `nonzero_exit` and `tool_error` (any other
+`is_error` result). A builder that retried around a failure shows up as repeated `nonzero_exit` or
+`tool_error` counts.
+
+- **Round report:** the errors go in the round report, one line per kind, under the builder's name.
+- **New kinds become friction.** A kind not already in a friction report (`ls ~/.claude/agent-issues/reports`)
+  gets one through `foundry:wtf`, filed at that moment (Friction rule in the agent). Known kinds are
+  counted only.
+- A worker with no transcript (Pi, a one-shot model) is out of scope; its output was verified instead.
+- Tested by `tests/test_transcript_errors.py` against the fixtures in `tests/fixtures/`.
 
 ## Untrusted output
 
