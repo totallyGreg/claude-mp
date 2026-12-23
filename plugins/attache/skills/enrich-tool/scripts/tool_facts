@@ -3,14 +3,16 @@
 
 Usage: tool_facts <github url | owner/name> [--now=YYYY-MM-DD]
        tool_facts --find-repo <url> <title>             up to 3 GitHub repo candidates as JSON, best first
+       tool_facts --readme <owner/name>   prints {repo, readme, truncated}: cleaned README text (data, ~6000 chars)
        tool_facts --normalize-url <url>   prints {"url","repo"} for the duplicate search ("" when not usable)
 Prints one JSON object: repo, language, license, stars, last_release, maintained, documentation,
 summary, logo, topics. Calls only `gh api repos/{r}`, `gh api repos/{r}/releases/latest` and, for --find-repo,
-`gh api search/repositories`.
+`gh api search/repositories` and, for --readme, `gh api repos/{r}/readme`.
 Exit 0 ok, 2 not a GitHub repo or invalid owner/name, 3 gh failed.
 Doc: SKILL.md step 1.
 """
 
+import base64
 import json
 import os
 import re
@@ -19,11 +21,12 @@ import sys
 from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from enrich_common import clean, normalize_url  # noqa: E402
+from enrich_common import CONTROL, clean, normalize_url  # noqa: E402
 
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 GITHUB_URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)", re.I)
 ACTIVE_DAYS, SLOW_DAYS = 180, 540
+README_CAP = 6000
 
 
 class FactsError(Exception):
@@ -130,6 +133,40 @@ def find_repo(url, title, runner=None):
     return rank_candidates(json.loads(out).get("items") or [], url)
 
 
+def clean_readme(text, cap=README_CAP):
+    """README text as inert data: fenced code, HTML comments and tags, images and badges removed, control
+    characters stripped, template/dataview openers defanged. Returns (text, truncated)."""
+    text = re.sub(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[ \t]*$|\Z)", "", str(text))
+    text = re.sub(r"(?s)<!--.*?(?:-->|\Z)", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]", "", text)
+    text = re.sub(r"(?s)<(script|style)\b.*?(?:</\1>|\Z)", " ", text, flags=re.I)
+    text = re.sub(r"</?[A-Za-z][^>]*>?", " ", text)
+    lines = []
+    for line in text.splitlines():
+        line = CONTROL.sub(" ", line).replace("`", "")
+        line = line.replace("<%", "< %").replace("{{", "{ {").replace("$=", "$ =")
+        line = re.sub(r"(?i)dataview", "data view", line)
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    text = "\n".join(lines).strip()
+    if len(text) <= cap:
+        return text, False
+    return text[:cap].rsplit(None, 1)[0], True
+
+
+def fetch_readme(repo, runner=None):
+    runner = runner or gh_api
+    code, out, err = runner(f"repos/{repo}/readme")
+    if code != 0:
+        if "404" in (err + out) or "Not Found" in (err + out):
+            return "", False
+        raise FactsError(f"gh api repos/{repo}/readme failed: {clean(err or out, 120)}", 3)
+    data = json.loads(out)
+    raw = base64.b64decode(data.get("content") or "", validate=False).decode("utf-8", "replace")
+    return clean_readme(raw)
+
+
 def gh_api_args(args):
     p = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
     return p.returncode, p.stdout, p.stderr
@@ -162,6 +199,18 @@ def main(argv):
     if argv[:1] == ["--find-repo"] and len(argv) == 3:
         try:
             print(json.dumps({"candidates": find_repo(argv[1], argv[2])}, ensure_ascii=False))
+            return 0
+        except FactsError as e:
+            print(f"tool_facts: {e}", file=sys.stderr)
+            return e.code
+        except ValueError as e:
+            print(f"tool_facts: bad gh output: {clean(e, 80)}", file=sys.stderr)
+            return 3
+    if argv[:1] == ["--readme"] and len(argv) == 2:
+        try:
+            repo = parse_repo(argv[1])
+            text, truncated = fetch_readme(repo)
+            print(json.dumps({"repo": repo, "readme": text, "truncated": truncated}, ensure_ascii=False))
             return 0
         except FactsError as e:
             print(f"tool_facts: {e}", file=sys.stderr)
