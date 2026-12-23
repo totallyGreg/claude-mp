@@ -1204,10 +1204,11 @@ Commands:
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project update <id> [--name|--note|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--note-append|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
+                                    --note-append adds to the project's note, keeping its rich text
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
                                     Flags: --show (human summary), --json (raw JSON, default),
@@ -1657,6 +1658,7 @@ function cmdProject(args: string[]): void {
       switch (args[i]) {
         case '--name':       payload['name'] = args[++i] || ''; break;
         case '--note':       payload['note'] = args[++i] || ''; break;
+        case '--note-append': payload['noteAppend'] = args[++i] || ''; break;
         case '--plain-note': payload['plainNote'] = true; break;
         case '--status':     payload['status'] = args[++i] || ''; break;
         case '--folder':     payload['folder'] = args[++i] || ''; break;

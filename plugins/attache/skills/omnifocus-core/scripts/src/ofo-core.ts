@@ -1763,6 +1763,7 @@ function updateProject(args: OfoArgs): OfoResult {
   if (args['name'] !== undefined) p.name = args['name'] as string;
   let noteWarning: string | null = null;
   if (args['note'] !== undefined) noteWarning = applyNote(p, args['note'] as string, false, args['plainNote'] === true);
+  if (args['noteAppend'] !== undefined) noteWarning = applyNote(p, args['noteAppend'] as string, true, args['plainNote'] === true) || noteWarning;
   if (args['flagged'] !== undefined) p.flagged = args['flagged'] as boolean;
   if (args['sequential'] !== undefined) p.sequential = args['sequential'] as boolean;
   if (args['singleActions'] !== undefined) p.containsSingletonActions = args['singleActions'] as boolean;

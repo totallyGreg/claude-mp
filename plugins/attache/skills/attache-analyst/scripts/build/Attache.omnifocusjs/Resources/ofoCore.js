@@ -1925,6 +1925,8 @@ function updateProject(args) {
     let noteWarning = null;
     if (args['note'] !== undefined)
         noteWarning = applyNote(p, args['note'], false, args['plainNote'] === true);
+    if (args['noteAppend'] !== undefined)
+        noteWarning = applyNote(p, args['noteAppend'], true, args['plainNote'] === true) || noteWarning;
     if (args['flagged'] !== undefined)
         p.flagged = args['flagged'];
     if (args['sequential'] !== undefined)

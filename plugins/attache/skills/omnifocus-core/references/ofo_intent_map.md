@@ -59,7 +59,7 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Reorder tasks in a project | `ofo move <id> --before\|--after <id>` or `--top\|--bottom` |
 | Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
-| Change a project (status, folder, type, review) | `ofo project update <id> …`, `ofo project mark-reviewed <id>` |
+| Change a project (status, folder, type, review, append to its note) | `ofo project update <id> …` (`--note-append TEXT`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
