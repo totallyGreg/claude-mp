@@ -36,6 +36,13 @@ def decide(command, cwd=None):
     ("osascript -l JavaScript \"${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/manage_omnifocus.js\" bulk-create", None),
     # ofo
     ("ofo complete abc123", "ask"),
+    # ofo through a shell variable: the guard can't see the value, so the verb decides
+    ('OFO=/x/skills/omnifocus-core/scripts/ofo; "$OFO" complete abc123', "ask"),
+    ('"${OFO}" drop abc123', "ask"),
+    ('"$X" complete abc123', "ask"),
+    ('"$OFO" project update p1 --status done', "ask"),
+    ('"$OFO" search inbox', None),
+    ("/plugin/bin/ofo complete abc123", "ask"),
     ("ofo drop abc123 --all", "ask"),
     ("ofo project update p1 --status dropped", "ask"),
     ("ofo project update p1 --status=done", "ask"),
