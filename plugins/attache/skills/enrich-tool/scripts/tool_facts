@@ -2,9 +2,11 @@
 """tool_facts: deterministic GitHub facts for a tool note. No LLM, no vault, no writes.
 
 Usage: tool_facts <github url | owner/name> [--now=YYYY-MM-DD]
+       tool_facts --find-repo <url> <title>             up to 3 GitHub repo candidates as JSON, best first
        tool_facts --normalize-url <url>   prints {"url","repo"} for the duplicate search ("" when not usable)
 Prints one JSON object: repo, language, license, stars, last_release, maintained, documentation,
-summary, logo, topics. Calls only `gh api repos/{r}` and `gh api repos/{r}/releases/latest`.
+summary, logo, topics. Calls only `gh api repos/{r}`, `gh api repos/{r}/releases/latest` and, for --find-repo,
+`gh api search/repositories`.
 Exit 0 ok, 2 not a GitHub repo or invalid owner/name, 3 gh failed.
 Doc: SKILL.md step 1.
 """
@@ -60,12 +62,17 @@ def https_url(value, cap=300):
     return value if re.match(r"^https://\S+$", value) else ""
 
 
+def homepage_url(value):
+    """https URL from a repo homepage field (a bare host gets https://); "" when unusable."""
+    value = str(value or "").strip()
+    if re.match(r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?$", value):
+        value = "https://" + value
+    return https_url(value)
+
+
 def build_facts(repo, data, release, today):
     """Pure: gh repo JSON (+ latest release JSON or None) to the facts dict."""
     lic = (data.get("license") or {}).get("spdx_id") or ""
-    home = str(data.get("homepage") or "").strip()
-    if re.match(r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/\S*)?$", home):  # bare host: assume https
-        home = "https://" + home
     published = (release or {}).get("published_at") or ""
     return {
         "repo": repo,
@@ -74,11 +81,58 @@ def build_facts(repo, data, release, today):
         "stars": int(data.get("stargazers_count") or 0),
         "last_release": published[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", published) else "",
         "maintained": maintained(bool(data.get("archived")), data.get("pushed_at"), today),
-        "documentation": https_url(home),
+        "documentation": homepage_url(data.get("homepage")),
         "summary": clean(data.get("description"), 200),
         "logo": https_url((data.get("owner") or {}).get("avatar_url")),
         "topics": [clean(t, 30) for t in (data.get("topics") or [])[:10]],
     }
+
+
+def host_of(url):
+    m = re.match(r"^(?:https?://)?([^/?#\s:]+)", str(url or "").strip(), re.I)
+    host = m.group(1).lower() if m else ""
+    return host[4:] if host.startswith("www.") else host
+
+
+def search_query(title, url):
+    """Search text from the title (word characters only) or, when the title has none, the url's domain name."""
+    words = re.findall(r"[A-Za-z0-9_.-]+", clean(title, 60))
+    q = " ".join(words)[:60].strip(" .-")
+    if not q:
+        parts = host_of(url).split(".")
+        q = parts[-2] if len(parts) >= 2 else ""
+    return f"{q} in:name,description" if q else ""
+
+
+def rank_candidates(items, clip_url, limit=3):
+    """Up to `limit` candidates, homepage-host matches first, then by stars. Pure: gh search items in."""
+    want, out = host_of(clip_url), []
+    for it in items:
+        name = str(it.get("full_name") or "")
+        if not REPO_RE.match(name) or it.get("fork"):
+            continue
+        home = homepage_url(it.get("homepage"))
+        out.append({"repo": name, "homepage": home, "stars": int(it.get("stargazers_count") or 0),
+                    "description": clean(it.get("description"), 160),
+                    "homepage_match": bool(want and host_of(home) == want)})
+    out.sort(key=lambda c: (not c["homepage_match"], -c["stars"]))
+    return out[:limit]
+
+
+def find_repo(url, title, runner=None):
+    q = search_query(title, url)
+    if not q:
+        return []
+    runner = runner or gh_api_args
+    code, out, err = runner(["search/repositories", "-X", "GET", "-f", f"q={q}", "-f", "per_page=10"])
+    if code != 0:
+        raise FactsError(f"gh search failed: {clean(err or out, 120)}", 3)
+    return rank_candidates(json.loads(out).get("items") or [], url)
+
+
+def gh_api_args(args):
+    p = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
+    return p.returncode, p.stdout, p.stderr
 
 
 def gh_api(path):
@@ -105,6 +159,16 @@ def main(argv):
             out["repo"] = ""
         print(json.dumps(out))
         return 0
+    if argv[:1] == ["--find-repo"] and len(argv) == 3:
+        try:
+            print(json.dumps({"candidates": find_repo(argv[1], argv[2])}, ensure_ascii=False))
+            return 0
+        except FactsError as e:
+            print(f"tool_facts: {e}", file=sys.stderr)
+            return e.code
+        except ValueError as e:
+            print(f"tool_facts: bad gh output: {clean(e, 80)}", file=sys.stderr)
+            return 3
     now = next((a.split("=", 1)[1] for a in argv if a.startswith("--now=")), None)
     args = [a for a in argv if not a.startswith("--now=")]
     if len(args) != 1:
