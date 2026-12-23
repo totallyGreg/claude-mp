@@ -18,7 +18,7 @@
 
     /**
      * The model step of the daily review: today's metrics in, the parsed answer out. Throws when the call fails.
-     * Shared by the action (which degrades without it) and `ofo ai-check dailyReview`.
+     * Shared by the action (which degrades without it) and `ofo ai check dailyReview`.
      */
     async function askReview(fmUtils, all) {
         const completedTasks = all.completedToday;
@@ -313,7 +313,7 @@ Using GTD principles, provide:
         return badges;
     }
 
-    // `ofo ai-check dailyReview`: the model step on today's metrics, no alert or form.
+    // `ofo ai check dailyReview`: the model step on today's metrics, no alert or form.
     action.aiCheck = async function() {
         const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const fmUtils = installed.library('foundationModelsUtils');

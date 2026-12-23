@@ -2,14 +2,14 @@
  * Weekly Review: record the week's numbers in the weekly note
  *
  * A plug-in cannot run shell commands, so this opens the Shortcut "Attache Weekly Review" (made by
- * `ofo trigger-install`), which runs ~/.local/bin/attache-trigger weekly-review: the same
+ * `ofo trigger install`), which runs ~/.local/bin/attache-trigger weekly-review: the same
  * `ofo weekly-review ... --write` Claude's /ofo-weekly-review runs, so the note is identical whoever starts it.
  * No form and no preview: the command is idempotent and refuses on drift. The x-callback form
  * brings OmniFocus back to the front when the Shortcut finishes; its notification carries the result.
  *
  * Requirements:
  * - OmniFocus 4.8+
- * - The Shortcut "Attache Weekly Review" (run `ofo trigger-install` once)
+ * - The Shortcut "Attache Weekly Review" (run `ofo trigger install` once)
  */
 
 (() => {
@@ -28,7 +28,7 @@
         } catch (error) {
             console.error("Weekly Review: record the week's numbers in the weekly note error:", error);
             const errorAlert = new Alert("Weekly Review Error",
-                error.message + "\n\nThe Shortcut \"" + SHORTCUT + "\" must exist: run `ofo trigger-install` once.");
+                error.message + "\n\nThe Shortcut \"" + SHORTCUT + "\" must exist: run `ofo trigger install` once.");
             errorAlert.show();
         }
     });

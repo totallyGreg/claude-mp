@@ -1,11 +1,11 @@
 /**
  * AI Schemas Library
  *
- * One place for the response schema of every Attache AI action, so `ofo ai-check --schemas`
+ * One place for the response schema of every Attache AI action, so `ofo ai check --schemas`
  * can compile each of them inside OmniFocus (LanguageModel.Schema.fromJSON), with no model call.
  * Actions get a compiled schema through foundationModelsUtils.schema(name).
  *
- * Rules fromJSON enforces (found with `ofo ai-check`, 2026-12-21; the offline guard is
+ * Rules fromJSON enforces (found with `ofo ai check`, 2026-12-21; the offline guard is
  * omnifocus-core/scripts/test/schema-spec.test.mjs):
  *   - every object schema with `properties` has a `name`, nested ones included;
  *   - a list of free text is foundationModelsUtils.stringListSchema(), never arrayOf {constant}.
@@ -264,7 +264,7 @@
         });
     };
     // Candidate ways to type a number or boolean property. Nothing documents them in omnifocus.d.ts, so
-    // `ofo ai-check --schemas` reports which ones this OmniFocus accepts; use only ones that report ok.
+    // `ofo ai check --schemas` reports which ones this OmniFocus accepts; use only ones that report ok.
     // Result on OmniFocus 4.9 / 2.48.0: integer, integer with minimum/maximum and the enum are ok;
     // number and boolean are rejected ("Unrecognized type"). Schemas use integer (bounded) and anyOf constants.
     const probes = {

@@ -193,6 +193,17 @@ function cmdDrop(args: string[]): void {
   runAction('ofo-drop', { id, allOccurrences, force });
 }
 
+function cmdDelete(args: string[]): void {
+  if (args.length < 1) die('Usage: ofo delete <id|omnifocus-url> [--force]');
+  const id = parseOmniFocusUrl(args[0]!);
+  let force = false;
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--force') force = true;
+    else die('Unknown option: ' + args[i]);
+  }
+  runAction('ofo-delete', { id, force });
+}
+
 // --- Stdin Helpers ---
 
 function readStdin(): string | null {
@@ -354,6 +365,9 @@ function cmdUpdate(args: string[]): void {
       case '--note':        argObj.note = args[++i] || ''; break;
       case '--note-append': argObj.noteAppend = args[++i] || ''; break;
       case '--plain-note':  argObj.plainNote = true; break;
+      case '--note-section': argObj.noteSection = args[++i] || ''; break;
+      case '--text':        argObj.noteText = args[++i] || ''; break;
+      case '--create':      argObj.create = true; break;
       case '--due': {
         const val = args[++i] || '';
         argObj.due = val === 'clear' ? null : val;
@@ -399,6 +413,9 @@ function cmdUpdate(args: string[]): void {
     i++;
   }
 
+  if ((argObj.noteSection !== undefined || argObj.create) && (argObj.noteSection === undefined || argObj.noteText === undefined)) {
+    die('--note-section NAME needs --text TEXT (and --create needs --note-section)');
+  }
   // --add-tag/--remove-tag: the tag action does it (as `ofo tag` did); alone, that is the whole update.
   if (addTags.length > 0 || removeTags.length > 0) {
     const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags });
@@ -473,12 +490,12 @@ function cmdSimilar(args: string[]): void {
 
 function cmdList(args: string[]): void {
   const filter = args[0] || 'inbox';
-  if (!['inbox', 'flagged', 'today', 'overdue', 'due-soon', 'waiting-for', 'someday-maybe'].includes(filter)) {
-    die('Unknown filter: ' + filter + '. Use: inbox, flagged, today, overdue, due-soon [N], waiting-for, someday-maybe');
+  if (!['inbox', 'flagged', 'today', 'overdue', 'due-soon', 'deferred-soon', 'waiting-for', 'someday-maybe'].includes(filter)) {
+    die('Unknown filter: ' + filter + '. Use: inbox, flagged, today, overdue, due-soon [N], deferred-soon [N], waiting-for, someday-maybe');
   }
-  if (filter === 'due-soon') {
+  if (filter === 'due-soon' || filter === 'deferred-soon') {
     const days = args[1] ? parseInt(args[1], 10) : 7;
-    if (isNaN(days) || days < 1) die('due-soon requires a positive number of days (e.g. ofo list due-soon 3)');
+    if (isNaN(days) || days < 1) die(filter + ' requires a positive number of days (e.g. ofo list ' + filter + ' 3)');
     runAction('ofo-list', { filter, days });
     return;
   }
@@ -829,8 +846,21 @@ function cmdTags(): void {
   runAction('ofo-tags', {});
 }
 
-function cmdDump(): void {
-  runAction('ofo-dump', {});
+function cmdDump(args: string[]): void {
+  const payload: Record<string, unknown> = {};
+  for (let i = 0; i < args.length; i++) {
+    switch (args[i]) {
+      case '--notes': payload['notes'] = true; break;
+      case '--limit': {
+        const n = Number(args[++i]);
+        if (!Number.isInteger(n) || n < 1) die('--limit needs a whole number of 1 or more');
+        payload['limit'] = n;
+        break;
+      }
+      default: die('Unknown flag: ' + args[i]);
+    }
+  }
+  runAction('ofo-dump', payload);
 }
 
 function cmdStats(): void {
@@ -1111,10 +1141,14 @@ Usage: ofo <command> [arguments]
 
 Commands:
   info <id|url>                     Task or project details as JSON (a bare project id gives the project's fields);
-                                    doneWhen: the note's 'Done when:' lines
+                                    doneWhen: the note's 'Done when:' lines; a task also shows children (id, name, taskStatus)
+                                    and parent ({id, name} of its action group, null in a project or the inbox)
   complete <id|url>                 Mark a task as complete
   drop <id|url> [--all] [--force]  Drop single occurrence (--all stops repeating; refuses to
                                     end a project's last action unless --force)
+  delete <id|url> [--force]         Delete ONE task for good (its subtasks go too; undo only in OmniFocus). Refuses projects,
+                                    folders and tags, and a project's last action when it completes with its last action
+                                    unless --force. Prefer drop; ask the user first
   create --name "..." [options]     Create a new task (also accepts stdin)
   update <id|url> [options]         Update task properties
                                     --project takes a project id or exact name (create too);
@@ -1138,7 +1172,9 @@ Commands:
   perspective show <name> [--id ID] [--limit N]   A custom perspective's items (evaluates its filter rules)
   perspective rules [name]          Filter rules of one custom perspective, or of all
   perspective set [options]         Set filter rules on a perspective
-  dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
+  dump [--notes] [--limit N]        Full database snapshot (active tasks, projects, perspectives) as JSON
+                                    All active tasks by default; --notes adds each task's note; --limit N cuts the
+                                    task list and then truncated: true and totalTasks say so
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
@@ -1198,16 +1234,21 @@ Commands:
   folder rename <id|name> --name "..."           Rename a folder
   folder move <id|name> --parent NAME | --root   Reparent a folder (or move to top level)
   projects flagged                  Flagged active projects (id, name, folder, dueDate, taskCount)
+  projects on-hold                  Projects whose own status is On Hold (id, name, folder)
   projects neglected [--days N]     Active projects not modified in N days (default 30)
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project update <id> [--name|--note|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
+                                    --complete-with-last-action: the project completes when its last action does (info shows completeWithLastAction)
+                                    --note-append adds to the project's note, keeping its rich text
+                                    --note-section NAME --text TEXT rewrites only the NAME: section of the note in place (links and bold elsewhere stay);
+                                    --create appends the section when the note has none
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
                                     Flags: --show (human summary), --json (raw JSON, default),
@@ -1223,6 +1264,7 @@ Filters for 'list':
   today                      Due today, flagged, or planned today
   overdue                    Past due date
   due-soon [N]               Due in next N days (default 7)
+  deferred-soon [N]          Active tasks whose defer date falls in the next N days (default 7), soonest first
   tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project
   waiting-for [--tag NAME] [--days N]  Tasks tagged as Waiting For. If --tag omitted,
                              resolves from SystemMap.conventions.waitingTag (D7.5).
@@ -1264,6 +1306,8 @@ Update options:
   --parallel                Make this task's children run in parallel
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
   --plain-note              Write --note/--note-append as plain text
+  --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (State, Next action, ...) of the note in place;
+                            --create appends it when missing; errors if absent or repeated
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
   --repeat RRULE|clear      Set or clear the repeat (e.g. FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2)
@@ -1514,7 +1558,7 @@ function cmdSystemMap(args: string[]): void {
 
 function cmdProjects(args: string[]): void {
   const sub = args[0];
-  if (!sub) die('Usage: ofo projects <subcommand> — try: flagged, neglected, review');
+  if (!sub) die('Usage: ofo projects <subcommand> — try: flagged, neglected, on-hold, review');
   if (sub === 'flagged') {
     const raw = runActionCapture('ofo-dump', {});
     let dump: Parameters<typeof flaggedProjects>[0];
@@ -1530,6 +1574,10 @@ function cmdProjects(args: string[]): void {
     runAction('ofo-list-neglected-projects', { daysSinceModified: days });
     return;
   }
+  if (sub === 'on-hold') {
+    runAction('ofo-list-on-hold-projects', {});
+    return;
+  }
   if (sub === 'review') {
     let before: string | null = null;
     for (let i = 1; i < args.length; i++) {
@@ -1540,7 +1588,7 @@ function cmdProjects(args: string[]): void {
     runAction('ofo-list-projects-for-review', payload);
     return;
   }
-  die('Unknown projects subcommand: ' + sub + ' (try: flagged, neglected, review)');
+  die('Unknown projects subcommand: ' + sub + ' (try: flagged, neglected, on-hold, review)');
 }
 
 /**
@@ -1657,7 +1705,11 @@ function cmdProject(args: string[]): void {
       switch (args[i]) {
         case '--name':       payload['name'] = args[++i] || ''; break;
         case '--note':       payload['note'] = args[++i] || ''; break;
+        case '--note-append': payload['noteAppend'] = args[++i] || ''; break;
         case '--plain-note': payload['plainNote'] = true; break;
+        case '--note-section': payload['noteSection'] = args[++i] || ''; break;
+        case '--text':       payload['noteText'] = args[++i] || ''; break;
+        case '--create':     payload['create'] = true; break;
         case '--status':     payload['status'] = args[++i] || ''; break;
         case '--folder':     payload['folder'] = args[++i] || ''; break;
         case '--root':       payload['root'] = true; break;
@@ -1668,6 +1720,8 @@ function cmdProject(args: string[]): void {
         case '--parallel':   payload['sequential'] = false; break;
         case '--single-actions': payload['singleActions'] = true; break;
         case '--not-single-actions': payload['singleActions'] = false; break;
+        case '--complete-with-last-action': payload['completeWithLastAction'] = true; break;
+        case '--no-complete-with-last-action': payload['completeWithLastAction'] = false; break;
         case '--flagged':    payload['flagged'] = true; break;
         case '--unflag':     payload['flagged'] = false; break;
         case '--review-every': {
@@ -1678,6 +1732,9 @@ function cmdProject(args: string[]): void {
         case '--next-review': payload['nextReview'] = args[++i] === 'clear' ? null : args[i]; break;
         default: die('Unknown flag: ' + args[i]);
       }
+    }
+    if ((payload['noteSection'] !== undefined || payload['create']) && (payload['noteSection'] === undefined || payload['noteText'] === undefined)) {
+      die('--note-section NAME needs --text TEXT (and --create needs --note-section)');
     }
     runAction('ofo-update-project', payload);
     return;
@@ -1950,6 +2007,7 @@ else switch (command) {
   case 'info':        cmdInfo(commandArgs); break;
   case 'complete':    cmdComplete(commandArgs); break;
   case 'drop':        cmdDrop(commandArgs); break;
+  case 'delete':      cmdDelete(commandArgs); break;
   case 'create':      cmdCreate(commandArgs); break;
   case 'update':      cmdUpdate(commandArgs); break;
   case 'move':        cmdMove(commandArgs); break;
@@ -1964,7 +2022,7 @@ else switch (command) {
   case 'perspective-configure': cmdPerspectiveConfigure(commandArgs); break;
   case 'perspective-rules':     cmdPerspectiveRules(commandArgs); break;
   case 'completed-today':       cmdCompletedToday(commandArgs); break;
-  case 'dump':                  cmdDump(); break;
+  case 'dump':                  cmdDump(commandArgs); break;
   case 'stats':                 cmdStats(); break;
   case 'api':                   cmdApi(commandArgs); break;
   case 'ai-check':              cmdAiCheck(commandArgs); break;

@@ -118,7 +118,7 @@
             const generateMarkdown = formResult.values["generateMarkdown"];
             const exportToFile = formResult.values["exportToFile"];
 
-            // Steps 2-4: parse the hierarchy, batch it, ask the model (shared with `ofo ai-check`)
+            // Steps 2-4: parse the hierarchy, batch it, ask the model (shared with `ofo ai check`)
             const startFolder = selectedFolder === "__ALL_FOLDERS__" ? null : selectedFolder;
             const parsedData = analysis.parseScope(startFolder, depthLevel, includeSubfolders);
             const run = await analysis.runBatches(parsedData, depthLevel);

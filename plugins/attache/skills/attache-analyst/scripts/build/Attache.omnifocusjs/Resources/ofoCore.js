@@ -21,7 +21,7 @@ function parseDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
 }
-const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log'];
+const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
 // Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
@@ -126,6 +126,85 @@ function applyNote(obj, note, append, plain) {
         holder.note = append ? existing + plainSep + note : note;
         return 'Rich-text note failed, wrote plain text instead: ' + String(e);
     }
+}
+/**
+ * Find the section called `name` in a note given as paragraph strings (Text.paragraphs: each keeps its
+ * trailing newline). A section is its label line plus every line up to the next known label. Pure.
+ * `matches` counts the label lines called `name`; `first` describes the first one: its paragraph, the last
+ * non-blank paragraph of the section, and the label text (`State:`, `State (x):`) that starts its line.
+ */
+function findNoteSection(paragraphs, name) {
+    const lines = paragraphs.map(function (p) { return p.replace(/\n$/, ''); });
+    let matches = 0;
+    let first;
+    lines.forEach(function (l, i) {
+        const m = NOTE_LABEL_RE.exec(l);
+        if (!m || m[1] !== name)
+            return;
+        matches++;
+        if (first)
+            return;
+        let last = i;
+        for (let j = i + 1; j < lines.length && !NOTE_LABEL_RE.test(lines[j]); j++) {
+            if (lines[j].trim() !== '')
+                last = j;
+        }
+        first = { start: i, last: last, label: m[0] };
+    });
+    return first ? { matches: matches, first: first } : { matches: matches };
+}
+/**
+ * Rewrite one labelled section of a Task or Project note in place, through Text ranges, so the label, the
+ * blank lines and everything outside the section keep their characters and styles. With create, a missing
+ * section is appended. Returns an error message, or {created}.
+ */
+function applyNoteSection(obj, name, text, create) {
+    if (NOTE_LABELS.indexOf(name) < 0)
+        return { error: "Unknown note label '" + name + "' (known: " + NOTE_LABELS.join(', ') + ')' };
+    const holder = obj;
+    const noteText = holder.noteText;
+    const paras = noteText.paragraphs;
+    const found = findNoteSection(paras.map(function (p) { return p.string; }), name);
+    if (found.matches > 1)
+        return { error: "'" + name + ":' appears " + found.matches + ' times in the note; fix it by hand or use --note' };
+    if (!found.first) {
+        if (!create)
+            return { error: "No '" + name + ":' section in the note" };
+        const existing = holder.note || '';
+        const sep = existing === '' ? '' : /\n\n$/.test(existing) ? '' : /\n$/.test(existing) ? '\n' : '\n\n';
+        const runs = (sep ? [{ text: sep }] : []);
+        runs.push({ text: name + ':', bold: true });
+        linkRuns(' ' + text).forEach(function (r) { runs.push(r); });
+        noteText.append(runsToText(runs));
+        return { created: true };
+    }
+    const sec = found.first;
+    const ranges = noteText.ranges(TextComponent.Paragraphs, false);
+    if (ranges.length !== paras.length)
+        return { error: 'Cannot locate the section: paragraph ranges do not match the note' };
+    const anchored = [Text.FindOption.Anchored];
+    const labelRange = noteText.find(sec.label, anchored, ranges[sec.start]);
+    if (!labelRange)
+        return { error: 'Cannot locate the ' + name + ': label in the note' };
+    let from = labelRange.end;
+    const hasSpace = noteText.find(' ', anchored, new Text.Range(from, ranges[sec.start].end));
+    if (hasSpace)
+        from = hasSpace.end;
+    let to = ranges[sec.last].end;
+    if (/\n$/.test(paras[sec.last].string)) {
+        const nl = noteText.find('\n', [Text.FindOption.Backwards, Text.FindOption.Anchored], ranges[sec.last]);
+        if (nl)
+            to = nl.start;
+    }
+    const runs = linkRuns((hasSpace || text === '' ? '' : ' ') + text);
+    noteText.replace(new Text.Range(from, to), runsToText(runs));
+    return {};
+}
+/** Result fields for a --note-section update: the section name, and created when --create added it. */
+function sectionFields(r, name) {
+    if (!r)
+        return {};
+    return r.created ? { section: name, created: true } : { section: name };
 }
 /** "[object Task.Status: Dropped]" → "Dropped"; Omni enums stringify with their type wrapper. */
 function enumName(v) {
@@ -260,6 +339,7 @@ function getTask(args) {
                 tags: p.tags.map(function (tag) { return tag.name; }),
                 taskCount: p.flattenedTasks.length,
                 sequential: p.sequential,
+                completeWithLastAction: p.completedByChildren,
                 parentFolder: p.parentFolder ? p.parentFolder.name : null,
                 reviewInterval: p.reviewInterval ? {
                     steps: p.reviewInterval.steps,
@@ -304,8 +384,25 @@ function getTask(args) {
         const t = Task.byIdentifier(id);
         if (!t)
             return { success: false, error: 'Task not found: ' + id };
-        return { success: true, task: normalizeTask(t) };
+        return { success: true, task: { ...normalizeTask(t), children: childSummaries(t), parent: parentSummary(t) } };
     }
+}
+/** Direct children of a task: id, name, taskStatus. */
+function childSummaries(t) {
+    return t.children.map(function (c) {
+        return { id: c.id.primaryKey, name: c.name, taskStatus: enumName(c.taskStatus) };
+    });
+}
+/** The enclosing action group; null when the task sits directly in a project (or the inbox). */
+function parentSummary(t) {
+    const par = t.parent;
+    if (!par)
+        return null;
+    // Some versions answer a project's root task for a top-level task.
+    const proj = t.containingProject;
+    if (proj && proj.task && proj.task.id.primaryKey === par.id.primaryKey)
+        return null;
+    return { id: par.id.primaryKey, name: par.name };
 }
 // === COMPLETE ===
 function completeTask(args) {
@@ -342,6 +439,40 @@ function dropTask(args) {
     }
     t.drop(allOccurrences);
     return { success: true, task: { id: t.id.primaryKey, name: t.name, dropped: true } };
+}
+// === DELETE ===
+/** Delete ONE task (its subtasks go with it). Projects, folders and tags are refused. */
+function deleteTask(args) {
+    const id = args.id;
+    if (Project.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a project: ofo delete removes single tasks only.' };
+    if (Folder.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a folder: ofo delete removes single tasks only.' };
+    if (Tag.byIdentifier(id))
+        return { success: false, error: 'Refusing to delete a tag: ofo delete removes single tasks only.' };
+    const t = Task.byIdentifier(id);
+    if (!t)
+        return { success: false, error: 'Task not found: ' + id };
+    if (t.project)
+        return { success: false, error: 'Refusing to delete a project: ofo delete removes single tasks only.' };
+    // Same guard as drop: deleting the last remaining action of a "complete with last action" project
+    // would leave it with nothing to complete; refuse unless --force. Subtasks go with the task.
+    const proj = t.containingProject;
+    if (proj && proj.completedByChildren && !args.force) {
+        const going = { [t.id.primaryKey]: true };
+        t.flattenedChildren.forEach(function (c) { going[c.id.primaryKey] = true; });
+        const others = proj.flattenedTasks.filter(function (x) {
+            return !going[x.id.primaryKey] && !x.completed &&
+                x.taskStatus !== Task.Status.Completed && x.taskStatus !== Task.Status.Dropped;
+        });
+        if (others.length === 0) {
+            return { success: false, error: 'Deleting "' + t.name + '" would leave project "' + proj.name +
+                    '" with no remaining actions, and it completes with its last action. Use --force to delete anyway.' };
+        }
+    }
+    const out = { id: t.id.primaryKey, name: t.name, deleted: true, deletedSubtasks: t.flattenedChildren.length };
+    deleteObject(t);
+    return { success: true, task: out };
 }
 // === CREATE ===
 function createTask(args) {
@@ -541,6 +672,14 @@ function updateTask(args) {
     const t = Task.byIdentifier(id);
     if (!t)
         return { success: false, error: 'Task not found: ' + id };
+    let sectionResult = null;
+    if (args.noteSection !== undefined) {
+        if (args.noteText === undefined)
+            return { success: false, error: '--note-section needs --text' };
+        sectionResult = applyNoteSection(t, args.noteSection, args.noteText, args.create === true);
+        if (sectionResult.error)
+            return { success: false, error: sectionResult.error };
+    }
     if (args.name !== undefined)
         t.name = args.name;
     let noteWarning = null;
@@ -625,7 +764,8 @@ function updateTask(args) {
             repetitionAnchor: t.repetitionRule ? enumName(t.repetitionRule.anchorDateKey) : null,
             repetitionCatchUp: t.repetitionRule ? t.repetitionRule.catchUpAutomatically : null
         },
-        ...(noteWarning ? { noteWarning } : {})
+        ...(noteWarning ? { noteWarning } : {}),
+        ...sectionFields(sectionResult, args.noteSection)
     };
 }
 // === SEARCH ===
@@ -774,6 +914,22 @@ function listTasks(args) {
                 results.push(taskSummary(t));
             }
         });
+    }
+    else if (filter === 'deferred-soon') {
+        // Active tasks that become available between now and N days ahead, soonest first.
+        const days = args.days || 7;
+        const cutoff = new Date(now.getTime() + days * 86400000);
+        const hits = [];
+        flattenedTasks.forEach(function (t) {
+            if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
+                return;
+            if (t.effectivelyCompleted || t.effectivelyDropped || t.completed)
+                return;
+            if (t.deferDate && t.deferDate >= now && t.deferDate <= cutoff)
+                hits.push(t);
+        });
+        hits.sort(function (a, b) { return a.deferDate.getTime() - b.deferDate.getTime(); });
+        hits.slice(0, limit).forEach(function (t) { results.push(taskSummary(t)); });
     }
     return { success: true, filter: filter, count: results.length, tasks: results };
 }
@@ -1247,17 +1403,21 @@ function getPerspectiveRules(args) {
     return { success: true, rules: result };
 }
 // === DUMP ===
-function dumpDatabase(_args) {
-    const MAX_ITEMS = 500;
+function dumpDatabase(args) {
+    // No cap unless asked: `limit` cuts the list and the result says so (truncated, totalTasks).
+    const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.floor(args.limit) : Infinity;
+    const withNotes = args.notes === true;
     const activeTasks = [];
+    let totalTasks = 0;
     flattenedTasks.forEach(function (t) {
-        if (activeTasks.length >= MAX_ITEMS)
-            return;
         if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
             return;
         if (t.effectivelyCompleted || t.effectivelyDropped)
             return;
-        activeTasks.push({
+        totalTasks++;
+        if (activeTasks.length >= limit)
+            return;
+        const item = {
             id: t.id.primaryKey,
             name: t.name,
             project: t.containingProject ? t.containingProject.name : null,
@@ -1266,7 +1426,10 @@ function dumpDatabase(_args) {
             deferDate: t.deferDate ? t.deferDate.toISOString() : null,
             tags: t.tags.map(function (tag) { return tag.name; }),
             estimatedMinutes: t.estimatedMinutes
-        });
+        };
+        if (withNotes)
+            item.note = t.note || null;
+        activeTasks.push(item);
     });
     const activeProjects = [];
     flattenedProjects.forEach(function (p) {
@@ -1284,9 +1447,6 @@ function dumpDatabase(_args) {
     const perspectiveNames = Perspective.Custom.all.map(function (p) {
         return p.name;
     });
-    const warnings = [];
-    if (activeTasks.length >= MAX_ITEMS)
-        warnings.push('Task list truncated at ' + MAX_ITEMS + ' items');
     const result = {
         success: true,
         taskCount: activeTasks.length,
@@ -1295,8 +1455,10 @@ function dumpDatabase(_args) {
         projects: activeProjects,
         perspectives: perspectiveNames
     };
-    if (warnings.length > 0)
-        result.warnings = warnings;
+    if (activeTasks.length < totalTasks) {
+        result.truncated = true;
+        result.totalTasks = totalTasks;
+    }
     return result;
 }
 // === STATS ===
@@ -1745,6 +1907,16 @@ function listProjectsForReview(args) {
     });
     return { success: true, beforeDate: before.toISOString(), count: results.length, total: total, truncated: results.length < total, projects: results };
 }
+/** Projects whose own status is On Hold (only the project's own status is checked, so a project under a dropped folder is still listed). */
+function listOnHoldProjects(_args) {
+    const results = [];
+    flattenedProjects.forEach(function (p) {
+        if (p.status !== Project.Status.OnHold)
+            return;
+        results.push({ id: p.id.primaryKey, name: p.name, folder: p.parentFolder ? p.parentFolder.name : null });
+    });
+    return { success: true, count: results.length, projects: results };
+}
 // === D6.2 — PROJECT LIFECYCLE ===
 /**
  * markProjectReviewed — set lastReviewDate (default: now). OmniFocus advances nextReviewDate
@@ -1920,17 +2092,29 @@ function updateProject(args) {
     const p = Project.byIdentifier(id);
     if (!p)
         return { success: false, error: 'Project not found: ' + id };
+    let sectionResult = null;
+    if (args['noteSection'] !== undefined) {
+        if (args['noteText'] === undefined)
+            return { success: false, error: '--note-section needs --text' };
+        sectionResult = applyNoteSection(p, args['noteSection'], args['noteText'], args['create'] === true);
+        if (sectionResult.error)
+            return { success: false, error: sectionResult.error };
+    }
     if (args['name'] !== undefined)
         p.name = args['name'];
     let noteWarning = null;
     if (args['note'] !== undefined)
         noteWarning = applyNote(p, args['note'], false, args['plainNote'] === true);
+    if (args['noteAppend'] !== undefined)
+        noteWarning = applyNote(p, args['noteAppend'], true, args['plainNote'] === true) || noteWarning;
     if (args['flagged'] !== undefined)
         p.flagged = args['flagged'];
     if (args['sequential'] !== undefined)
         p.sequential = args['sequential'];
     if (args['singleActions'] !== undefined)
         p.containsSingletonActions = args['singleActions'];
+    if (args['completeWithLastAction'] !== undefined)
+        p.completedByChildren = args['completeWithLastAction'];
     if (args['due'] !== undefined)
         p.dueDate = args['due'] === null ? null : parseDate(args['due']);
     if (args['defer'] !== undefined)
@@ -1981,9 +2165,11 @@ function updateProject(args) {
             status: String(p.status),
             sequential: p.sequential,
             singleActions: p.containsSingletonActions,
+            completeWithLastAction: p.completedByChildren,
             ...reviewFields(p)
         },
-        ...(noteWarning ? { noteWarning } : {})
+        ...(noteWarning ? { noteWarning } : {}),
+        ...sectionFields(sectionResult, args['noteSection'])
     };
 }
 // === FOLDER MUTATION ===
@@ -2102,7 +2288,7 @@ function actionHookRunner(actionId) {
         const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const action = plugin ? plugin.action(actionId) : null;
         if (!action || typeof action.aiCheck !== 'function') {
-            throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo plugin-install).');
+            throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo bundle install Attache).');
         }
         const fm = attacheLibrary('foundationModelsUtils');
         report.window = fm.contextSize();
@@ -2148,7 +2334,7 @@ function actionHookRunner(actionId) {
             throw new Error('The action made no model call' + (report.summary ? ' (' + report.summary + ')' : ''));
     };
 }
-/** AI actions `ofo ai-check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
+/** AI actions `ofo ai check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
 const AI_CHECK_RUNNERS = {
     analyzeHierarchy: aiCheckAnalyzeHierarchy,
     weeklyReview: actionHookRunner('weeklyReview'),
@@ -2199,6 +2385,7 @@ function dispatch(args) {
         case 'ofo-info': return getTask(args);
         case 'ofo-complete': return completeTask(args);
         case 'ofo-drop': return dropTask(args);
+        case 'ofo-delete': return deleteTask(args);
         case 'ofo-create': return createTask(args);
         case 'ofo-update': return updateTask(args);
         case 'ofo-move': return moveTask(args);
@@ -2225,6 +2412,7 @@ function dispatch(args) {
         case 'ofo-list-recently-completed': return listRecentlyCompleted(args);
         case 'ofo-list-dropped': return listDropped(args);
         case 'ofo-list-projects-for-review': return listProjectsForReview(args);
+        case 'ofo-list-on-hold-projects': return listOnHoldProjects(args);
         // D6.2 — project lifecycle
         case 'ofo-mark-project-reviewed': return markProjectReviewed(args);
         case 'ofo-list-folders': return listFolders(args);

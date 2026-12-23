@@ -96,7 +96,7 @@
     //     no cap (hierarchy analysis, Map System), so their answers are bounded
     //     and can be reserved. 'discovery' (2000) is for System Discovery, whose full answer
     //     (style, 10 folders, 10 tags, 5 recommendations, ~5K characters) was cut at 1000 on 2.50.0
-    //     (`ofo ai-check`: answer 4370 chars, no organizationalStyle); its input list still fits the window.
+    //     (`ofo ai check`: answer 4370 chars, no organizationalStyle); its input list still fits the window.
     const WINDOW_MACOS_27 = 8192;
     const WINDOW_MACOS_26 = 4096;
     const CHARS_PER_TOKEN = 2.4;
@@ -193,7 +193,7 @@
         return tokens;
     }
     // ──────── Schema and answer helpers ────────
-    // What Omni's LanguageModel.Schema.fromJSON accepts (found by running `ofo ai-check --schemas`, 2026-12-21;
+    // What Omni's LanguageModel.Schema.fromJSON accepts (found by running `ofo ai check --schemas`, 2026-12-21;
     // the offline guard is omnifocus-core/scripts/test/schema-spec.test.mjs):
     //   - every schema node defines the value in exactly ONE way: properties | type | anyOf | constant | arrayOf | referenceTo
     //     (a node with only a name, or a `schema` inside an arrayOf node, is "Unknown schema definition");
@@ -278,7 +278,7 @@
         const session = systemPrompt ? new LanguageModel.Session(systemPrompt) : new LanguageModel.Session();
         return recording ? recordedSession(session) : session;
     };
-    // ──────── Recording (for `ofo ai-check`) ────────
+    // ──────── Recording (for `ofo ai check`) ────────
     // While recordCalls() runs an action's own code, every session it creates logs each model call:
     // prompt size, time, and the error text if the call threw. Outside recordCalls, sessions are untouched.
     let recording = null;

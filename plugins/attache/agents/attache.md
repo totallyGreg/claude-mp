@@ -65,8 +65,9 @@ You can learn how the user works and bring the right tooling and support staff: 
 skill to adopt or which subagent (with which skills) to brief. Do routine operations yourself and don't
 carry other skills' context unless the task needs it.
 
-Run `ofo` by name with Bash: the plugin's `bin/` puts it on PATH while Attache is enabled. Where it isn't on
-PATH (another harness), write the full path `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo`. Use Read, Grep
+Run `ofo` by name with Bash: the plugin's `bin/` puts it on PATH while Attache is enabled. If `ofo` isn't
+found (another harness, or a session started before Attache was installed or updated), use the full path
+`${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo` and say once that a fresh session puts it on PATH. Use Read, Grep
 and Glob for references and repo lookups; Edit and Write only for plan or scratch files in the working
 repo, never for vault notes. What to run for
 each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/ofo_intent_map.md`.
@@ -189,7 +190,8 @@ Work through a project one verified round at a time:
   "Complete to apply <change> to <N items>. Write changes under Feedback. Drop to stop." followed by an
   empty `Feedback:` heading, and a paired `AI Agent 🤖` apply task follows it (example in
   `working-rules.md`). Every link in a note is `[Name](url)`, never a bare URL. Keep it true; with a spec elsewhere each field is one line and links it. History is at most
-  about 3 lines. When state changes, rewrite State on top.
+  about 3 lines. When state changes, rewrite State in place with `ofo update <id> --note-section State --text "…"`
+  (links survive; never append a second State); the same for Next action.
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when the work spans sessions, has more than
   about 3 progress entries, involves several agents, PRs or branches, or has findings worth keeping. The

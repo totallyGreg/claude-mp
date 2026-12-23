@@ -292,7 +292,7 @@
         return choice === 0;
     }
 
-    // `ofo ai-check monthlyReview`: coaching for the first Area of Focus in the System Map, no alert.
+    // `ofo ai check monthlyReview`: coaching for the first Area of Focus in the System Map, no alert.
     action.aiCheck = async function() {
         const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const fmUtils = installed.library('foundationModelsUtils');

@@ -133,7 +133,7 @@
 
     /**
      * The AI step of System Discovery: ask the model about the system map and merge its answer in.
-     * Shared by the discoverSystem action and `ofo ai-check discoverSystem`. Throws when the model call fails.
+     * Shared by the discoverSystem action and `ofo ai check discoverSystem`. Throws when the model call fails.
      * @param {Object} systemMap - from discoverSystem()
      * @returns {Promise<Object>} the enhanced system map
      */

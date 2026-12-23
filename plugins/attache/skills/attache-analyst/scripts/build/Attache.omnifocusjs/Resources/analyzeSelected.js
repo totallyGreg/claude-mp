@@ -125,7 +125,7 @@
 
   /**
    * The model call for one task: the parsed answer, before any post-filtering. Throws when the call or the parse fails.
-   * Shared by the action and `ofo ai-check analyzeSelected`.
+   * Shared by the action and `ofo ai check analyzeSelected`.
    */
   async function askAnalysis(task, session, categorizedTags, fmUtils) {
     const taskContext = buildTaskContext(task, fmUtils)
@@ -585,7 +585,7 @@ Be specific and practical in your suggestions.`
   }
 
   // Require tasks selected AND macOS 26+ for Apple Foundation Models
-  // `ofo ai-check analyzeSelected [--project <id>]`: the analysis of one task, nothing applied.
+  // `ofo ai check analyzeSelected [--project <id>]`: the analysis of one task, nothing applied.
   // The task is the first open one in the project, or the first available inbox task without --project.
   action.aiCheck = async function (args) {
     const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)

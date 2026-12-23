@@ -475,7 +475,7 @@
 
   // ──────── Model ────────
 
-  /** Ask the model about one project and normalize the answer (shared with `ofo ai-check reviewAssist`). */
+  /** Ask the model about one project and normalize the answer (shared with `ofo ai check reviewAssist`). */
   async function analyseProject(project, tasks, facts, fmUtils) {
     return normalizeAnalysis(await askModel(project, tasks, facts, fmUtils), tasks, project)
   }
@@ -574,7 +574,7 @@ Skip action-group headers (marked "group") except for rename.`
     return out
   }
 
-  // `ofo ai-check reviewAssist --project <id>`: the model step for one project, no forms, nothing applied.
+  // `ofo ai check reviewAssist --project <id>`: the model step for one project, no forms, nothing applied.
   action.aiCheck = async function (args) {
     const project = Project.byIdentifier(String(args.project || ''))
     if (!project) throw new Error('Project not found: ' + args.project + ' (pass --project <id>)')

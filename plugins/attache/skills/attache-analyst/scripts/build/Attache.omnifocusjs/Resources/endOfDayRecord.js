@@ -2,14 +2,14 @@
  * End of Day: write the day's record into the daily note
  *
  * A plug-in cannot run shell commands, so this opens the Shortcut "Attache End of Day" (made by
- * `ofo trigger-install`), which runs ~/.local/bin/attache-trigger end-of-day: the same
+ * `ofo trigger install`), which runs ~/.local/bin/attache-trigger end-of-day: the same
  * `ofo end-of-day ... --write` Claude's /ofo-end-of-day runs, so the note is identical whoever starts it.
  * No form and no preview: the command is idempotent and refuses on drift. The x-callback form
  * brings OmniFocus back to the front when the Shortcut finishes; its notification carries the result.
  *
  * Requirements:
  * - OmniFocus 4.8+
- * - The Shortcut "Attache End of Day" (run `ofo trigger-install` once)
+ * - The Shortcut "Attache End of Day" (run `ofo trigger install` once)
  */
 
 (() => {
@@ -28,7 +28,7 @@
         } catch (error) {
             console.error("End of Day: write the day's record into the daily note error:", error);
             const errorAlert = new Alert("End of Day Error",
-                error.message + "\n\nThe Shortcut \"" + SHORTCUT + "\" must exist: run `ofo trigger-install` once.");
+                error.message + "\n\nThe Shortcut \"" + SHORTCUT + "\" must exist: run `ofo trigger install` once.");
             errorAlert.show();
         }
     });

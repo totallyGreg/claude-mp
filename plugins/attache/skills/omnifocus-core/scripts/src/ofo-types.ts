@@ -31,6 +31,7 @@ export type OfoAction =
   | 'ofo-clarity'
   | 'ofo-stalled'
   | 'ofo-drop'
+  | 'ofo-delete'
   | 'ofo-health'
   // D6.2 — GTD-essential queries (System Map convention-dependent)
   | 'ofo-list-waiting-for'
@@ -39,6 +40,7 @@ export type OfoAction =
   | 'ofo-list-recently-completed'
   | 'ofo-list-dropped'
   | 'ofo-list-projects-for-review'
+  | 'ofo-list-on-hold-projects'
   // D6.2 — Project lifecycle
   | 'ofo-mark-project-reviewed'
   | 'ofo-list-folders'

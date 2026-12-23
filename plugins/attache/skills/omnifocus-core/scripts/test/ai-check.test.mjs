@@ -169,7 +169,7 @@ test('a problem names the model call it belongs to, not always the last one', as
 
 test('a plug-in without the hook says so, naming the install', async () => {
   const r = await loadCore(omniWithAction({}, [])).dispatch({ action: 'ofo-ai-check', target: 'weeklyReview' });
-  assert.match(r.error, /no aiCheck hook.*ofo plugin-install/);
+  assert.match(r.error, /no aiCheck hook.*ofo bundle install Attache/);
 });
 
 test('the supported actions are exactly the ones with a runner or hook', async () => {

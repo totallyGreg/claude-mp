@@ -24,6 +24,8 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Check that an Attache AI action's model calls work, without clicking through its form (read-only, background) | `ofo ai check analyzeHierarchy --folder <name\|id> [--depth folders\|folders-projects\|complete]` prints per batch: level, prompt chars, error text or an answer summary; `verdict` and `frontmost` say whether it passed and whether the front app stayed put (`unchanged: null` = not measured). `ofo ai check --schemas` compiles every action's response schema inside OmniFocus with no model call: run it after each plug-in install; `probes` shows which number/boolean schema types this OmniFocus accepts. Other actions: `weeklyReview`, `dailyReview`, `monthlyReview` (first Area in the System Map), `horizonsReview`, `processInbox` (first inbox item), `discoverSystem`, `reviewAssist --project <id>`, `analyzeSelected [--project <id>]` (first open task, else the first inbox task); each reports `answer.keys/chars`, and an empty or key-less answer fails the batch |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
 | Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
+| What becomes available soon (deferred) | `ofo list deferred-soon [N]` (default 7 days, soonest first) |
+| Projects on hold | `ofo projects on-hold` (id, name, folder) |
 | Inbox | `ofo list inbox` or `/ofo-inbox` |
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo projects stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
@@ -31,7 +33,9 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | A project's tasks | `ofo project tasks <id\|name>` (remaining tasks in order, with dates; add `--brief`) |
 | A project's next task | `ofo project next <id\|name>`: the first Next/Available task in order, compact, with its `doneWhen` lines |
 | A task's done criteria | `ofo info <id> --fields id,name,doneWhen` (`doneWhen`: the note's `Done when:` lines) |
-| A project's fields (status, folder, sequential) | `ofo info <project id>` |
+| Everything active in one snapshot (with notes, capped) | `ofo dump [--notes] [--limit N]` (no cap by default; a cut list says `truncated: true` and `totalTasks`) |
+| A task's children and its action group | `ofo info <id> --fields id,name,children,parent` (children: id, name, taskStatus; parent null outside an action group) |
+| A project's fields (status, folder, sequential, completeWithLastAction) | `ofo info <project id>` |
 | Completed recently | `ofo completed [--since <date|today>] [--until <date|today>] [--by-tag] [--projects]`, `ofo end-of-day --markdown` for the daily note; add `--exclude-routine [--exclude-tag NAME]...` to drop tasks and projects tagged `Routine🔁` (recurring checklists; tag only, a repeat rule alone does not count; `Maintain♾️` upkeep work stays; `--exclude-tag` is repeatable and overrides; a missing tag warns `routine tag Routine🔁 not found; nothing excluded`) |
 | Dropped in a window | `ofo dropped [--since <date>] [--until <date>] [--exclude-routine]`: tasks and projects with their own `dropDate` in the window (tasks dropped only via their project or folder are not listed) |
 | The day's history for the daily note ("end of day", completed tasks and projects as structured data) | `ofo end-of-day [--date YYYY-MM-DD] [--json\|--markdown\|--print] [--vault NAME]` reads: `--json` is the record (`wins`, `completed_count`, `projects_completed`, `dropped_count`, `projects_dropped_count`, `closed`), `--print` shows what `--write` would leave in the note. `--write [--create]` writes through the archivist's `vault-write` (keys replaced in place, `## 🌒 Evening Wind Down` merged, reruns change nothing, a human Summary / Ran overnight / Needs you tomorrow / Usage is kept unless `--summarize` or `--agent-summary` replaces the Summary callout; `--create` makes a missing note from the 🌄 New Day template). Routine = tasks or projects tagged `Routine🔁`, and tasks inside such a project or a copy of one (tag only; `Maintain♾️` and repeating items count as real work; `--exclude-tag NAME` repeatable): left out everywhere; if the tag does not exist yet, nothing is excluded and a warning line says so. `--summarize` puts a headline and up to three highlights from Apple's on-device model (`/usr/bin/fm`, prompted from the record only) in the `> [!ai]- Summary · by: Apple Foundation Models` callout; if fm fails it says `AI unavailable: <error>` and the write still lands. `--agent-summary FILE [--agent-name NAME]` appends the caller's own markdown (the calling agent's analysis) inside that callout under `> **NAME:**` (default `agent`). With either flag the callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched and a rerun stays "nothing: already up to date". Print first, then write; always name the vault |
@@ -59,12 +63,14 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Reorder tasks in a project | `ofo move <id> --before\|--after <id>` or `--top\|--bottom` |
 | Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
-| Change a project (status, folder, type, review) | `ofo project update <id> …`, `ofo project mark-reviewed <id>` |
+| Change a project (status, folder, type, review, append to its note, complete with last action) | `ofo project update <id> …` (`--note-append TEXT`, `--complete-with-last-action` / `--no-complete-with-last-action`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
+| Rewrite one section of a note (State, Next action) | `ofo update <id> --note-section State --text "…" [--create]`, same on `ofo project update <id>`; only that section changes, links and bold elsewhere stay |
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
 | Change Attache's focus | Don't re-point the perspective: it is fixed. Flag the new project and unflag the old: `ofo project update <id> --flagged` / `--unflag` (confirm with the user) |
 | Complete / drop (guard asks) | `ofo complete <id>`, `ofo drop <id>` |
+| Delete one task for good (guard asks; prefer drop) | `ofo delete <id> [--force]`: tasks only, never projects, folders or tags |
 
 ## Gaps (file friction, don't script around them)
 

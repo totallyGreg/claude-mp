@@ -322,7 +322,7 @@
         return choice === 0;
     }
 
-    // `ofo ai-check horizonsReview`: one reflection question per horizon (goals, vision, purpose) on what is stored; nothing is saved.
+    // `ofo ai check horizonsReview`: one reflection question per horizon (goals, vision, purpose) on what is stored; nothing is saved.
     action.aiCheck = async function() {
         const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const fmUtils = installed.library('foundationModelsUtils');

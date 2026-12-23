@@ -60,6 +60,7 @@ declare const tags: Tag[];
 declare const library: { beginning: Folder.ChildInsertionLocation; ending: Folder.ChildInsertionLocation };
 
 // Omni Automation global for moving tasks between containers
+declare function deleteObject(object: Task): void;
 declare function moveTasks(tasks: Task[], position: any): void;
 
 // D6.2 — Omni Automation global for moving projects/folders (sections) between containers
@@ -91,6 +92,7 @@ declare type OfoAction =
   | 'ofo-clarity'
   | 'ofo-stalled'
   | 'ofo-drop'
+  | 'ofo-delete'
   | 'ofo-health'
   // D6.2 — GTD-essential queries (System Map convention-dependent)
   | 'ofo-list-waiting-for'
@@ -99,6 +101,7 @@ declare type OfoAction =
   | 'ofo-list-recently-completed'
   | 'ofo-list-dropped'
   | 'ofo-list-projects-for-review'
+  | 'ofo-list-on-hold-projects'
   // D6.2 — Project lifecycle
   | 'ofo-mark-project-reviewed'
   | 'ofo-list-folders'
