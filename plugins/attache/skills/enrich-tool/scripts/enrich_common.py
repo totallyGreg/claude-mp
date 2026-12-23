@@ -25,3 +25,23 @@ def clean(text, cap=200):
     text = text.replace("{{", "{ {").replace("$=", "$ =")
     text = re.sub(r"\s+", " ", text).strip()
     return text if len(text) <= cap else text[: cap - 1].rstrip() + "…"
+
+
+def normalize_url(url):
+    """Canonical form for duplicate search: no query/fragment, trailing slash or `.git`; host lowercased.
+    "" when it is not a plain http(s) URL (nothing safe to put in a search query)."""
+    url = str(url or "").strip()
+    m = re.match(r"^(https?)://([^/?#\s]+)([^?#\s]*)", url, re.I)
+    if not m or re.search(r"[\"'\\\[\]]", url):
+        return ""
+    path = re.sub(r"(\.git)?/*$", "", m.group(3))
+    return f"{m.group(1).lower()}://{m.group(2).lower()}{path}"
+
+
+def repo_key(url="", repo=""):
+    """Lowercased `owner/name` for a note: its `repo` value, else parsed from a github.com url; "" if none."""
+    cand = str(repo or "").strip()
+    if not cand:
+        m = re.match(r"^https://github\.com/([^/]+)/([^/]+)", normalize_url(url) + "/", re.I)
+        cand = f"{m.group(1)}/{m.group(2)}" if m else ""
+    return cand.lower() if re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", cand) else ""

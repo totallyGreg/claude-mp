@@ -17,7 +17,7 @@ import sys
 from datetime import date, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from enrich_common import clean  # noqa: E402
+from enrich_common import clean, normalize_url  # noqa: E402
 
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 GITHUB_URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/([^/?#]+)/([^/?#]+)", re.I)
@@ -44,17 +44,6 @@ def parse_repo(arg):
     if not REPO_RE.match(cand) or any(p.strip(".") == "" for p in cand.split("/")):
         raise FactsError(f"invalid owner/name: {clean(arg, 80)!r}")
     return cand
-
-
-def normalize_url(url):
-    """Canonical form for duplicate search: no query/fragment, trailing slash or `.git`; host lowercased.
-    "" when it is not a plain http(s) URL (nothing safe to put in a search query)."""
-    url = str(url or "").strip()
-    m = re.match(r"^(https?)://([^/?#\s]+)([^?#\s]*)", url, re.I)
-    if not m or re.search(r"[\"'\\\[\]]", url):
-        return ""
-    path = re.sub(r"(\.git)?/*$", "", m.group(3))
-    return f"{m.group(1).lower()}://{m.group(2).lower()}{path}"
 
 
 def maintained(archived, pushed_at, today):

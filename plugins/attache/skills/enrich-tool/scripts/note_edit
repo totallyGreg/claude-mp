@@ -2,6 +2,8 @@
 """note_edit: build and check an enrich-tool write. Works on scratch copies of a note, never the vault.
 
   note_edit fit   <note-copy> <fit-text-file>   print the note with the Fit block inserted or replaced
+  note_edit dup-check <self-path> <url> <repo> <hit-path>=<scratch copy>...
+                                                prints paths that exactly duplicate; exit 2 if any
   note_edit check <original-copy> <new-copy>    exit 0 when the change is inside the write allowlist,
                                                 else print each violation and exit 2
 
@@ -15,7 +17,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from enrich_common import CATEGORIES, CONTROL, FENCE, FIT_CLOSE, FIT_OPEN, KINDS, RECOMMENDED  # noqa: E402
+from enrich_common import (CATEGORIES, CONTROL, FENCE, FIT_CLOSE, FIT_OPEN, KINDS, RECOMMENDED,  # noqa: E402
+                           normalize_url, repo_key)
 
 # Overwritten on every run (idempotent re-run replaces the agent's own values).
 ALWAYS = {"repo", "language", "license", "stars", "last_release", "maintained", "enriched",
@@ -128,6 +131,25 @@ def check(orig, new):
     return bad
 
 
+def dup_check(self_path, url, repo, hits):
+    """Paths in `hits` ({path: note text}, the search candidates) that really duplicate the note:
+    same normalised url or same repo, exactly. Search is substring-based, so candidates are re-checked.
+    The note itself and hits that are not fileClass tool are ignored."""
+    want_url, want_repo = normalize_url(url), repo_key(url, repo)
+    dups = []
+    for path, text in hits.items():
+        if path == self_path:
+            continue
+        fm = split_note(text)[0]
+        if fm.get("fileClass", "").lower() != "tool":
+            continue
+        same_url = want_url and normalize_url(fm.get("url", "")) == want_url
+        same_repo = want_repo and repo_key(fm.get("url", ""), fm.get("repo", "")) == want_repo
+        if same_url or same_repo:
+            dups.append(path)
+    return dups
+
+
 def main(argv):
     read = lambda p: open(p, encoding="utf-8").read()  # noqa: E731
     if len(argv) == 3 and argv[0] == "fit":
@@ -138,6 +160,15 @@ def main(argv):
         for p in problems:
             print(f"note_edit: refused: {p}", file=sys.stderr)
         return 2 if problems else 0
+    if len(argv) >= 4 and argv[0] == "dup-check":
+        hits = {}
+        for pair in argv[4:]:
+            path, _, scratch = pair.partition("=")
+            hits[path] = read(scratch)
+        dups = dup_check(argv[1], argv[2], argv[3], hits)
+        for d in dups:
+            print(d)
+        return 2 if dups else 0
     print(__doc__, file=sys.stderr)
     return 1
 

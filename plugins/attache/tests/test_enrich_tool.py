@@ -105,6 +105,50 @@ class NormalizeUrl(unittest.TestCase):
         self.assertEqual(json.loads(buf.getvalue()), {"url": "https://github.com/o/n", "repo": "o/n"})
 
 
+def tool_note(url, repo=""):
+    return f"---\nfileClass: tool\nurl: {url}\nrepo: {repo}\n---\n# x\n"
+
+
+class DupCheck(unittest.TestCase):
+    URL = "https://github.com/tmux/tmux"
+
+    def run_check(self, hits, url=URL, repo="tmux/tmux", self_path="700 Notes/Tools/new.md"):
+        return edit.dup_check(self_path, url, repo, hits)
+
+    def test_exact_match(self):
+        self.assertEqual(self.run_check({"T.md": tool_note(self.URL)}), ["T.md"])
+
+    def test_trailing_slash_and_git_match(self):
+        self.assertEqual(self.run_check({"T.md": tool_note(self.URL + "/")}), ["T.md"])
+        self.assertEqual(self.run_check({"T.md": tool_note(self.URL + ".git")}, url=self.URL + "/"), ["T.md"])
+
+    def test_prefix_url_is_not_a_match(self):
+        self.assertEqual(self.run_check({"P.md": tool_note(self.URL + "-plugins", "tmux/tmux-plugins")}), [])
+        self.assertEqual(self.run_check({"P.md": tool_note("https://github.com/tmux/tmux-plugins")}, repo=""), [])
+
+    def test_self_hit_ignored(self):
+        self.assertEqual(self.run_check({"700 Notes/Tools/new.md": tool_note(self.URL)}), [])
+
+    def test_same_repo_different_url_and_case(self):
+        self.assertEqual(self.run_check({"R.md": tool_note("https://tmux.github.io", "TMUX/tmux")}), ["R.md"])
+
+    def test_non_tool_hit_ignored(self):
+        self.assertEqual(self.run_check({"N.md": tool_note(self.URL).replace("fileClass: tool", "fileClass: note")}), [])
+
+    def test_blank_values_never_match_each_other(self):
+        self.assertEqual(self.run_check({"B.md": tool_note("")}, url="", repo=""), [])
+
+    def test_cli_exit_codes(self):
+        import io, contextlib, tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".md") as f:
+            f.write(tool_note(self.URL + "/"))
+            f.flush()
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(edit.main(["dup-check", "me.md", self.URL, "", f"T.md={f.name}"]), 2)
+            self.assertEqual(out.getvalue().strip(), "T.md")
+            self.assertEqual(edit.main(["dup-check", "T.md", self.URL, "", f"T.md={f.name}"]), 0)
+
+
 class Maintained(unittest.TestCase):
     def test_thresholds(self):
         def at(days_ago, archived=False):
