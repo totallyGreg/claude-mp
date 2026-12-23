@@ -1,9 +1,9 @@
 ---
 name: handoff
-description: This skill should be used when the user or another agent asks to "create a handoff", "write a handoff payload", "generate a handoff for another agent", "build a context handoff", "configure a tmux relay", "hand off this work", "hand off to another claude", "relay this to another agent", "send context to a teammate", "transfer this to another pane", "pass this to <agent-name>", "/handoff", or otherwise wants to transfer structured work context from this Claude session to another Claude — whether a teammate spawned via SendMessage, a Claude process running in a separate tmux pane, or via clipboard for human-mediated handoff. Do NOT use for tmux pane management generally (use terminal-guru) or for end-of-session file-based recap intended for a future fresh Claude session unrelated to any live recipient (that is a different problem domain).
+description: This skill should be used when the user or another agent asks to "create a handoff", "write a handoff payload", "generate a handoff for another agent", "build a context handoff", "configure a tmux relay", "hand off this work", "hand off to another claude", "relay this to another agent", "send context to a teammate", "transfer this to another pane", "pass this to <agent-name>", "/handoff", or otherwise wants to transfer structured work context from this Claude session to another Claude — whether a teammate spawned via SendMessage, a Claude process running in a separate tmux pane or Rex pane, or via clipboard for human-mediated handoff. Do NOT use for tmux pane management generally (use terminal-guru) or for end-of-session file-based recap intended for a future fresh Claude session unrelated to any live recipient (that is a different problem domain).
 metadata:
   version: "0.3.0"
-compatibility: bash 4+; tmux 3.0+ for tmux transport; pbcopy/xclip/wl-copy for clipboard transport
+compatibility: bash 4+; tmux 3.0+ for tmux transport; rex for rex transport; pbcopy/xclip/wl-copy for clipboard transport
 license: MIT
 ---
 
@@ -19,10 +19,11 @@ The recipient determines the transport. Pick **before** building the payload —
 |---|---|---|
 | Teammate in current orchestration (spawned via `TeamCreate` or `Agent`) | **SendMessage tool** (native) | Call `SendMessage({to: "<name>", message: <payload>})` directly. Do NOT invoke the script. |
 | Claude running in a separate tmux pane | **`tmux:` transport** | Invoke `scripts/handoff --to tmux:<address>` (pipe payload on stdin) |
+| Claude running in a Rex pane | **`rex:` transport** | `scripts/handoff --to rex:<block>` (block id, label, or id suffix; no `rex:auto`, Rex can't see a pane's program) |
 | Human to paste into another session | **clipboard** | `scripts/handoff --to clipboard` |
 | Audit trail or async pickup | **file** | `scripts/handoff --to file:<path>` |
 
-**SendMessage is always preferred when available** — no filesystem, no shell injection surface, no tmux Enter-character risk; receiver gets the message as their next conversation turn.
+**SendMessage is always preferred when available** — no filesystem, no shell injection surface, no tmux/Rex Enter-character risk; receiver gets the message as their next conversation turn.
 
 ## Building the Payload
 
@@ -62,6 +63,10 @@ echo "$PAYLOAD" | scripts/handoff --to tmux:auto --from "attache"
 For `tmux:`, `--filter claude` is applied by default — see `references/tmux-targeting.md` for the security rationale and the pane-discovery algorithm. Pass `--filter '.*'` to disable filtering when the receiver is known and the risk is accepted.
 
 **Disambiguating multiple claude panes:** when several panes run `claude`, `--filter claude` matches all of them and the script picks the first. Use `--filter-address <regex>` to pin by session address. Example: `--filter claude --filter-address "airs/project"` targets the `claude` pane in the `airs/project` session. Combined filters AND together. Run `tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index}\t#{pane_current_command}'` to see all addresses before targeting.
+
+## Rex Transport: What to Know
+
+`--to rex:<block>` writes the same chmod-600 payload file and sends the same one-line pointer with `rex send -b <block>`, then a separate `rex send-key -b <block> enter` (`rex send` adds no newline). It exits 2 if `rex` is not on PATH or the block does not exist (`rex block inspect`). `--filter` does not apply: Rex reports no per-pane program, so confirm the target is a Claude pane (`rex capture -b <block> | tail`) before sending. To start a new Claude worker in a Rex pane, use the brief-as-first-prompt pattern in terminal-guru's `rex_composition.md`, not a handoff.
 
 ## When NOT to Invoke the Script
 

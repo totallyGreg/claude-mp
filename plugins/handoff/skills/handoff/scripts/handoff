@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# handoff — deliver a structured handoff payload via clipboard, file, or tmux.
+# handoff — deliver a structured handoff payload via clipboard, file, tmux, or a Rex pane.
 #
 # The orchestration path (SendMessage to a teammate) is handled by the calling
 # agent directly using the SendMessage tool — this script does NOT handle that.
-# This script covers transports that need external IPC: clipboard, file, tmux.
+# This script covers transports that need external IPC: clipboard, file, tmux, rex.
 #
 # Payload is read from stdin. The script does not generate content.
 #
@@ -14,6 +14,8 @@
 #   handoff --to tmux:<address> [--filter <re>]                 # send to session:window.pane
 #   handoff --to tmux:%N [--filter <re>]                        # send to persistent pane_id (%N)
 #   handoff --to tmux:auto [--filter <re>]                      # pick first pane matching filter
+#   handoff --to rex:<block>                                    # Rex block id, label, or id suffix (rex -b)
+#                                                               # (no rex:auto: Rex can't see a pane's program)
 #
 # Options:
 #   --from <name>             Sender identifier shown in the pointer message (default: "agent")
@@ -51,7 +53,7 @@ FILTER_EXPLICIT=false
 die() { echo "handoff: $*" >&2; exit "${2:-1}"; }
 
 usage() {
-  sed -n '3,28p' "$0" | sed 's/^# \?//'
+  sed -n '3,30p' "$0" | sed 's/^# \?//'
   exit "${1:-0}"
 }
 
@@ -183,6 +185,32 @@ transport_tmux() {
   echo "handoff: sent to $pane (payload at $file)"
 }
 
+# Rex block: id, label, or id suffix, as `rex -b` accepts. Delivery mirrors tmux:
+# a pointer line (never the payload), then Enter as a separate call. Rex has no
+# per-pane program name, so --filter does not apply; the target must exist.
+transport_rex() {
+  local target="$1"
+  [[ -n "$target" && "$target" =~ ^[A-Za-z0-9][A-Za-z0-9:._-]*$ ]] \
+    || die "invalid rex target: $target (expected a block id, label, or id suffix)" 1
+  [[ "$target" != auto ]] || die "rex:auto is not supported (Rex cannot tell which pane runs claude); pass a block id or label" 1
+  command -v rex >/dev/null 2>&1 || die "rex not found on PATH" 2
+  rex block inspect "$target" >/dev/null 2>&1 || die "rex block $target not found" 2
+
+  local tmpdir="${TMPDIR:-/tmp}"
+  local file
+  file="${tmpdir%/}/handoff-$$-$(date +%s).md"
+  ( umask 077 && cat > "$file" )
+  chmod 600 "$file"
+
+  local msg="[handoff from ${FROM}] Read ${file} and acknowledge in conversation."
+
+  # rex send adds no newline: text and Enter are two calls.
+  rex send -b "$target" "$msg" || die "rex send failed for $target" 2
+  rex send-key -b "$target" enter || die "rex send-key failed for $target" 2
+
+  echo "handoff: sent to rex $target (payload at $file)"
+}
+
 # ---------------------------------------------------------------------------
 # Argument parsing
 # ---------------------------------------------------------------------------
@@ -226,6 +254,8 @@ case "$TO" in
     transport_file "${TO#file:}" ;;
   tmux:*)
     transport_tmux "${TO#tmux:}" "$FILTER" ;;
+  rex:*)
+    transport_rex "${TO#rex:}" ;;
   *)
-    die "unknown transport: $TO (expected clipboard, file:<path>, or tmux:<target>)" ;;
+    die "unknown transport: $TO (expected clipboard, file:<path>, tmux:<target>, or rex:<block>)" ;;
 esac
