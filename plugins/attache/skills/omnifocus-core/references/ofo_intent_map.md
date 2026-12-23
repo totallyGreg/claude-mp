@@ -10,6 +10,7 @@ sources:
 
 What to run for a request, once Attache has routed it to OmniFocus. Every row is an `ofo` verb or an
 `/ofo-*` command; JXA scripts are not a route (see "Legacy JXA" at the end). Run `ofo help` for flags.
+`ofo` is on the Bash tool's PATH while Attache is enabled (`bin/ofo`); call it by name, never through a shell variable.
 `OFO="${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo"`
 
 ## Queries (safe, no confirmation)
@@ -60,7 +61,6 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 ## Gaps (file friction, don't script around them)
 
 - `ofo info <project>` returns null folder/type/status.
-- ofo lives at a versioned plugin path and is not on PATH.
 
 ## System Map (lazy context)
 
