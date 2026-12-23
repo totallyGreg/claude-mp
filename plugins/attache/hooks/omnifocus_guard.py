@@ -17,6 +17,8 @@ restrictive decision wins (deny > ask).
 - ofo complete, ofo drop                             -> ask
 - ofo project update … --status dropped|done|completed -> ask
 - ofo folder move|rename                             -> ask
+- the same verbs after a shell variable in command position ("$OFO" complete, ${X} drop) -> ask:
+  the guard can't see what the variable holds, so it treats it as ofo
 Everything else (reads, create, update, tag) defers to the normal permission flow.
 
 Applies to every caller, the main session included: the risk is the same whoever runs it.
@@ -152,7 +154,7 @@ def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
             drives_of = ("osascript" in command and TARGET.search(command)) or \
                 re.search(r"Application\(['\"]OmniFocus", command)
             decision = ("deny", GAP) if drives_of else None
-        elif prog == "ofo":
+        elif prog == "ofo" or toks[0].startswith("$"):   # "$OFO" complete: can't see the value, assume ofo
             decision = check_ofo(toks[1:])
         elif prog == "node" and len(toks) > 1 and toks[1].endswith("ofo-cli.js"):
             decision = check_ofo(toks[2:])
@@ -169,7 +171,8 @@ def main() -> int:
     except json.JSONDecodeError:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
-    if not re.search(r"ofo|osascript|omnifocus|system events", command, re.I):
+    # The confirm verbs too: an ofo run through a variable from the environment never spells "ofo".
+    if not re.search(r"ofo|osascript|omnifocus|system events|\b(complete|drop|folder|project)\b", command, re.I):
         return 0
     cwd = Path(payload["cwd"]).expanduser() if payload.get("cwd") else Path.cwd()
     try:

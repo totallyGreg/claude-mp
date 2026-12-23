@@ -74,13 +74,15 @@ function compareVersions(a, b) {
     }
     return 0;
 }
-const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin-install`, click Install in OmniFocus, then rerun `ofo stats`.';
+const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin-install` (no build needed: the bundle ships with the plugin; on a Mac without it, click Install in the dialog), then rerun `ofo stats`.';
 function runAction(action, args) {
     const result = runActionCapture(action, args);
-    if (/"Unknown action/.test(result)) {
+    const stale = /"Unknown action/.test(result);
+    // The never-changing stub (ofo-stub.js) still says "Run: npm run deploy"; the hint corrects it.
+    if (stale || /Attache plug-?in not installed/.test(result)) {
         try {
             const parsed = JSON.parse(result);
-            parsed.hint = 'The installed Attache plug-in is older than this CLI. ' + DEPLOY_HINT;
+            parsed.hint = (stale ? 'The installed Attache plug-in is older than this CLI. ' : 'OmniFocus has no Attache plug-in. ') + DEPLOY_HINT;
             process.stdout.write(JSON.stringify(parsed));
             return;
         }
@@ -1020,6 +1022,12 @@ function cmdPluginInstall(args) {
     }
     const version = readManifest(bundle)?.version ?? null;
     const result = { success: true, bundle, source, version };
+    // A Mac with no Attache plug-in has no folder to swap into: OmniFocus's Install dialog places it.
+    const holding = target ? [] : foldersHolding(pluginDirCandidates(homedir()));
+    if (!target && holding.length === 0 && !openDialog) {
+        openDialog = true;
+        result['firstInstall'] = true;
+    }
     if (openDialog) {
         result['wouldRun'] = ['open', bundle];
         if (printOnly) {
@@ -1040,15 +1048,9 @@ function cmdPluginInstall(args) {
         process.stdout.write(JSON.stringify(result));
         return;
     }
-    let pluginsDir = target;
-    if (!pluginsDir) {
-        const holding = foldersHolding(pluginDirCandidates(homedir()));
-        if (holding.length > 1)
-            die('Two Plug-Ins folders hold ' + BUNDLE_NAME + ': ' + holding.join(' and ') + '. Pick one with --target <folder>.');
-        pluginsDir = holding[0] ?? null;
-    }
-    if (!pluginsDir)
-        die('No installed ' + BUNDLE_NAME + ' found in ' + pluginDirCandidates(homedir()).join(' or ') + '. Install it once with `ofo plugin-install --open`, or name the folder with --target.');
+    if (holding.length > 1)
+        die('Two Plug-Ins folders hold ' + BUNDLE_NAME + ': ' + holding.join(' and ') + '. Pick one with --target <folder>.');
+    const pluginsDir = target ?? holding[0]; // no target and nothing installed went to the dialog above
     if (!existsSync(join(pluginsDir, BUNDLE_NAME)))
         die('No installed ' + BUNDLE_NAME + ' in ' + pluginsDir + '. Install it once with `ofo plugin-install --open`.');
     const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR };
@@ -1208,7 +1210,8 @@ Commands:
   plugin-install [--print|--open|--target <dir>]
                                     Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
                                     its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
-                                    reopens OmniFocus, waits for the new version. --open: the old way (OmniFocus shows Install).
+                                    reopens OmniFocus, waits for the new version. No plug-in installed yet (new Mac) or --open:
+                                    OmniFocus shows its Install dialog.
                                     --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
   trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
                                     ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
@@ -1406,7 +1409,7 @@ function cmdSystemMap(args) {
   const p = PlugIn.find(${JSON.stringify(ATTACHE_PLUGIN_ID)});
   if (!p) { Pasteboard.general.string = JSON.stringify({success:false, error:"Attache plugin not installed"}); return; }
   const lib = p.library("systemDiscovery");
-  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in Attache plugin (rebuild required?)"}); return; }
+  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in Attache plugin (run: ofo plugin-install)"}); return; }
   let map;
   try { map = lib.discoverSystem({depth: ${JSON.stringify(depth)}}); }
   catch (e) { Pasteboard.general.string = JSON.stringify({success:false, error:"discoverSystem threw: " + String(e)}); return; }

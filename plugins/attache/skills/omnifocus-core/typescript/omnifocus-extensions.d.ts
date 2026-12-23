@@ -3,7 +3,7 @@
 
 // The app declares flattenedTasks, inbox, app, ... only as members of Database/Application, not as the bare
 // globals that Omni Automation provides to a plug-in. ofoCore and the Attache libraries use them bare.
-// (`tags`, `library` and `console` are covered by ofo-core-ambient.d.ts and the lib typings.)
+// (`tags` and `library` are covered by ofo-core-ambient.d.ts.)
 
 /** All tasks in the database, flattened */
 declare const flattenedTasks: TaskArray;
@@ -25,6 +25,10 @@ declare const inbox: Inbox;
 
 /** The current application */
 declare const app: Application;
+
+/** The shared Console (the app declares it only as Application.console). The tsconfigs set
+ *  "types": [], so @types/node cannot supply it: the build must not depend on what node_modules holds. */
+declare const console: Console;
 
 // FileSaver.defaultFileName: settable in OmniFocus (exportUtils.ts uses it) but absent from the app's
 // FileSaver declaration (which lists message, nameLabel, prompt, types only).

@@ -10,6 +10,7 @@ sources:
 
 What to run for a request, once Attache has routed it to OmniFocus. Every row is an `ofo` verb or an
 `/ofo-*` command; JXA scripts are not a route (see "Legacy JXA" at the end). Run `ofo help` for flags.
+`ofo` is on the Bash tool's PATH while Attache is enabled (`bin/ofo`); call it by name.
 `OFO="${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo"`
 
 ## Queries (safe, no confirmation)
@@ -17,7 +18,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 | Request | Run |
 |---|---|
 | Argument and return types of an Omni Automation class (`LanguageModel.Tool`, ...) | `rg` in `references/installed/omnifocus.d.ts`; live and filtered: `ofo api [filter]` (raw TypeScript text, OmniFocus 4.9+) |
-| Install or update the Attache plug-in in OmniFocus (after a plugin update, `ofo stats` shows `pluginWarning`, new Mac, work Mac) | `ofo plugin-install --print` to see the steps, `ofo plugin-install` to install with no dialog (quits and reopens OmniFocus; `--open` for the old Install dialog); then `ofo stats` and `ofo ai-check --schemas` to confirm |
+| Install or update the Attache plug-in in OmniFocus (after a plugin update, `ofo stats` shows `pluginWarning`, new Mac, work Mac) | `ofo plugin-install` (ships prebuilt: never `npm run build` outside a checkout). With no plug-in installed (new Mac) it opens OmniFocus's Install dialog for the user to click; otherwise it installs with no dialog (quits and reopens OmniFocus; `--open` forces the dialog). `--print` shows the steps. Then `ofo stats` and `ofo ai-check --schemas` to confirm |
 | Check that an Attache AI action's model calls work, without clicking through its form (read-only, background) | `ofo ai-check analyzeHierarchy --folder <name\|id> [--depth folders\|folders-projects\|complete]` prints per batch: level, prompt chars, error text or an answer summary; `verdict` and `frontmost` say whether it passed and whether the front app stayed put (`unchanged: null` = not measured). `ofo ai-check --schemas` compiles every action's response schema inside OmniFocus with no model call: run it after each plug-in install; `probes` shows which number/boolean schema types this OmniFocus accepts. Other actions: `weeklyReview`, `dailyReview`, `monthlyReview` (first Area in the System Map), `horizonsReview`, `processInbox` (first inbox item), `discoverSystem`, `reviewAssist --project <id>`, `analyzeSelected [--project <id>]` (first open task, else the first inbox task); each reports `answer.keys/chars`, and an empty or key-less answer fails the batch |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
 | Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
@@ -60,7 +61,6 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 ## Gaps (file friction, don't script around them)
 
 - `ofo info <project>` returns null folder/type/status.
-- ofo lives at a versioned plugin path and is not on PATH.
 
 ## System Map (lazy context)
 

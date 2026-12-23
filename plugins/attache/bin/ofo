@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# ofo on PATH: Claude Code adds a plugin's bin/ to the Bash tool's PATH while the plugin is enabled.
+# Runs this plugin version's CLI; nothing is copied or built.
+exec "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../skills/omnifocus-core/scripts/ofo" "$@"
