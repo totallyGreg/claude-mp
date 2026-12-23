@@ -86,6 +86,25 @@ class FactsParsing(unittest.TestCase):
         self.assertEqual(facts.main(["https://example.com/x"]), 2)
 
 
+class NormalizeUrl(unittest.TestCase):
+    def test_variants_collapse(self):
+        want = "https://github.com/rtk-ai/rtk"
+        for u in ("https://github.com/rtk-ai/rtk/", "https://GitHub.com/rtk-ai/rtk.git", "https://github.com/rtk-ai/rtk?tab=x#readme",
+                  " https://github.com/rtk-ai/rtk ", "https://github.com/rtk-ai/rtk.git/"):
+            self.assertEqual(facts.normalize_url(u), want, u)
+
+    def test_unsafe_or_non_http_is_empty(self):
+        for u in ("", 'https://x.test/a"] OR [x', "javascript:alert(1)", "https://x.test/a'b", "https://x.test/a\\b"):
+            self.assertEqual(facts.normalize_url(u), "", u)
+
+    def test_cli(self):
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(facts.main(["--normalize-url", "https://github.com/o/n.git/"]), 0)
+        self.assertEqual(json.loads(buf.getvalue()), {"url": "https://github.com/o/n", "repo": "o/n"})
+
+
 class Maintained(unittest.TestCase):
     def test_thresholds(self):
         def at(days_ago, archived=False):

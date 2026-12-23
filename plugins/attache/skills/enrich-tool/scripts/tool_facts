@@ -2,6 +2,7 @@
 """tool_facts: deterministic GitHub facts for a tool note. No LLM, no vault, no writes.
 
 Usage: tool_facts <github url | owner/name> [--now=YYYY-MM-DD]
+       tool_facts --normalize-url <url>   prints {"url","repo"} for the duplicate search ("" when not usable)
 Prints one JSON object: repo, language, license, stars, last_release, maintained, documentation,
 summary, logo, topics. Calls only `gh api repos/{r}` and `gh api repos/{r}/releases/latest`.
 Exit 0 ok, 2 not a GitHub repo or invalid owner/name, 3 gh failed.
@@ -43,6 +44,17 @@ def parse_repo(arg):
     if not REPO_RE.match(cand) or any(p.strip(".") == "" for p in cand.split("/")):
         raise FactsError(f"invalid owner/name: {clean(arg, 80)!r}")
     return cand
+
+
+def normalize_url(url):
+    """Canonical form for duplicate search: no query/fragment, trailing slash or `.git`; host lowercased.
+    "" when it is not a plain http(s) URL (nothing safe to put in a search query)."""
+    url = str(url or "").strip()
+    m = re.match(r"^(https?)://([^/?#\s]+)([^?#\s]*)", url, re.I)
+    if not m or re.search(r"[\"'\\\[\]]", url):
+        return ""
+    path = re.sub(r"(\.git)?/*$", "", m.group(3))
+    return f"{m.group(1).lower()}://{m.group(2).lower()}{path}"
 
 
 def maintained(archived, pushed_at, today):
@@ -96,6 +108,14 @@ def fetch(repo, runner=gh_api):
 
 
 def main(argv):
+    if argv[:1] == ["--normalize-url"] and len(argv) == 2:
+        out = {"url": normalize_url(argv[1])}
+        try:
+            out["repo"] = parse_repo(argv[1])
+        except FactsError:
+            out["repo"] = ""
+        print(json.dumps(out))
+        return 0
     now = next((a.split("=", 1)[1] for a in argv if a.startswith("--now=")), None)
     args = [a for a in argv if not a.startswith("--now=")]
     if len(args) != 1:

@@ -51,7 +51,7 @@ Completes one tool note, or every note in the Needs Enrichment view. The clipper
 ### 0. Guard
 
 1. Read the note. Its `fileClass` must be `tool`; otherwise stop, write nothing.
-2. Duplicate check: `obsidian vault=Notes base:query path="900 📐Templates/970 Bases/Tools.base" view="All Tools" format=json`, then compare `url` and (when set) `repo` against every other note. A match means stop, report the matching path, write nothing.
+2. Duplicate check by property search (it does not depend on view columns): run `<scripts>/tool_facts --normalize-url "<url>"` for the canonical `url` (no trailing slash, `.git`, query or fragment) and `repo`. If `url` is non-empty, `obsidian vault=Notes search query="[url:<url>]"`; if `repo` is non-empty (also use the note's own `repo` property), `obsidian vault=Notes search query="[repo:<owner/name>]"`. Any hit other than the note itself is a duplicate: stop, report its path, write nothing. Only the normalised values go into a query, never raw clip text.
 3. `enriched` equal to today and no `--force`: skip and say so.
 
 ### 1. Facts (script, no LLM)
