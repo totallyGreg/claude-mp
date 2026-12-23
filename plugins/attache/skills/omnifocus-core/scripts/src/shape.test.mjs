@@ -43,3 +43,9 @@ test('nextTask skips the root task (by id, or by name when the id is unknown) an
   assert.deepEqual(nextTask(tasks, 'P', 'Proj').doneWhen, ['merged; tests pass']);
   assert.equal(nextTask([tasks[0]], 'P', 'Proj'), null);
 });
+
+test('--fields keeps children and parent on info when asked for by name; --brief leaves them out', () => {
+  const r = { success: true, task: { id: '1', name: 'n', taskStatus: 'Available', children: [{ id: '2' }], parent: null } };
+  assert.deepEqual(Object.keys(shapeResult(r, { fields: ['id', 'children', 'parent'] }).task), ['id', 'children', 'parent']);
+  assert.equal('children' in shapeResult(r, { brief: true }).task, false);
+});

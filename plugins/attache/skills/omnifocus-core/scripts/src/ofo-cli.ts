@@ -1111,7 +1111,8 @@ Usage: ofo <command> [arguments]
 
 Commands:
   info <id|url>                     Task or project details as JSON (a bare project id gives the project's fields);
-                                    doneWhen: the note's 'Done when:' lines
+                                    doneWhen: the note's 'Done when:' lines; a task also shows children (id, name, taskStatus)
+                                    and parent ({id, name} of its action group, null in a project or the inbox)
   complete <id|url>                 Mark a task as complete
   drop <id|url> [--all] [--force]  Drop single occurrence (--all stops repeating; refuses to
                                     end a project's last action unless --force)

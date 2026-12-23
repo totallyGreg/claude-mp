@@ -305,8 +305,25 @@ function getTask(args) {
         const t = Task.byIdentifier(id);
         if (!t)
             return { success: false, error: 'Task not found: ' + id };
-        return { success: true, task: normalizeTask(t) };
+        return { success: true, task: { ...normalizeTask(t), children: childSummaries(t), parent: parentSummary(t) } };
     }
+}
+/** Direct children of a task: id, name, taskStatus. */
+function childSummaries(t) {
+    return t.children.map(function (c) {
+        return { id: c.id.primaryKey, name: c.name, taskStatus: enumName(c.taskStatus) };
+    });
+}
+/** The enclosing action group; null when the task sits directly in a project (or the inbox). */
+function parentSummary(t) {
+    const par = t.parent;
+    if (!par)
+        return null;
+    // Some versions answer a project's root task for a top-level task.
+    const proj = t.containingProject;
+    if (proj && proj.task && proj.task.id.primaryKey === par.id.primaryKey)
+        return null;
+    return { id: par.id.primaryKey, name: par.name };
 }
 // === COMPLETE ===
 function completeTask(args) {
