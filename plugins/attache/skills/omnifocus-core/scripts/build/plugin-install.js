@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, mkdirSync } from 'fs';
 import { execFileSync } from 'child_process';
-import { join } from 'path';
+import { basename, join } from 'path';
 export const BUNDLE_NAME = 'Attache.omnifocusjs';
 /** Where OmniFocus 4 keeps plug-ins: the iCloud folder (synced Macs) or the app container (a Mac without iCloud sync). */
 export function pluginDirCandidates(home) {
@@ -13,6 +13,45 @@ export function pluginDirCandidates(home) {
         join(home, 'Library', 'Mobile Documents', 'iCloud~com~omnigroup~OmniFocus', 'Documents', 'Plug-Ins'),
         join(home, 'Library', 'Containers', 'com.omnigroup.OmniFocus4', 'Data', 'Library', 'Application Support', 'Plug-Ins'),
     ];
+}
+export const ATTACHE_ID = 'com.totallytools.omnifocus.attache';
+/** The CLI library plug-in merged into Attache in March 2026; a leftover copy is stale. */
+export const OFO_CORE_ID = 'com.totally-tools.ofo-core';
+/** Read one installed bundle's manifest; an iCloud placeholder reports placeholder: true and no identifier. */
+export function readCopy(path) {
+    try {
+        const m = JSON.parse(readFileSync(join(path, 'manifest.json'), 'utf-8'));
+        return { path, identifier: m.identifier ?? null, version: m.version ?? null, placeholder: false };
+    }
+    catch (e) {
+        const code = e.code;
+        return { path, identifier: null, version: null, placeholder: code === 'EDEADLK' };
+    }
+}
+/** Every plug-in bundle in the folders, read by manifest (file names vary: "Attache 2.omnifocusjs"). */
+export function installedCopies(dirs) {
+    const out = [];
+    for (const dir of dirs) {
+        let names;
+        try {
+            names = readdirSync(dir);
+        }
+        catch {
+            continue;
+        }
+        for (const name of names)
+            if (name.endsWith('.omnifocusjs'))
+                out.push(readCopy(join(dir, name)));
+    }
+    return out;
+}
+/** Copies that are Attache: by identifier, or a placeholder whose file name says Attache (its manifest is unreadable). */
+export function attacheCopies(copies) {
+    return copies.filter(function (c) { return c.identifier === ATTACHE_ID || (c.placeholder && /attache/i.test(basename(c.path))); });
+}
+/** The stale ofo-core plug-in, if a copy is still installed. */
+export function ofoCoreCopies(copies) {
+    return copies.filter(function (c) { return c.identifier === OFO_CORE_ID || /^ofo-core\.omnifocusjs$/i.test(basename(c.path)); });
 }
 /** The candidate folders that hold an installed Attache bundle. */
 export function foldersHolding(candidates) {
@@ -48,7 +87,7 @@ export function bundleProblems(bundle) {
 }
 /** The steps a real run takes, in order, for --print. */
 export function installPlan(o) {
-    const target = join(o.pluginsDir, BUNDLE_NAME);
+    const target = join(o.pluginsDir, o.bundleName ?? BUNDLE_NAME);
     return [
         'check the bundle: every manifest action and library has a Resources file',
         'quit OmniFocus (SIGTERM), wait until it is gone, wait 3 s',
@@ -69,9 +108,10 @@ function sameVersion(a, b) {
 function ditto(from, to) { execFileSync('ditto', [from, to]); }
 /** Back up the installed bundle, then put `bundle` in its place through a .tmp copy. Returns the backup path. */
 export function swapBundle(o, stamp) {
-    const target = join(o.pluginsDir, BUNDLE_NAME);
+    const name = o.bundleName ?? BUNDLE_NAME;
+    const target = join(o.pluginsDir, name);
     const tmp = target + '.tmp';
-    const backup = join(o.backupDir, BUNDLE_NAME + '.' + stamp);
+    const backup = join(o.backupDir, name + '.' + stamp);
     mkdirSync(o.backupDir, { recursive: true });
     rmSync(tmp, { recursive: true, force: true });
     ditto(target, backup);

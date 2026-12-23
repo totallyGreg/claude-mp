@@ -262,7 +262,7 @@ Perspectives are the user's canonical, configured view of their data. Reimplemen
 
 **Use `ofo perspective` to query perspectives:**
 ```bash
-scripts/ofo perspective "Projects - Stalled"
+scripts/ofo perspective show "Projects - Stalled"
 scripts/ofo perspective --id meu1tA5k8OT
 ```
 

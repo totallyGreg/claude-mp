@@ -8,7 +8,7 @@ description: |
   WORKFLOW: 1) CLASSIFY query vs plugin 1.5) BEFORE YOU BUILD (shared classes, existing plug-ins, ofoCore) 2) SELECT format (solitary/solitary-fm/bundle/solitary-library) 3) COMPOSE from libraries 4) GENERATE via `node scripts/generate_plugin.js` - NEVER Write/Edit tools 5) VALIDATE via `bash scripts/validate-plugin.sh` 6) TEST in OmniFocus.
 license: MIT
 metadata:
-  version: 1.1.0
+  version: 1.2.0
   author: totally-tools
 compatibility:
   platforms: [macos]

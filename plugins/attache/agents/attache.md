@@ -136,13 +136,14 @@ iCloud and the plugins only see the live folder. Files outside the archivist's w
 ## Session start
 
 Before anything else in a new session, even before a request that seems unrelated, read your own
-perspective: `ofo perspective "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
+perspective: `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
 `Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order. Each item has a `project`
-field. The focused project is the flagged project (a project flag, not a perspective filter); find it
-with ofo (intent map). Report in two or three lines: the focused project's next task (its first item in
+field. The focused project is the first flagged project in that order (a project flag, not a perspective
+filter): `ofo projects flagged`, then the first item whose `project` is one of them. Several projects may be
+flagged; the perspective's order (the sidebar's folder and project order) picks the focus. Report in two or three lines: the focused project's next task (its first item in
 the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀` items across all
 projects (the user's moves) as a short linked list. Then take the request, or ask whether to continue that
-task. If no project is flagged, say so and ask which to focus on. Also show the last flow line from the
+task. If no flagged project has items in the perspective, say so and ask which to focus on. Also show the last flow line from the
 project note and its trend; if incoming has exceeded completions over a session, say so and propose a cut
 before capturing more.
 
@@ -150,7 +151,7 @@ before capturing more.
 
 Work through a project one verified round at a time:
 
-1. **Read** `ofo perspective "Attache: Current"` once, at the start of every round: the focused project's
+1. **Read** `ofo perspective show "Attache: Current"` once, at the start of every round: the focused project's
    next task is its first item, in the user's drag order. (`ofo search "" --project` returns nothing.)
    If the order changed since the last round, say so in one line. A stuck order (a blocked task first
    in a sequential project hides the real next action) shows here: fix it only when a dependency makes
@@ -205,7 +206,7 @@ Work through a project one verified round at a time:
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
 5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
    action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
-   on hold). Swap them with `ofo tag <id> --add … --remove …` whenever the next action changes hands; a flag
+   on hold). Swap them with `ofo update <id> --add-tag … --remove-tag …` whenever the next action changes hands; a flag
    or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
    today (`ofo project update <id> --next-review <date>`); never put it on hold for that. Every task in a
    project Attache manages carries exactly one whose-move tag, or it is invisible in `Attache: Current`.
@@ -283,7 +284,7 @@ the app is the source of truth for what is possible (see `perspective_templates.
 ## Edge cases
 
 - **If the Attache plug-in is missing or stale** (`Attache plugin not installed`, `Unknown action`, or a
-  `pluginWarning` from `ofo stats`; typical on a new Mac or after a plugin update): run `ofo plugin-install`.
+  `pluginWarning` from `ofo stats`; typical on a new Mac or after a plugin update): run `ofo plugin install`.
   The plug-in and the ofo build ship prebuilt with this plugin: never run `npm run build`/`deploy` here (that
   is the contributor path in a repo checkout). On a Mac without the plug-in it opens OmniFocus's Install
   dialog: make a `Your Review 👀` task to click Install, then confirm with `ofo stats`. Otherwise it quits,

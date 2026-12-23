@@ -14,7 +14,7 @@
 var ofoCore = PlugIn.find("com.totallytools.omnifocus.attache").library("ofoCore");
 ```
 
-ofoCore currently exposes `ofo perspective <name>` CLI to switch perspectives. If you only need to read the current perspective, use `document.windows[0].perspective` directly. ofoCore does not currently expose ForecastDay — use native API below.
+ofoCore currently exposes `ofo perspective show <name>` CLI to switch perspectives. If you only need to read the current perspective, use `document.windows[0].perspective` directly. ofoCore does not currently expose ForecastDay — use native API below.
 
 ---
 

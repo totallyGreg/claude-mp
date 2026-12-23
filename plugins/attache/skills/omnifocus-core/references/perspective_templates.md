@@ -233,7 +233,7 @@ osascript -l JavaScript scripts/perspective-config.js \
 `Attache: Current` (id `bCgwWfoz1x_`) is a fixed perspective. The user created it once by hand: OmniFocus can't create a perspective object from a script. It is never re-pointed at a single project.
 
 - Definition: remaining actions tagged any of `AI Agent 🤖`, `Your Review 👀` or `Waiting on ⏱`, organized by project in project order, across all projects.
-- The focused project is the flagged project (a project flag), not a perspective filter. `ofo perspective "Attache: Current"` returns items in the user's drag order, each with a `project` field; the focused project's tasks are the items whose project is the flagged project. To change focus, flag the new project and unflag the old one.
+- The focused project is the first flagged project in the perspective's order (a project flag, not a perspective filter; `ofo projects flagged`). `ofo perspective show "Attache: Current"` returns items in the user's drag order, each with a `project` field; the focused project's tasks are the items whose project is the flagged project. To change focus, flag the new project and unflag the old one.
 - A task with none of the three tags is invisible here. Every task in a project Attache manages carries exactly one.
 - Show it by link, not by script: `open "omnifocus:///perspective/bCgwWfoz1x_"`, at round boundaries only. Opening a perspective takes focus.
 - `remaining` (not "changed recently") is deliberate: unfinished work stays visible after days of inactivity, so Attache can pick it up. For "what moved", open the built-in Changed perspective.
