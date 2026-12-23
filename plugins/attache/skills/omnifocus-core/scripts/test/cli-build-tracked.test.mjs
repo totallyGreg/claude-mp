@@ -41,9 +41,13 @@ test('the check catches an untracked import (red proof)', () => {
   assert.deepEqual(untracked([probe]), [probe]);
 });
 
-test('ofo <verb> --help prints the help (no OmniFocus needed)', () => {
-  for (const verb of ['weekly-review', 'end-of-day']) {
-    const out = execFileSync('node', [join(build, 'ofo-cli.js'), verb, '--help'], { encoding: 'utf-8' });
-    assert.match(out, /weekly-review \[--week/);
-  }
+test('ofo <verb> --help prints that verb\'s help, never runs it (no OmniFocus needed)', () => {
+  const help = (...args) => execFileSync('node', [join(build, 'ofo-cli.js'), ...args], { encoding: 'utf-8' });
+  assert.match(help('weekly-review', '--help'), /^  weekly-review \[--week/);
+  assert.match(help('end-of-day', '--help'), /^  end-of-day /);
+  // #300: a noun's verb used to take --help as its id ("Project not found: --help")
+  const pu = help('project', 'update', '--help');
+  assert.match(pu, /^  project update <id>/);
+  assert.doesNotMatch(pu, /project create/);
+  assert.match(help('bundle', 'install', '--help'), /^  bundle install /);
 });

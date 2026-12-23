@@ -18,7 +18,7 @@ export function buildDispatchScript(pluginId, argJson) {
   var args = ${JSON.stringify(JSON.parse(argJson))};
   try {
     var p = PlugIn.find(${JSON.stringify(pluginId)});
-    if (!p) return JSON.stringify({ success: false, error: "Attache plugin not installed. Run: ofo plugin-install" });
+    if (!p) return JSON.stringify({ success: false, error: "Attache plugin not installed. Run: ofo bundle install Attache" });
     var r = p.library("ofoCore").dispatch(args);
     if (r && typeof r.then === "function") {
       return r.then(function (x) { return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });

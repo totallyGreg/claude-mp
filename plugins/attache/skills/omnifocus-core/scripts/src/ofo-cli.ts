@@ -10,13 +10,16 @@
 import { execSync, execFileSync } from 'child_process';
 import { readFileSync, existsSync } from 'fs';
 import { homedir } from 'os';
-import { dirname, join } from 'path';
+import { basename, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import type { OfoAction } from './ofo-types.js';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } from './completed-filter.js';
+import { flaggedProjects } from './flagged-projects.js';
+import { takeShapeFlags, shapeResult, helpFor, doneWhen, nextTask, type Shape } from './shape.js';
+import { canonical, sinceWord } from './verbs.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
-import { BUNDLE_NAME, pluginDirCandidates, foldersHolding, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv } from './plugin-install.js';
+import { BUNDLE_NAME, pluginDirCandidates, installedCopies, attacheCopies, ofoCoreCopies, readCopy, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv, type InstalledCopy } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
 import { writeDay, dailyNote, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
@@ -79,7 +82,25 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-const DEPLOY_HINT = 'Install the matching plug-in: run `ofo plugin-install` (no build needed: the bundle ships with the plugin; on a Mac without it, click Install in the dialog), then rerun `ofo stats`.';
+const DEPLOY_HINT = 'Install the matching Attache bundle: run `ofo bundle install Attache` (no build needed: the bundle ships with ofo) and click Install or Replace in OmniFocus, then rerun `ofo stats`.';
+
+/** Global output options (--fields, --brief, --only-*), set once from argv; null = unshaped. */
+let SHAPE: Shape | null = null;
+/** Timeout for this run's OmniFocus calls: --timeout S, else 60 s for the verbs that read a lot, else the channel's 15 s. */
+let TIMEOUT_MS: number | undefined;
+const HEAVY_VERBS = new Set(['tagged', 'list', 'dump', 'search', 'perspective', 'projects', 'completed', 'dropped', 'next', 'similar']);
+
+/** Write a verb's JSON result, shaped when --fields/--brief/--only-* were given. */
+function emit(result: string | Record<string, unknown>): void {
+  if (SHAPE) {
+    try {
+      const obj = typeof result === 'string' ? JSON.parse(result) as Record<string, unknown> : result;
+      process.stdout.write(JSON.stringify(shapeResult(obj, SHAPE)));
+      return;
+    } catch { /* not JSON: write as is */ }
+  }
+  process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result));
+}
 
 function runAction(action: OfoAction, args: Record<string, unknown>): void {
   const result = runActionCapture(action, args);
@@ -93,7 +114,7 @@ function runAction(action: OfoAction, args: Record<string, unknown>): void {
       return;
     } catch { /* fall through */ }
   }
-  process.stdout.write(result);
+  emit(result);
 }
 
 function runActionCapture(action: OfoAction, args: Record<string, unknown>, timeoutMs?: number): string {
@@ -106,7 +127,7 @@ function runActionCapture(action: OfoAction, args: Record<string, unknown>, time
   }
 
   const argJson = JSON.stringify({ action, ...args });
-  return sendAction(stub, argJson, timeoutMs);
+  return sendAction(stub, argJson, timeoutMs ?? TIMEOUT_MS);
 }
 
 /** Send one dispatch through the selected transport; exit with a JSON error on failure. */
@@ -130,7 +151,27 @@ function cmdInfo(args: string[]): void {
   if (args.length < 1) die('Usage: ofo info <id|omnifocus-url>');
   const id = parseOmniFocusUrl(args[0]!);
   const type = detectTypeFromUrl(args[0]!);
-  runAction('ofo-info', { id, type });
+  // A bare project id resolves as its root task, with folder/status/sequential null (#300 P6): try it as a project first.
+  if (!/^omnifocus:/i.test(args[0]!)) {
+    const raw = runActionCapture('ofo-info', { id, type: 'project' });
+    try { if ((JSON.parse(raw) as { success?: boolean }).success) { emit(withDoneWhen(raw)); return; } } catch { /* fall through */ }
+  }
+  emit(withDoneWhen(runActionCapture('ofo-info', { id, type })));
+}
+
+/** Add the note's parsed 'Done when:' lines to info's task or project as doneWhen (#300 P7). */
+function withDoneWhen(raw: string): string {
+  try {
+    const r = JSON.parse(raw) as Record<string, unknown>;
+    for (const key of ['task', 'project']) {
+      const one = r[key] as Record<string, unknown> | undefined;
+      if (!one || typeof one !== 'object') continue;
+      one['doneWhen'] = doneWhen(one['note'] as string | undefined);
+      // The plug-in stringifies project status as "[object Project.Status: Active]"; keep the name only.
+      if (typeof one['status'] === 'string') one['status'] = (one['status'] as string).replace(/^\[object [\w.]+: (\w+)\]$/, '$1');
+    }
+    return JSON.stringify(r);
+  } catch { return raw; }
 }
 
 function cmdComplete(args: string[]): void {
@@ -180,11 +221,31 @@ function parseStdinInput(raw: string): Record<string, unknown> | Record<string, 
   }
 }
 
+/** Create, then apply --repeat through update (the plug-in's create has no repeat; #300). One JSON result. */
+function createThenRepeat(createArgs: Record<string, unknown>, repeat: Record<string, unknown>): void {
+  if (Object.keys(repeat).length === 0) { runAction('ofo-create', createArgs); return; }
+  if (repeat['repeat'] === undefined) die('--repeat-type, --anchor and --catch-up need --repeat');
+  const raw = runActionCapture('ofo-create', createArgs);
+  let created: { success?: boolean; task?: { id?: string } } & Record<string, unknown>;
+  try { created = JSON.parse(raw); } catch { process.stdout.write(raw); process.exit(1); }
+  const id = created.task?.id;
+  if (!created.success || !id) { emit(raw); process.exit(1); }
+  const upd = runActionCapture('ofo-update', { id, ...repeat });
+  let updated: { success?: boolean; error?: string; task?: Record<string, unknown> };
+  try { updated = JSON.parse(upd); } catch { updated = { success: false, error: upd }; }
+  if (!updated.success) {
+    emit({ ...created, success: false, error: 'Created ' + id + ' but setting the repeat failed: ' + (updated.error ?? 'unknown error') });
+    process.exit(1);
+  }
+  emit({ ...created, task: { ...(created.task ?? {}), ...(updated.task ?? {}) } });
+}
+
 function cmdCreate(args: string[]): void {
   // Parse CLI flags
   let name = '', project = '', parent = '', note = '', due = '', defer_ = '', tags = '', estimate = '', plannedDate = '';
   let flagged = false;
   let plainNote = false;
+  const repeat: Record<string, unknown> = {};
 
   let i = 0;
   while (i < args.length) {
@@ -200,6 +261,11 @@ function cmdCreate(args: string[]): void {
       case '--flagged': flagged = true; break;
       case '--estimate': estimate = args[++i] || ''; break;
       case '--planned-date': plannedDate = args[++i] || ''; break;
+      case '--repeat':      repeat['repeat'] = args[++i] || ''; if (!repeat['repeat']) die('--repeat needs an RRULE (e.g. FREQ=DAILY)'); break;
+      case '--repeat-type': repeat['repeatType'] = args[++i] || ''; break;
+      case '--anchor':      repeat['anchor'] = args[++i] || ''; break;
+      case '--catch-up':    repeat['catchUp'] = true; break;
+      case '--no-catch-up': repeat['catchUp'] = false; break;
       default: die('Unknown option: ' + args[i]);
     }
     i++;
@@ -253,7 +319,7 @@ function cmdCreate(args: string[]): void {
     if (plannedDate) stdinObj.plannedDate = plannedDate;
     if (tags) stdinObj.tags = tags.split(',').map(t => t.trim());
 
-    runAction('ofo-create', stdinObj);
+    createThenRepeat(stdinObj, repeat);
     return;
   }
 
@@ -272,7 +338,7 @@ function cmdCreate(args: string[]): void {
   if (flagged) argObj.flagged = true;
   if (tags) argObj.tags = tags.split(',').map(t => t.trim());
 
-  runAction('ofo-create', argObj);
+  createThenRepeat(argObj, repeat);
 }
 
 function cmdUpdate(args: string[]): void {
@@ -280,6 +346,7 @@ function cmdUpdate(args: string[]): void {
   const id = parseOmniFocusUrl(args[0]!);
 
   const argObj: Record<string, unknown> = { id };
+  const addTags: string[] = [], removeTags: string[] = [];
   let i = 1;
   while (i < args.length) {
     switch (args[i]) {
@@ -299,6 +366,15 @@ function cmdUpdate(args: string[]): void {
       }
       case '--tags':     argObj.tags = (args[++i] || '').split(',').map(t => t.trim()); break;
       case '--flagged':  argObj.flagged = true; break;
+      case '--unflag':   argObj.flagged = false; break;
+      case '--add-tag':    addTags.push(args[++i] || ''); break;
+      case '--remove-tag': removeTags.push(args[++i] || ''); break;
+      case '--capture': {
+        const mapped = CAPTURE_MAP[(args[++i] || '').toLowerCase()];
+        if (!mapped) die('Unknown capture shortcut. Available: ' + Object.keys(CAPTURE_MAP).join(', '));
+        addTags.push(mapped);
+        break;
+      }
       case '--sequential': argObj.sequential = true; break;
       case '--parallel':   argObj.sequential = false; break;
       case '--estimate': argObj.estimate = parseInt(args[++i] || '0', 10); break;
@@ -323,6 +399,12 @@ function cmdUpdate(args: string[]): void {
     i++;
   }
 
+  // --add-tag/--remove-tag: the tag action does it (as `ofo tag` did); alone, that is the whole update.
+  if (addTags.length > 0 || removeTags.length > 0) {
+    const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags });
+    if (Object.keys(argObj).length === 1) { emit(tagged); return; }
+    try { if (!(JSON.parse(tagged) as { success?: boolean }).success) { emit(tagged); process.exit(1); } } catch { emit(tagged); process.exit(1); }
+  }
   runAction('ofo-update', argObj);
 }
 
@@ -472,7 +554,7 @@ function cmdPerspective(args: string[]): void {
 }
 
 function cmdTagged(args: string[]): void {
-  if (args.length < 1) die('Usage: ofo tagged <tag> [--active-only] [--limit N]');
+  if (args.length < 1) die('Usage: ofo list tagged <tag> [--active-only] [--limit N]');
   const payload: Record<string, unknown> = {};
   const nameParts: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -480,7 +562,7 @@ function cmdTagged(args: string[]): void {
     else if (args[i] === '--limit') payload['limit'] = parseInt(args[++i] || '0', 10);
     else nameParts.push(args[i]!);
   }
-  if (nameParts.length === 0) die('Usage: ofo tagged <tag> [--active-only] [--limit N]');
+  if (nameParts.length === 0) die('Usage: ofo list tagged <tag> [--active-only] [--limit N]');
   payload['tag'] = nameParts.join(' ');
   runAction('ofo-tagged', payload);
 }
@@ -599,7 +681,7 @@ function cmdPerspectiveConfigure(args: string[]): void {
     i++;
   }
 
-  if (!name && !id) die('Usage: ofo perspective-configure --name "Name" --rules \'[...]\'');
+  if (!name && !id) die('Usage: ofo perspective set --name "Name" --rules \'[...]\'');
   if (!rules && !aggregation) die('At least one of --rules or --aggregation is required');
 
   const argObj: Record<string, unknown> = {};
@@ -763,6 +845,14 @@ function cmdStats(): void {
     stats['pluginWarning'] = 'Installed Attache plug-in ' + (installed || '(older than 2.20.0)') +
       ' is older than source ' + source + '. ' + DEPLOY_HINT;
   }
+  // Copies OmniFocus loads side by side: the version above comes from only one of them.
+  const copies = installedCopies(pluginDirCandidates(homedir()));
+  const attache = attacheCopies(copies), stale = ofoCoreCopies(copies);
+  if (attache.length > 1) {
+    stats['pluginCopies'] = attache.map(function(c) { return { path: c.path, version: c.version, placeholder: c.placeholder }; });
+    stats['pluginCopiesWarning'] = attache.length + ' Attache plug-ins are installed; OmniFocus loads each one. Keep the one in the iCloud Plug-Ins folder, remove the others in OmniFocus (Automation > Configure).';
+  }
+  if (stale.length > 0) stats['staleOfoCore'] = stale.map(function(c) { return c.path; });
   process.stdout.write(JSON.stringify(stats));
 }
 
@@ -792,20 +882,32 @@ function processRunning(): boolean {
   try { execFileSync('pgrep', ['-x', 'OmniFocus'], { stdio: 'ignore' }); return true; } catch { return false; }
 }
 
+/** Ask iCloud to download a placeholder bundle and wait up to 30 s; stop if it is still a placeholder. */
+function downloadPlaceholder(c: InstalledCopy): void {
+  process.stderr.write('ofo bundle install: iCloud has not downloaded ' + c.path + '; downloading it first\n');
+  try { execFileSync('brctl', ['download', c.path], { stdio: 'ignore' }); } catch { /* checked below */ }
+  for (let waited = 0; waited < 30; waited += 2) {
+    if (!readCopy(c.path).placeholder) return;
+    sleepSeconds(2);
+  }
+  die('iCloud has not downloaded ' + c.path + ' after 30 s, so OmniFocus cannot load it either. Open that folder in Finder ' +
+    '(or run `brctl download "' + c.path + '"`), wait for the download, then rerun. Installing now would add a second Attache.');
+}
+
 const REAL_INSTALL_ENV: InstallEnv = {
   quit: () => { try { execFileSync('pkill', ['-TERM', '-x', 'OmniFocus'], { stdio: 'ignore' }); } catch { /* not running */ } },
   isRunning: processRunning,
   sleep: sleepSeconds,
   open: () => { execFileSync('open', ['-g', '-a', 'OmniFocus']); },
   pluginVersion: reportedPluginVersion,
-  log: (step) => { process.stderr.write('ofo plugin-install: ' + step + '\n'); },
+  log: (step) => { process.stderr.write('ofo bundle install: ' + step + '\n'); },
 };
 
 /**
- * Install the matching Attache plug-in from the shipped build: quit OmniFocus, swap the bundle into the Plug-Ins folder
- * that holds the installed one (old bundle backed up), reopen OmniFocus, wait for the new version.
- * --print: show the steps, change nothing. --open: the old way, open the bundle so OmniFocus shows its Install dialog.
- * --target <dir>: the Plug-Ins folder, when it cannot be found or two hold an Attache. A dev checkout without the shipped bundle builds it first.
+ * Install a shipped OmniFocus bundle (today only Attache): open it; OmniFocus shows Install, or Replace when the manifest
+ * version is newer. A dev checkout without the shipped bundle builds it first. --print: dry run.
+ * --dev-swap (development only, for iterating without the dialog): quit OmniFocus, back up and swap the bundle in the
+ * Plug-Ins folder that holds the installed copy, reopen, wait for the new version. --target <dir> names that folder.
  */
 function pluginVersion(): string {
   try { return JSON.parse(readFileSync(join(__dirname, '..', '..', '..', '..', '.claude-plugin', 'plugin.json'), 'utf-8')).version ?? 'unknown'; }
@@ -840,16 +942,29 @@ function cmdTriggerInstall(args: string[]): void {
   } catch (e) { die(e instanceof Error ? e.message : String(e)); }
 }
 
-function cmdPluginInstall(args: string[]): void {
-  let printOnly = false, openDialog = false, target: string | null = null;
+/** The OmniFocus bundles ofo ships (macOS .omnifocusjs bundles), by name. */
+const SHIPPED_BUNDLES: Record<string, string> = { attache: 'Attache.omnifocusjs' };
+
+function cmdBundleInstall(args: string[]): void {
+  let printOnly = false, devSwap = false, target: string | null = null, name: string | null = null;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (a === '--print') printOnly = true;
-    else if (a === '--open') openDialog = true;
+    if (!a.startsWith('-') && name === null) name = a;
+    else if (a === '--print') printOnly = true;
+    else if (a === '--open') { /* the default since 13.10.0; kept so old instructions still work */ }
+    else if (a === '--dev-swap') devSwap = true;
     else if (a === '--target') { target = args[++i] ?? null; if (!target) die('--target needs a Plug-Ins folder'); }
     else die('Unknown flag: ' + a);
   }
-  const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', 'Attache.omnifocusjs');
+  if (target && !devSwap) die('--target only applies to --dev-swap');
+  const list = Object.values(SHIPPED_BUNDLES).map(function(f) { return f.replace(/\.omnifocusjs$/, ''); });
+  if (name === null) {
+    process.stdout.write(JSON.stringify({ success: true, bundles: list, usage: 'ofo bundle install <name> [--print]' }));
+    return;
+  }
+  const file = SHIPPED_BUNDLES[name.replace(/\.omnifocusjs$/i, '').toLowerCase()];
+  if (!file) die('No bundle named ' + JSON.stringify(name) + '. ofo ships: ' + list.join(', '));
+  const bundle = join(ATTACHE_ANALYST_DIR, 'scripts', 'build', file);
   const buildScript = join(ATTACHE_ANALYST_DIR, 'scripts', 'build-attache.sh');
   let source = 'shipped';
   if (!existsSync(bundle)) {
@@ -863,11 +978,9 @@ function cmdPluginInstall(args: string[]): void {
   const version = readManifest(bundle)?.version ?? null;
   const result: Record<string, unknown> = { success: true, bundle, source, version };
 
-  // A Mac with no Attache plug-in has no folder to swap into: OmniFocus's Install dialog places it.
-  const holding = target ? [] : foldersHolding(pluginDirCandidates(homedir()));
-  if (!target && holding.length === 0 && !openDialog) { openDialog = true; result['firstInstall'] = true; }
-
-  if (openDialog) {
+  // Installing is opening the bundle: OmniFocus's own dialog places it, or offers Replace when the manifest
+  // version is newer than the installed one. ofo reads no Plug-Ins folder and never quits OmniFocus.
+  if (!devSwap) {
     result['wouldRun'] = ['open', bundle];
     if (printOnly) {
       result['dryRun'] = true;
@@ -877,15 +990,27 @@ function cmdPluginInstall(args: string[]): void {
     }
     try { execFileSync('open', [bundle]); } catch { die('Could not open ' + bundle); }
     delete result['wouldRun'];
-    result['next'] = 'In OmniFocus, click Install in the dialog (restart OmniFocus if it asks), then run `ofo stats` to confirm the plug-in version.';
+    result['next'] = 'In OmniFocus, click Install or Replace (restart OmniFocus if it asks), then run `ofo stats`: pluginVersion must equal pluginSourceVersion.';
     process.stdout.write(JSON.stringify(result));
     return;
   }
 
-  if (holding.length > 1) die('Two Plug-Ins folders hold ' + BUNDLE_NAME + ': ' + holding.join(' and ') + '. Pick one with --target <folder>.');
-  const pluginsDir = target ?? holding[0]!;   // no target and nothing installed went to the dialog above
-  if (!existsSync(join(pluginsDir, BUNDLE_NAME))) die('No installed ' + BUNDLE_NAME + ' in ' + pluginsDir + '. Install it once with `ofo plugin-install --open`.');
-  const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR };
+  // --dev-swap: a development shortcut for iterating without clicking the dialog each build. Not an install route.
+  const dirs = target ? [target] : pluginDirCandidates(homedir());
+  let copies = installedCopies(dirs);
+  const waiting = attacheCopies(copies).filter(function(c) { return c.placeholder; });
+  if (waiting.length > 0) {
+    if (printOnly) result['placeholders'] = waiting.map(function(c) { return c.path; });
+    else { for (const c of waiting) downloadPlaceholder(c); copies = installedCopies(dirs); }
+  }
+  const attache = attacheCopies(copies);
+  if (attache.length > 1) die('Found ' + attache.length + ' Attache plug-ins, and OmniFocus loads each one: ' +
+    attache.map(function(c) { return c.path + ' (' + (c.version ?? 'version unknown') + ')'; }).join('; ') +
+    '. Remove the extras in OmniFocus (Automation > Configure), then rerun.');
+  const installed = attache[0];
+  if (!installed) die('--dev-swap needs an installed Attache to replace; install it once with `ofo bundle install Attache`.');
+  const pluginsDir = dirname(installed.path);
+  const options = { bundle, pluginsDir, backupDir: PLUGIN_BACKUP_DIR, bundleName: basename(installed.path) };
   result['pluginsDir'] = pluginsDir;
   result['backupDir'] = PLUGIN_BACKUP_DIR;
   if (printOnly) {
@@ -979,13 +1104,14 @@ function cmdHealth(): void {
   runAction('ofo-health', {});
 }
 
-function cmdHelp(): void {
-  process.stdout.write(`ofo -- OmniFocus CLI via plugin library
+function helpText(): string {
+  return (`ofo -- OmniFocus CLI via plugin library
 
 Usage: ofo <command> [arguments]
 
 Commands:
-  info <id|url>                     Get task or project details as JSON
+  info <id|url>                     Task or project details as JSON (a bare project id gives the project's fields);
+                                    doneWhen: the note's 'Done when:' lines
   complete <id|url>                 Mark a task as complete
   drop <id|url> [--all] [--force]  Drop single occurrence (--all stops repeating; refuses to
                                     end a project's last action unless --force)
@@ -1006,40 +1132,35 @@ Commands:
   similar <name> | --id <id> [--min 0.5] [--limit N]
                                     Active tasks with similar names (word overlap), for duplicates
   list <filter>                     List tasks by filter
-  tag <id|url> [options]            Add/remove tags on a task
   tags                              List all tags as JSON hierarchy
-  tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project with progress (uncapped)
-  perspective <name> [--id ID] [--limit N]   Query a custom perspective (evaluates its filter rules)
-  perspective-configure [options]   Set filter rules on a perspective
-  completed-today [--markdown] [--exclude-routine [--exclude-tag NAME]]
-                                    Today's completions; capture-tagged items (Question/Discontent/Decide) get their own
-                                    sections, the rest list under Tasks. --exclude-routine drops tasks tagged NAME
-                                    (default Routine🔁; repeatable on completed, dropped, end-of-day)
+  list tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project with progress (uncapped)
+  perspectives                      Custom perspective names
+  perspective show <name> [--id ID] [--limit N]   A custom perspective's items (evaluates its filter rules)
+  perspective rules [name]          Filter rules of one custom perspective, or of all
+  perspective set [options]         Set filter rules on a perspective
   dump                              Full database snapshot (active tasks, projects, perspectives) as JSON
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
                                     raw text, optional filter matches class names or docs
-  ai-check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
-  ai-check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
+  ai check --schemas                Compile every AI action's response schema inside OmniFocus (no model call); run after each install
+  ai check <action> [--folder <name|id>] [--depth D] [--project <id>] [--no-subfolders] [--timeout S]
                                     Run an Attache AI action's pipeline with no dialogs (read-only, background): per batch
                                     its level, prompt size, error or a summary of the answer. Actions: analyzeHierarchy, weeklyReview, reviewAssist (--project <id>), discoverSystem, dailyReview, monthlyReview, horizonsReview, processInbox, analyzeSelected (--project <id> or the first inbox task)
-  plugin-install [--print|--open|--target <dir>]
-                                    Install the matching Attache plug-in with no dialog: refuses a bundle whose Resources do not match
-                                    its manifest, quits OmniFocus, backs up and swaps the bundle in the Plug-Ins folder that holds it,
-                                    reopens OmniFocus, waits for the new version. No plug-in installed yet (new Mac) or --open:
-                                    OmniFocus shows its Install dialog.
-                                    --print: show the steps, change nothing. --target: the Plug-Ins folder, if not found.
-  trigger-install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
+  bundle install [<name>] [--print] Open a shipped OmniFocus bundle (.omnifocusjs) in OmniFocus: click Install or Replace
+                                    (Replace when its manifest version is newer). 'ofo bundle install Attache' installs the
+                                    plug-in ofo talks to; no name lists the bundles ofo ships. Reads no Plug-Ins folder, never
+                                    quits OmniFocus. --print: show the path, open nothing
+  trigger install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
                                     ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
                                     "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
                                     that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
                                     --dev: write ~/.config/attache/trigger.env so the launcher uses THIS ofo (a clone, or a release not yet in
                                     the plugin cache): the Shortcuts can be tested before release. --no-dev removes that line again.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
-  stalled [--days N]                Active projects with no available next action or not modified in N days (default 14)
+  projects stalled [--days N]              Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
-  completed --since <date> [--until <date>] [--by-tag] [--projects] [--exclude-routine [--exclude-tag NAME]]
+  completed [--since <date|today>] [--until <date|today>] [--by-tag] [--projects] [--exclude-routine [--exclude-tag NAME]]
                                     Tasks completed since date (before --until, exclusive); --by-tag groups by tag (gtd-coach "what did you accomplish?");
                                     --projects adds the projects completed in the window; --exclude-routine drops tasks and projects tagged Routine🔁 (--exclude-tag NAME, repeatable, overrides).
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
@@ -1076,9 +1197,12 @@ Commands:
   folder create --name "..." [--parent NAME]     Create a folder (at root or inside a parent)
   folder rename <id|name> --name "..."           Rename a folder
   folder move <id|name> --parent NAME | --root   Reparent a folder (or move to top level)
+  projects flagged                  Flagged active projects (id, name, folder, dueDate, taskCount)
   projects neglected [--days N]     Active projects not modified in N days (default 30)
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
-  project review <id> [--date <ISO>]    Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
+  project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
+  project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
+  project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
   project update <id> [--name|--note|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
@@ -1099,10 +1223,19 @@ Filters for 'list':
   today                      Due today, flagged, or planned today
   overdue                    Past due date
   due-soon [N]               Due in next N days (default 7)
+  tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project
   waiting-for [--tag NAME] [--days N]  Tasks tagged as Waiting For. If --tag omitted,
                              resolves from SystemMap.conventions.waitingTag (D7.5).
   someday-maybe [--tag NAME] [--folder NAME]  Tasks in Someday/Maybe tag or folder.
                              If both omitted, resolves from SystemMap.conventions.{somedayTag,somedayFolder}.
+
+Output options (any read verb):
+  --fields a,b,c            Keep only these keys on each listed item (and on info's task/project)
+  --brief                   Keep id, name, status (taskStatus|status), project
+  --only-flagged            Keep flagged items
+  --only-tag NAME           Keep items carrying this tag
+  --only-status next,available   Keep items with one of these statuses
+  --timeout S               Seconds to wait for OmniFocus (default 15; 60 for tagged, list, dump, search, perspective, projects, completed, dropped, next, similar)
 
 Create options:
   --name "Task name"        Task name (required)
@@ -1116,6 +1249,7 @@ Create options:
   --flagged                 Flag the task
   --estimate N              Estimated minutes
   --planned-date YYYY-MM-DD Planned date (Forecast scheduling)
+  --repeat RRULE [--repeat-type T] [--anchor A] [--catch-up|--no-catch-up]   Repeat, as in update (applied right after create)
 
 Update options:
   --name "New name"         Change task name
@@ -1123,6 +1257,9 @@ Update options:
   --defer YYYY-MM-DD|clear  Set or clear defer date
   --tags "tag1,tag2"        Replace all tags
   --flagged                 Flag the task
+  --unflag                  Clear the flag
+  --add-tag NAME            Add a tag (repeatable); --remove-tag NAME removes one
+  --capture <shortcut>      Add a capture tag: question, discontent, decide, routine, evening
   --sequential              Make this task's children run sequentially (action group)
   --parallel                Make this task's children run in parallel
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
@@ -1134,12 +1271,6 @@ Update options:
   --anchor A                DeferDate | DueDate | PlannedDate (default: keep current; a new
                             repeat uses DeferDate when the task has no due date)
   --catch-up | --no-catch-up  Skip missed occurrences when resolving
-
-Tag options:
-  --add "TagName"           Add a tag (repeatable)
-  --remove "TagName"        Remove a tag (repeatable)
-  --capture <shortcut>      Add a capture pipeline tag
-    Shortcuts: question, discontent, decide, routine, evening
 
 Stdin support (create):
   echo "Task name" | ofo create              Plain text: first line = name, rest = note
@@ -1161,7 +1292,7 @@ Completed-today options:
   --exclude-tag NAME        Tag marking routine work for --exclude-routine (default Routine🔁; repeatable on completed, dropped, end-of-day)
   Queries "Completed Today" perspective, excludes Routine🔁,
   categorizes by Question❓, Discontent⁉️, Decide😤 tags.
-  Pipe to obsidian-cli: ofo completed-today --markdown | obsidian append "path"
+  Markdown of the day: ofo end-of-day --markdown
 
 URL handling:
   All commands accept omnifocus:// URLs:
@@ -1170,9 +1301,18 @@ URL handling:
 
 Prerequisites:
   - OmniFocus must be running
-  - ofo-core plugin must be installed in OmniFocus
+  - The Attache bundle must be installed in OmniFocus (ofo bundle install Attache)
   - First command triggers a one-time approval dialog
 `);
+}
+
+function cmdHelp(): void { process.stdout.write(helpText()); }
+
+/** `ofo <verb> [sub] --help`: only that verb's lines (the full help when nothing matches). */
+function cmdVerbHelp(verb: string, args: string[]): void {
+  const sub = args[0] && !args[0].startsWith('-') ? args[0] : undefined;
+  const text = (sub && helpFor(helpText(), verb, sub)) || helpFor(helpText(), verb) || helpText();
+  process.stdout.write(text.endsWith('\n') ? text : text + '\n');
 }
 
 // --- Main ---
@@ -1220,7 +1360,7 @@ function cmdSystemMap(args: string[]): void {
   const p = PlugIn.find(${JSON.stringify(ATTACHE_PLUGIN_ID)});
   if (!p) { Pasteboard.general.string = JSON.stringify({success:false, error:"Attache plugin not installed"}); return; }
   const lib = p.library("systemDiscovery");
-  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in Attache plugin (run: ofo plugin-install)"}); return; }
+  if (!lib) { Pasteboard.general.string = JSON.stringify({success:false, error:"systemDiscovery library not found in the Attache bundle (run: ofo bundle install Attache)"}); return; }
   let map;
   try { map = lib.discoverSystem({depth: ${JSON.stringify(depth)}}); }
   catch (e) { Pasteboard.general.string = JSON.stringify({success:false, error:"discoverSystem threw: " + String(e)}); return; }
@@ -1374,7 +1514,14 @@ function cmdSystemMap(args: string[]): void {
 
 function cmdProjects(args: string[]): void {
   const sub = args[0];
-  if (!sub) die('Usage: ofo projects <subcommand> — try: neglected, review');
+  if (!sub) die('Usage: ofo projects <subcommand> — try: flagged, neglected, review');
+  if (sub === 'flagged') {
+    const raw = runActionCapture('ofo-dump', {});
+    let dump: Parameters<typeof flaggedProjects>[0];
+    try { dump = JSON.parse(raw); } catch { process.stdout.write(raw); return; }
+    emit(flaggedProjects(dump) as unknown as Record<string, unknown>);
+    return;
+  }
   if (sub === 'neglected') {
     let days = 30;
     for (let i = 1; i < args.length; i++) {
@@ -1393,16 +1540,64 @@ function cmdProjects(args: string[]): void {
     runAction('ofo-list-projects-for-review', payload);
     return;
   }
-  die('Unknown projects subcommand: ' + sub + ' (try: neglected, review)');
+  die('Unknown projects subcommand: ' + sub + ' (try: flagged, neglected, review)');
+}
+
+/**
+ * `ofo project next <id|name>` (#300 P2): the project's next task, compact, with its Done when lines.
+ * A project id is resolved to its name (search filters by name); the project's own root task is skipped.
+ */
+function cmdProjectNext(args: string[]): void {
+  const { id, name, tasks } = projectTasks(args, 'next');
+  const task = nextTask(tasks, id, name);
+  emit({ success: true, project: { id, name }, task, ...(task ? {} : { note: 'No Next or Available task: the project is finished or blocked.' }) });
+}
+
+/** `ofo project tasks <id|name>` (#300): the project's remaining tasks in outline order, without its root task. */
+function cmdProjectTasks(args: string[]): void {
+  const { id, name, tasks } = projectTasks(args, 'tasks');
+  const own = tasks.filter(function(t) { return id ? t['id'] !== id : !(t['name'] === name && String(t['taskStatus']).toLowerCase() === 'blocked'); });
+  emit({ success: true, project: { id, name }, count: own.length, tasks: own });
+}
+
+/** Resolve a project id or exact name and return its tasks (search filters by name; an id is looked up first). */
+function projectTasks(args: string[], verb: string): { id: string | null; name: string; tasks: Record<string, unknown>[] } {
+  const ref = args.join(' ').trim();
+  if (!ref) die('Usage: ofo project ' + verb + ' <id|name>');
+  let id: string | null = null, name = ref;
+  try {
+    const p = JSON.parse(runActionCapture('ofo-info', { id: parseOmniFocusUrl(ref), type: 'project' })) as { success?: boolean; project?: { id: string; name: string } };
+    if (p.success && p.project) { id = p.project.id; name = p.project.name; }
+  } catch { /* a name, not an id */ }
+  const raw = runActionCapture('ofo-search', { query: '', project: name, limit: 1000 });
+  let res: { success?: boolean; error?: string; tasks?: Record<string, unknown>[] };
+  try { res = JSON.parse(raw); } catch { process.stdout.write(raw); process.exit(1); }
+  if (!res.success) { emit(raw); process.exit(1); }
+  const tasks = res.tasks ?? [];
+  if (tasks.length === 0) die('No project named ' + JSON.stringify(name) + ' (or it has no tasks). Names are exact; ids work too.');
+  return { id, name, tasks };
+}
+
+/** `ofo perspectives`: custom perspective names (from the rules every custom perspective has). */
+function cmdPerspectives(): void {
+  const raw = runActionCapture('ofo-perspective-rules', {});
+  let res: { success?: boolean; rules?: Record<string, unknown> };
+  try { res = JSON.parse(raw); } catch { process.stdout.write(raw); process.exit(1); }
+  if (!res.success) { emit(raw); process.exit(1); }
+  const names = Object.keys(res.rules ?? {}).sort(function(a, b) { return a.localeCompare(b); });
+  emit({ success: true, count: names.length, perspectives: names.map(function(n) { return { name: n }; }) });
 }
 
 function cmdProject(args: string[]): void {
   const sub = args[0];
-  if (!sub) die('Usage: ofo project <subcommand> [args] — try: review <id>, create, update <id>');
+  if (!sub) die('Usage: ofo project <subcommand> [args] — try: next <id|name>, create, update <id>, mark-reviewed <id>');
+
+  if (sub === 'next') { cmdProjectNext(args.slice(1)); return; }
+  if (sub === 'tasks') { cmdProjectTasks(args.slice(1)); return; }
 
   if (sub === 'review') {
     const id = args[1];
-    if (!id) die('Usage: ofo project review <id> [--date <ISO>]');
+    if (!id) die('Usage: ofo project mark-reviewed <id> [--date <ISO>]');
     let date: string | null = null;
     for (let i = 2; i < args.length; i++) {
       if (args[i] === '--date') date = args[++i] || null;
@@ -1506,8 +1701,8 @@ function cmdCompleted(args: string[]): void {
   const excludeTags: string[] = [];
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
-      case '--since':           since = args[++i] || null; break;
-      case '--until':           until = args[++i] || null; break;
+      case '--since':           since = args[++i] ? sinceWord(args[i]!) : null; break;
+      case '--until':           until = args[++i] ? sinceWord(args[i]!) : null; break;
       case '--by-tag':          byTag = true; break;
       case '--projects':        withProjects = true; break;
       case '--exclude-routine': routineOut = true; break;
@@ -1536,8 +1731,8 @@ function cmdDropped(args: string[]): void {
   const excludeTags: string[] = [];
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
-      case '--since':           since = args[++i] || null; break;
-      case '--until':           until = args[++i] || null; break;
+      case '--since':           since = args[++i] ? sinceWord(args[i]!) : null; break;
+      case '--until':           until = args[++i] ? sinceWord(args[i]!) : null; break;
       case '--exclude-routine': routineOut = true; break;
       case '--exclude-tag':     excludeTags.push(args[++i] || die('--exclude-tag requires a tag name')); break;
       default: die('Unknown flag: ' + args[i]);
@@ -1722,21 +1917,35 @@ function cmdFolders(args: string[]): void {
   runAction('ofo-list-folders', withProjects ? { includeProjects: true } : {});
 }
 
-const argv = process.argv.slice(2);
+const rawArgv = process.argv.slice(2);
+const taken = takeShapeFlags(rawArgv);
+SHAPE = taken.shape;
+const publicArgv = taken.rest;               // as typed: help is looked up by the public name
+const argv = canonical(publicArgv);          // internal command; old names are already internal (hidden aliases)
 const command = argv[0] || 'help';
-const commandArgs = argv.slice(1);
+let commandArgs = argv.slice(1);
+if (command !== 'ai-check') {   // ai-check has its own --timeout
+  const t = commandArgs.indexOf('--timeout');
+  if (t !== -1) {
+    const secs = Number(commandArgs[t + 1]);
+    if (!(secs > 0)) die('--timeout needs a number of seconds');
+    TIMEOUT_MS = secs * 1000;
+    commandArgs = commandArgs.filter(function(_, k) { return k !== t && k !== t + 1; });
+  } else if (HEAVY_VERBS.has(command)) TIMEOUT_MS = 60_000;
+}
 
 if (command === '--version' || command === '-V') {
   process.stdout.write(`ofo ${VERSION} (TypeScript plugin library architecture)\n`);
   process.exit(0);
 }
 
-const verbHelp = commandArgs[0] === '--help' || commandArgs[0] === '-h'; // `ofo <verb> --help` prints the help
-if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'plugin-install' && command !== 'trigger-install' && !verbHelp) {
+// `ofo <verb> --help` and `ofo <noun> <verb> --help` print that verb's help, never run it ("Project not found: --help").
+const verbHelp = publicArgv.slice(1, 3).some(function(a) { return a === '--help' || a === '-h'; });
+if (command !== 'help' && command !== '--help' && command !== '-h' && command !== 'bundle-install' && command !== 'trigger-install' && !verbHelp) {
   checkOmniFocus();
 }
 
-if (verbHelp) cmdHelp();
+if (verbHelp) cmdVerbHelp(publicArgv[0]!, publicArgv.slice(1));
 else switch (command) {
   case 'info':        cmdInfo(commandArgs); break;
   case 'complete':    cmdComplete(commandArgs); break;
@@ -1745,6 +1954,7 @@ else switch (command) {
   case 'update':      cmdUpdate(commandArgs); break;
   case 'move':        cmdMove(commandArgs); break;
   case 'search':      cmdSearch(commandArgs); break;
+  case 'perspectives':  cmdPerspectives(); break;
   case 'list':        cmdList(commandArgs); break;
   case 'tag':                   cmdTag(commandArgs); break;
   case 'tags':                  cmdTags(); break;
@@ -1758,7 +1968,7 @@ else switch (command) {
   case 'stats':                 cmdStats(); break;
   case 'api':                   cmdApi(commandArgs); break;
   case 'ai-check':              cmdAiCheck(commandArgs); break;
-  case 'plugin-install':        cmdPluginInstall(commandArgs); break;
+  case 'bundle-install':        cmdBundleInstall(commandArgs); break;
   case 'trigger-install':       cmdTriggerInstall(commandArgs); break;
   case 'clarity':               cmdClarity(commandArgs); break;
   case 'stalled':               cmdStalled(commandArgs); break;

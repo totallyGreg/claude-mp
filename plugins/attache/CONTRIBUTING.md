@@ -65,6 +65,22 @@ CLI polls pasteboard, outputs JSON to stdout
 
 `scripts/gtd-queries.js` + `scripts/libraries/jxa/` — JavaScript for Automation via `osascript`. Used for read-only diagnostic queries (system-health, stalled-projects, repeating-tasks).
 
+## Naming ofo commands
+
+Decided 2026-12-23 ([#300](https://github.com/totallyGreg/claude-mp/issues/300)). Every new verb follows this; `src/verbs.ts` holds the mapping and `src/verbs.test.mjs` pins it.
+
+1. **Bare verbs act on tasks**, the default noun: `info`, `create`, `update`, `complete`, `drop`, `move`, `search`, `similar`, `clarity`.
+2. **Every other noun is `ofo <noun> <verb>`**: `project next|create|update|mark-reviewed`, `folder create|rename|move`, `perspective show|rules|set`, `bundle install <name>` (an `.omnifocusjs` is a macOS bundle; `Attache` today), `trigger install`, `ai check`. No hyphenated verbs (`perspective-rules`) and no top-level verbs about another noun (`stalled`).
+3. **A plural noun lists**, with a filter word: `projects flagged|neglected|review|stalled`, `perspectives`, `folders`, `tags`. Task lists are `list <filter>` (`list inbox|flagged|today|overdue|due-soon|waiting-for|someday-maybe|tagged <tag>`); history is `completed` and `dropped`.
+4. **One word, one meaning.** A word that lists (`projects review`: the review queue) is not reused for a change (`project mark-reviewed`, not `project review`).
+5. **Read filters never reuse a write flag.** `--flagged` and `--status` set values, so the output filters are `--only-flagged`, `--only-tag`, `--only-status`; `--brief` and `--fields` work on every read verb (`src/shape.ts`).
+6. **Computed facts are fields, not verbs**: `info` returns `doneWhen` (`--fields id,name,doneWhen`) rather than a `done-when` verb.
+7. **Renames keep the old name as a hidden alias**: `canonical()` maps the public name to the internal command, so the old name still dispatches; `ofo help`, the intent map, the agent and the skills show only the new name. Removing an alias is a breaking change (major version).
+8. **Say which plugin.** Two things are called Attache: the Claude Code plugin `attache` (agent, skills, ofo; updated with `claude plugin update`) and the Attache OmniFocus bundle, `Attache.omnifocusjs` (runs inside OmniFocus; installed with `ofo bundle install Attache`). In docs that cover both, "plugin" alone means the Claude Code plugin; the other is "the Attache bundle" or "the Attache OmniFocus plug-in". ofo itself knows only OmniFocus and its bundle, never the Claude plugin or the agent that calls it, so inside ofo "plugin" (`pluginVersion`, `pluginWarning`) means the bundle.
+9. **Unchanged on purpose**: `end-of-day` and `weekly-review` (Shortcuts and the trigger launcher call them), `stats`, `health`, `dump`, `api`, `system-map`.
+
+When you add a verb: pick its noun first, check `ofo help` for a word that already means something, add the help line in `helpText()` (verb help is found by its first words), a row in `references/ofo_intent_map.md`, and a `verbs.test.mjs` case if it renames anything.
+
 ## Adding a New ofo Action
 
 > **Impact map / mirroring.** `ofo-core.ts` compiles into one `ofoCore` `PlugIn.Library`
@@ -136,26 +152,28 @@ npm run build          # tsc → generate_plugin.js
 
 ## Plugin Reload
 
-After rebuilding, run `npm run deploy` (or `ofo plugin-install`). It installs with no dialog (see below); `ofo plugin-install --open` is the old path where OmniFocus shows Install. OmniFocus reloads a plug-in only when `manifest.json`'s `version` changes, so bump it with any code change (`assets/Attache.omnifocusjs/manifest.json`), rebuild, then install.
+After rebuilding, run `ofo bundle install Attache` (or `npm run deploy`): it opens the bundle and OmniFocus offers Replace. To iterate without clicking each build, `ofo bundle install Attache --dev-swap` quits OmniFocus, swaps the bundle and reopens it (development only; see below). OmniFocus reloads a plug-in only when `manifest.json`'s `version` changes, so bump it with any code change (`assets/Attache.omnifocusjs/manifest.json`), rebuild, then install.
 
 ## Shipping the plug-in
 
 The built `Attache.omnifocusjs` is committed (like the CLI build in `omnifocus-core/scripts/build/`), so a marketplace update delivers the plug-in that matches the CLI. A stale bundle must not ship: `attache-analyst/scripts/check-bundle.sh` rebuilds into a temp dir and diffs it with the committed bundle. It runs in `.githooks/pre-commit` when staged files touch the sources, and as `scripts/test/bundle-fresh.test.mjs`. Release routine: change source → bump the manifest version → `npm run build` → commit sources and bundle together.
 
-## Installing on a Mac that does not share the iCloud Plug-Ins folder (e.g. the work Mac)
+## Installing the plug-in
 
-Personal Macs that share OmniFocus's iCloud folder get a plug-in install on one Mac on the others. Any other Mac needs the plug-in installed itself after each Claude plugin update. It needs no repo clone, node or tsc:
+Personal Macs that share OmniFocus's iCloud folder get a plug-in install on one Mac on the others. Any other Mac (e.g. the work Mac) installs it itself after each Claude plugin update. It needs no repo clone, node or tsc:
 
 ```bash
-ofo plugin-install --print   # the steps, the Plug-Ins folder it found, and whether the bundle is complete; changes nothing
-ofo plugin-install           # no dialog: quits OmniFocus, backs up and swaps the bundle, reopens OmniFocus, waits for the new version
+ofo bundle install Attache --print   # the bundle it would open; changes nothing
+ofo bundle install Attache           # opens the bundle: click Install (first time) or Replace (newer version) in OmniFocus
 ofo stats                    # pluginVersion must equal pluginSourceVersion; no pluginWarning
-ofo ai-check --schemas       # last step, after every install: every AI schema must compile inside OmniFocus (all ok)
+ofo ai check --schemas       # last step, after every install: every AI schema must compile inside OmniFocus (all ok)
 ```
 
-`ofo stats` also prints that command in `pluginWarning` when the installed plug-in is older than the plugin's source. In a dev checkout without the shipped bundle, `plugin-install` builds it first (needs node and tsc).
+`ofo stats` also prints that command in `pluginWarning` when the installed plug-in is older than the plugin's source. In a dev checkout without the shipped bundle, `bundle install Attache` builds it first (needs node and tsc). OmniFocus offers Replace only when the manifest version is newer; `check-bundle.sh` fails a commit whose bundle code changed without a version bump.
 
-**What `ofo plugin-install` does.** It installs the shipped build (`attache-analyst/scripts/build/Attache.omnifocusjs`), never `assets/`: `assets/Attache.omnifocusjs` is the build *input* (manifest, action scripts, strings); the compiled libraries exist only in `build/`, so OmniFocus silently dropped a plug-in copied from `assets/`. The command refuses any bundle whose `Resources/` lacks a file the manifest names. It installs into the Plug-Ins folder that already holds `Attache.omnifocusjs` (the iCloud folder, or the app container's `Plug-Ins` on a Mac without iCloud sync; `--target <folder>` if it finds none or two), copies the old bundle to `~/Library/Caches/ofo/plugin-backups/`, quits OmniFocus (SIGTERM, then waits until it is gone plus 3 s: reopening sooner gave LaunchServices error -600), swaps the bundle in through a `.tmp` copy, runs `open -g -a OmniFocus`, and polls until `ofo stats` shows the bundle's version. It stops with "OmniFocus not answering" at the first timeout. The first install on a Mac, when no Attache is installed yet, still needs `ofo plugin-install --open` and a click on Install. Omni's docs list moving the bundle into the Plug-Ins folder as a supported install route.
+**What `ofo bundle install Attache` does.** It opens the shipped build (`attache-analyst/scripts/build/Attache.omnifocusjs`), never `assets/`: `assets/Attache.omnifocusjs` is the build *input* (manifest, action scripts, strings); the compiled libraries exist only in `build/`, so OmniFocus silently dropped a plug-in copied from `assets/`. OmniFocus's dialog does the install or replace; ofo reads no Plug-Ins folder and never quits OmniFocus.
+
+**`--dev-swap` (development only).** For iterating on Mach5 without clicking each build. Not an install route: agents and other Macs never use it. It refuses a bundle whose `Resources/` lacks a file the manifest names, finds the installed copy by its manifest identifier (any file name) in the iCloud and container Plug-Ins folders (`--target <folder>` names another), downloads an iCloud placeholder first, stops when two copies are installed, copies the old bundle to `~/Library/Caches/ofo/plugin-backups/`, quits OmniFocus (SIGTERM, then waits until it is gone plus 3 s: reopening sooner gave LaunchServices error -600), swaps the bundle in through a `.tmp` copy, runs `open -g -a OmniFocus`, and polls until `ofo stats` shows the bundle's version. Omni's docs list moving the bundle into the Plug-Ins folder as a supported install route.
 
 ## Key Patterns
 
@@ -189,7 +207,7 @@ These are different APIs — don't mix syntax:
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | Auth prompt on every command | "Automatically run" checkbox not checked | Re-run, check the box |
-| `Attache plugin not installed` | Plugin not deployed | `ofo plugin-install` (or `npm run deploy` in a checkout) |
+| `Attache plugin not installed` | Plugin not deployed | `ofo bundle install Attache` (or `npm run deploy` in a checkout) |
 | Timeout (10s) | OmniFocus not running or scripts disabled | Check OmniFocus is running; enable Automation > Plug-Ins > Security > external scripts |
 | `tsc` errors | Missing type definitions | Check ambient `.d.ts` files cover new APIs |
 

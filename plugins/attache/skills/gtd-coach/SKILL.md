@@ -3,7 +3,7 @@ name: gtd-coach
 description: |
   This skill should be used when users need GTD methodology coaching on productivity, workflow, or task management systems. Triggers when user asks "create a next action", "check my GTD system", "analyze my projects", "improve my workflow", "weekly review", "inbox zero", "someday maybe", or "GTD coaching". For OmniFocus-specific automation, use the omnifocus-core skill instead.
 metadata:
-  version: 1.5.0
+  version: 1.6.0
   author: totally-tools
 license: MIT
 compatibility:
@@ -268,7 +268,7 @@ Ground coaching in actual data via the `ofo` CLI. **STEP 0:** always start with 
 | Coaching Question | Command |
 |---|---|
 | Inbox count | `ofo health` |
-| Stalled projects | `ofo stalled [--days N]` |
+| Stalled projects | `ofo projects stalled [--days N]` |
 | Waiting For aging | `ofo list waiting-for [--days N]` |
 | Someday/Maybe to review | `ofo list someday-maybe` |
 | Neglected projects | `ofo projects neglected [--days N]` |
@@ -280,7 +280,7 @@ Ground coaching in actual data via the `ofo` CLI. **STEP 0:** always start with 
 # Typical coaching session
 ofo system-map --drift-check   # STEP 0
 ofo health                     # inbox + overdue + flagged
-ofo stalled --days 14
+ofo projects stalled --days 14
 ofo list waiting-for --days 7
 ofo completed --since 2026-06-08 --by-tag
 ```

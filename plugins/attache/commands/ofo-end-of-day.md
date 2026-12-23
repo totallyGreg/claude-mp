@@ -23,7 +23,7 @@ If it says the daily note does not exist, tell the user and stop at Step 3 to as
 ## Step 2: Your analysis
 
 Read the record: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --vault Notes --json`.
-If useful, also `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo perspective "Attache: Current"`.
+If useful, also `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo perspective show "Attache: Current"`.
 
 Write 2-4 short lines: what moved, what is stuck, one suggestion for tomorrow. Use only what the record or the perspective shows.
 Save them to a temp file (`mktemp`, then Write) and keep the path as `<file>`.

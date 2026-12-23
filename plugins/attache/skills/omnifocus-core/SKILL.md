@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.8.0
+  version: 11.9.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -64,21 +64,21 @@ scripts/ofo list today                       # Flagged + due today + planned tod
 scripts/ofo list overdue                     # Past due date
 scripts/ofo list flagged                     # All flagged active tasks
 scripts/ofo list due-soon [N]               # Tasks due within N days (default 7)
-scripts/ofo tag <id> --add "Tag" --remove "Other"  # Granular tag manipulation
-scripts/ofo tag <id> --capture question      # Capture pipeline shortcut
+scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation
+scripts/ofo update <id> --capture question      # Capture pipeline shortcut
 scripts/ofo tags                             # Full tag hierarchy as JSON
 scripts/ofo perspective-list                 # All perspective names
-scripts/ofo perspective-rules                # All custom perspectives with resolved filter rules
-scripts/ofo perspective-rules "Name"         # Single perspective filter rules (IDs → named links)
-scripts/ofo perspective-configure --name "View" --rules '[...]'  # Set perspective filter rules
-scripts/ofo completed-today                  # Today's completions categorized by tag (JSON)
-scripts/ofo completed-today --markdown       # Same, formatted for Obsidian append
-scripts/ofo completed-today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Routine🔁; --exclude-tag repeatable)
+scripts/ofo perspective rules                # All custom perspectives with resolved filter rules
+scripts/ofo perspective rules "Name"         # Single perspective filter rules (IDs → named links)
+scripts/ofo perspective set --name "View" --rules '[...]'  # Set perspective filter rules
+scripts/ofo completed --since today [--by-tag]   # Today's completions (JSON)
+scripts/ofo end-of-day --markdown              # The day's history formatted for the daily note
+scripts/ofo completed --since today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Routine🔁; --exclude-tag repeatable)
 scripts/ofo completed --since <date> [--until <date>] [--projects] [--exclude-routine]  # Tasks (and projects) completed in a window
 scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects dropped in a window (own dropDate only)
 scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]  # The day's history for the daily note (write goes through vault-write); --summarize / --agent-summary fill the Summary callout
 scripts/ofo weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME]  # The week's numbers into the weekly note's frontmatter (write goes through vault-write; --create makes a missing note from the New Week template)
-scripts/ofo trigger-install [--print] [--open] [--dev|--no-dev]  # Outside-Claude triggers: copies scripts/attache-trigger to ~/.local/bin, builds and signs the Shortcuts "Attache End of Day" / "Attache Weekly Review" into ~/Library/Caches/ofo/shortcuts/, prints the `open` commands (one click each); --dev points the launcher at this ofo through ~/.config/attache/trigger.env (test before release), --no-dev undoes it; the OmniFocus Automation menu and Siri then run the same ofo command as Claude
+scripts/ofo trigger install [--print] [--open] [--dev|--no-dev]  # Outside-Claude triggers: copies scripts/attache-trigger to ~/.local/bin, builds and signs the Shortcuts "Attache End of Day" / "Attache Weekly Review" into ~/Library/Caches/ofo/shortcuts/, prints the `open` commands (one click each); --dev points the launcher at this ofo through ~/.config/attache/trigger.env (test before release), --no-dev undoes it; the OmniFocus Automation menu and Siri then run the same ofo command as Claude
 scripts/ofo dump                             # Snapshot JSON: tasks (500 cap), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source
@@ -112,10 +112,10 @@ osascript -l JavaScript scripts/gtd-queries.js --action folder-structure
 
 ```bash
 scripts/ofo perspective-list                        # List all perspective names
-scripts/ofo perspective "Completed Today"           # Query perspective contents
-scripts/ofo perspective-rules                       # All custom perspectives + archivedFilterRules
-scripts/ofo perspective-rules "Dashboard"           # Single perspective rules
-scripts/ofo perspective-configure --name "View" --rules '[...]'  # Write filter rules
+scripts/ofo perspective show "Completed Today"           # Query perspective contents
+scripts/ofo perspective rules                       # All custom perspectives + archivedFilterRules
+scripts/ofo perspective rules "Dashboard"           # Single perspective rules
+scripts/ofo perspective set --name "View" --rules '[...]'  # Write filter rules
 ```
 
 **Perspective structure:** Set via OmniFocus UI (Perspectives → Edit → Structure).
