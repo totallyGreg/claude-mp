@@ -300,7 +300,7 @@
     }
   }
 
-  // `ofo ai-check discoverSystem`: the same discovery + AI step with no form, so the model calls can be checked headless.
+  // `ofo ai check discoverSystem`: the same discovery + AI step with no form, so the model calls can be checked headless.
   action.aiCheck = async function (args) {
     const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
     const discovery = installed.library('systemDiscovery')

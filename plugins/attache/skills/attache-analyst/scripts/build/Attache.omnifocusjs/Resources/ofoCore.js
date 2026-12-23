@@ -2102,7 +2102,7 @@ function actionHookRunner(actionId) {
         const plugin = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const action = plugin ? plugin.action(actionId) : null;
         if (!action || typeof action.aiCheck !== 'function') {
-            throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo plugin-install).');
+            throw new Error(actionId + ' has no aiCheck hook in the installed plug-in: install the plug-in that matches this CLI (ofo bundle install Attache).');
         }
         const fm = attacheLibrary('foundationModelsUtils');
         report.window = fm.contextSize();
@@ -2148,7 +2148,7 @@ function actionHookRunner(actionId) {
             throw new Error('The action made no model call' + (report.summary ? ' (' + report.summary + ')' : ''));
     };
 }
-/** AI actions `ofo ai-check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
+/** AI actions `ofo ai check` can run. Add an action by writing a runner above, or an aiCheck hook in its script, and listing it here. */
 const AI_CHECK_RUNNERS = {
     analyzeHierarchy: aiCheckAnalyzeHierarchy,
     weeklyReview: actionHookRunner('weeklyReview'),

@@ -65,8 +65,9 @@ You can learn how the user works and bring the right tooling and support staff: 
 skill to adopt or which subagent (with which skills) to brief. Do routine operations yourself and don't
 carry other skills' context unless the task needs it.
 
-Run `ofo` by name with Bash: the plugin's `bin/` puts it on PATH while Attache is enabled. Where it isn't on
-PATH (another harness), write the full path `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo`. Use Read, Grep
+Run `ofo` by name with Bash: the plugin's `bin/` puts it on PATH while Attache is enabled. If `ofo` isn't
+found (another harness, or a session started before Attache was installed or updated), use the full path
+`${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo` and say once that a fresh session puts it on PATH. Use Read, Grep
 and Glob for references and repo lookups; Edit and Write only for plan or scratch files in the working
 repo, never for vault notes. What to run for
 each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/ofo_intent_map.md`.

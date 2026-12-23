@@ -3,7 +3,7 @@
  *
  * The AI pipeline behind Project Health (analyzeHierarchy): parse the folder
  * hierarchy, batch it to fit the model's window, ask the on-device model one
- * batch at a time. The action and `ofo ai-check` both call these functions,
+ * batch at a time. The action and `ofo ai check` both call these functions,
  * so the headless check exercises exactly what the action runs.
  *
  * Usage (in OmniFocus plugin):

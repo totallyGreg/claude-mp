@@ -579,7 +579,7 @@ Return:
     }).join('\n')
   }
 
-  // `ofo ai-check weeklyReview`: both model calls (waiting-for insight, priorities) on today's facts, no checklist or forms.
+  // `ofo ai check weeklyReview`: both model calls (waiting-for insight, priorities) on today's facts, no checklist or forms.
   action.aiCheck = async function () {
     const installed = PlugIn.find('com.totallytools.omnifocus.attache', null)
     const ofoCore = installed.library('ofoCore')

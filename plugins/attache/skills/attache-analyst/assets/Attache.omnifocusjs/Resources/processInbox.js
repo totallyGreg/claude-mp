@@ -520,7 +520,7 @@
     }
 
     // Always available — no FM required
-    // `ofo ai-check processInbox`: the suggestion for the first available inbox item, nothing dispatched.
+    // `ofo ai check processInbox`: the suggestion for the first available inbox item, nothing dispatched.
     action.aiCheck = async function() {
         const installed = PlugIn.find('com.totallytools.omnifocus.attache', null);
         const fmUtils = installed.library('foundationModelsUtils');
