@@ -33,7 +33,10 @@ fi
 # Plug-in bundle: the committed Attache.omnifocusjs ships with the plugin, so it may not go stale
 # against its sources (ofoCore, Attache libraries, actions, manifest, types).
 if git diff --cached --name-only | grep -qE '^plugins/attache/skills/(omnifocus-core/(scripts/src/|references/installed/omnifocus\.d\.ts|typescript/)|attache-analyst/(scripts/|assets/))'; then
-    if ! CHECK_BUNDLE_BASE=HEAD CHECK_BUNDLE_STAGED=1 bash plugins/attache/skills/attache-analyst/scripts/check-bundle.sh; then
+    # Version check against the branch's merge-base with origin/main, like the plugin.json bump: a release
+    # raises the manifest once, not once per commit (HEAD made every bundle commit demand its own bump).
+    bundle_base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD)
+    if ! CHECK_BUNDLE_BASE="$bundle_base" CHECK_BUNDLE_STAGED=1 bash plugins/attache/skills/attache-analyst/scripts/check-bundle.sh; then
         echo "pre-commit: Attache.omnifocusjs is stale against its sources (see above)." >&2
         exit 1
     fi

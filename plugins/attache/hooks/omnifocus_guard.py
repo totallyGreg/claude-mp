@@ -123,6 +123,8 @@ def check_ofo(args: list[str]) -> tuple[str, str] | None:
     if verb == "drop":
         extra = " --all also stops it repeating." if "--all" in args else ""
         return "ask", f"ofo drop {targets}: drops it in OmniFocus.{extra} Confirm."
+    if verb == "delete":
+        return "ask", f"ofo delete {targets}: deletes it from OmniFocus for good (not a drop; no undo from ofo). Confirm."
     if verb == "project" and args[1:2] == ["update"]:
         status = next((args[k + 1] for k, a in enumerate(args[:-1]) if a == "--status"), None)
         status = status or next((a.split("=", 1)[1] for a in args if a.startswith("--status=")), None)
@@ -172,7 +174,7 @@ def main() -> int:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
     # The confirm verbs too: an ofo run through a variable from the environment never spells "ofo".
-    if not re.search(r"ofo|osascript|omnifocus|system events|\b(complete|drop|folder|project)\b", command, re.I):
+    if not re.search(r"ofo|osascript|omnifocus|system events|\b(complete|drop|delete|folder|project)\b", command, re.I):
         return 0
     cwd = Path(payload["cwd"]).expanduser() if payload.get("cwd") else Path.cwd()
     try:
