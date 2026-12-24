@@ -250,7 +250,7 @@ The user's standing patterns (`${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rule
 | Asana (until its trk adapter ships) | asana-workspace-manager | `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md`, `trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference picks the tier; `fm` first for small structured output |
 
-**Shell-heavy work:** read the terminal-guru profile and run `mise tasks ls` first. **Model choice:** local
+**Shell-heavy work:** read the terminal-guru profile and its zsh pitfalls card (terminal-guru `zsh-dev/references/zsh_agent_pitfalls.md`), and run `mise tasks ls` first. **Model choice:** local
 models for bulk, verified work; `fm` first for small structured output; a Sonnet subagent builds from a
 clear brief; design, root causes and security stay on the hosted model (`${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md`).
 

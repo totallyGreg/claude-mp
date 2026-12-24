@@ -21,7 +21,7 @@ Roles: `lead:attache` (plans, briefs, verifies), `builder:editor-dev` (does a br
 
 ### Recipes
 
-Commands act on your own session; add `-s "$S"` for another one. A full block ID also works as `$S`.
+Commands act on your own session. For a pane in another session pass `-s` as well as `-b`: `-b` alone never leaves your session, and a full block ID is a valid `-s` value (`-s "$B" -b "$B"`).
 
 ```sh
 # Lead: create a project session (inside an existing one, just rename it and your pane)

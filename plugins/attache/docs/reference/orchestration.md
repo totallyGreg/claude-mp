@@ -89,7 +89,7 @@ causes, security and anything whose failure would be silent stay on the hosted m
 ## The brief
 
 Every brief is complete on its own (the worker doesn't share Attache's conversation) and carries:
-- the line "The shell tool is named Bash (capital B)" (7 of 7 builders without it made one failed `bash` call);
+- the line "The shell tool is named Bash (capital B)", plus the top zsh pitfalls from terminal-guru `zsh-dev/references/zsh_agent_pitfalls.md` (scalars don't split, unmatched globs abort, cwd resets) (7 of 7 builders without it made one failed `bash` call);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
 - provenance for any write: `user confirmed <what> via <how> on <date>`;
 - limits: no push/install, no `~/.claude` or `~/.config` edits, vault only through the archivist, tests in
