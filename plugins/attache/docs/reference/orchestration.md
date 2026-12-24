@@ -23,8 +23,8 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
 | pane | `block` | one workstream (agent or process) | `role:topic`: `lead:attache`, `builder:editor-dev`, `review:plan.md`, `logs:api` |
 
 - **Names:** a worker's name is its pane label, its folder `<scratchpad>/agents/<role-topic>/` and its
-  spawn name. A worker labels only its own pane and never renames the session or a tab, even when Rex's
-  session-start hook asks it to.
+  spawn name. A worker labels only its own pane and never renames the session or a tab. `spawn-worker`
+  starts builders with `ATTACHE_WORKER=1`; the user's Rex session-start hook then drops its rename request.
 - **Channels, best first:**
 
   | From → to | Channel |

@@ -53,7 +53,7 @@ def die(msg):
 
 
 def spawn_argv(name, cwd, brief, model, anchor, session):
-    inner = "cd {} && claude --model {} --session-id {} \"$(cat {})\"".format(
+    inner = "cd {} && ATTACHE_WORKER=1 claude --model {} --session-id {} \"$(cat {})\"".format(
         shlex.quote(cwd), shlex.quote(model), session, shlex.quote(brief))
     argv = [rex_bin(), "run", "--split", "right", "--focus=false", "--label", name, "--json"]
     if anchor:
