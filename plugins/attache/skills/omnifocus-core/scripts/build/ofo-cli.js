@@ -34,6 +34,14 @@ function die(message) {
     process.stderr.write(JSON.stringify({ success: false, error: message }) + '\n');
     process.exit(1);
 }
+/** A verb called without what it needs: the usage line as JSON, then that verb's help, all on stderr; exit 1. */
+function usageDie(verb, usage) {
+    process.stderr.write(JSON.stringify({ success: false, error: usage }) + '\n');
+    const text = helpFor(helpText(), verb);
+    if (text)
+        process.stderr.write(text + '\n');
+    process.exit(1);
+}
 function checkOmniFocus() {
     try {
         execSync('pgrep -x OmniFocus', { stdio: 'ignore' });
@@ -404,7 +412,7 @@ function cmdCreate(args) {
     }
     // No stdin: require --name
     if (!name)
-        die('Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
+        usageDie('create', 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
     const argObj = { name };
     if (project)
         argObj.project = project;
@@ -430,7 +438,7 @@ function cmdCreate(args) {
 }
 function cmdUpdate(args) {
     if (args.length < 1)
-        die('Usage: ofo update <id> [--name N] [--due D] [--flagged] [--sequential|--parallel] [--tags t1,t2] [--project P] [--repeat RRULE]');
+        usageDie('update', 'Usage: ofo update <id> [--name N] [--due D] [--flagged|--unflag] [--sequential|--parallel] [--tags t1,t2] [--project P] [--repeat RRULE]');
     const id = parseOmniFocusUrl(args[0]);
     const argObj = { id };
     const addTags = [], removeTags = [];
@@ -587,7 +595,7 @@ function cmdMove(args) {
         i++;
     }
     if (ids.length === 0)
-        die(usage);
+        usageDie('move', usage);
     for (const k of ['before', 'after', 'parent', 'project']) {
         if (k in argObj && !argObj[k])
             die('--' + k + ' needs a value. ' + usage);
@@ -601,7 +609,7 @@ function cmdMove(args) {
     if ('parent' in argObj && 'project' in argObj)
         die('Give --parent or --project, not both. ' + usage);
     if (positions === 0 && !('parent' in argObj) && !('project' in argObj))
-        die(usage);
+        usageDie('move', usage);
     argObj.ids = ids;
     runAction('ofo-move', argObj);
 }

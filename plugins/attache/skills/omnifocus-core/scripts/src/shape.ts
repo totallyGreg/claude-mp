@@ -80,7 +80,7 @@ export function shapeResult(result: Item, s: Shape): Item {
   return out;
 }
 
-/** Help lines for one verb (and subverb): each entry starting with `  <verb>` plus its indented continuation lines. */
+/** Help lines for one verb (and subverb): each entry starting with `  <verb>` plus its indented continuation lines, then its "<Verb> options:" block when the help has one. */
 export function helpFor(help: string, verb: string, sub?: string): string {
   const lines = help.split('\n');
   const head = sub ? `  ${verb} ${sub}` : `  ${verb}`;
@@ -91,6 +91,14 @@ export function helpFor(help: string, verb: string, sub?: string): string {
     if (!starts) continue;
     out.push(line);
     while (i + 1 < lines.length && /^ {6,}\S/.test(lines[i + 1]!)) out.push(lines[++i]!);
+  }
+  // A verb with a "<Verb> options:" block (Create, Update) gets it after its entry.
+  const heading = `${verb[0]!.toUpperCase()}${verb.slice(1)} options:`;
+  const at = sub ? -1 : lines.indexOf(heading);
+  if (out.length && at !== -1) {
+    const block = [lines[at]!];
+    for (let j = at + 1; j < lines.length && lines[j]!.trim() !== ''; j++) block.push(lines[j]!);
+    return out.join('\n') + '\n\n' + block.join('\n');
   }
   return out.join('\n');
 }

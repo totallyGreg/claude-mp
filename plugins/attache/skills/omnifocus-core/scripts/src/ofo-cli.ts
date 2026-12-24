@@ -41,6 +41,14 @@ function die(message: string): never {
   process.exit(1);
 }
 
+/** A verb called without what it needs: the usage line as JSON, then that verb's help, all on stderr; exit 1. */
+function usageDie(verb: string, usage: string): never {
+  process.stderr.write(JSON.stringify({ success: false, error: usage }) + '\n');
+  const text = helpFor(helpText(), verb);
+  if (text) process.stderr.write(text + '\n');
+  process.exit(1);
+}
+
 function checkOmniFocus(): void {
   try {
     execSync('pgrep -x OmniFocus', { stdio: 'ignore' });
@@ -335,7 +343,7 @@ function cmdCreate(args: string[]): void {
   }
 
   // No stdin: require --name
-  if (!name) die('Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
+  if (!name) usageDie('create', 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
 
   const argObj: Record<string, unknown> = { name };
   if (project) argObj.project = project;
@@ -353,7 +361,7 @@ function cmdCreate(args: string[]): void {
 }
 
 function cmdUpdate(args: string[]): void {
-  if (args.length < 1) die('Usage: ofo update <id> [--name N] [--due D] [--flagged] [--sequential|--parallel] [--tags t1,t2] [--project P] [--repeat RRULE]');
+  if (args.length < 1) usageDie('update', 'Usage: ofo update <id> [--name N] [--due D] [--flagged|--unflag] [--sequential|--parallel] [--tags t1,t2] [--project P] [--repeat RRULE]');
   const id = parseOmniFocusUrl(args[0]!);
 
   const argObj: Record<string, unknown> = { id };
@@ -445,7 +453,7 @@ function cmdMove(args: string[]): void {
     }
     i++;
   }
-  if (ids.length === 0) die(usage);
+  if (ids.length === 0) usageDie('move', usage);
   for (const k of ['before', 'after', 'parent', 'project']) {
     if (k in argObj && !argObj[k]) die('--' + k + ' needs a value. ' + usage);
   }
@@ -455,7 +463,7 @@ function cmdMove(args: string[]): void {
     die('--before/--after cannot be combined with --parent/--project. ' + usage);
   }
   if ('parent' in argObj && 'project' in argObj) die('Give --parent or --project, not both. ' + usage);
-  if (positions === 0 && !('parent' in argObj) && !('project' in argObj)) die(usage);
+  if (positions === 0 && !('parent' in argObj) && !('project' in argObj)) usageDie('move', usage);
   argObj.ids = ids;
   runAction('ofo-move', argObj);
 }
