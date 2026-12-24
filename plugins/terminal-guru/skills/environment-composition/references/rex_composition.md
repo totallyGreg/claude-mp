@@ -1,10 +1,78 @@
 # Rex Composition
 
+## Words and layout
+
+Use these words with the user and between agents. The app and the CLI name the same things differently.
+
+| Level | App word | CLI word | Holds | Name |
+|---|---|---|---|---|
+| 1 | session (sidebar entry or tab, per the app's layout setting) | session (`rex session`) | one project | 2-4 lowercase hyphenated words: `editor-dev-tools` |
+| 2 | tab | window (`rex window`) | one view: cooperating panes visible together | short noun: `main`, `servers` |
+| 3 | pane | block (`rex block`) | one workstream: an agent or a process | `role:topic` |
+
+Roles: `lead:attache` (plans, briefs, verifies), `builder:editor-dev` (does a briefed task), `review:plan.md` (reads or renders a doc), `logs:api` and `server:web` (long-running processes).
+
+### Convention
+
+- One project per session. Panes that cooperate share one tab; add tabs only for overflow (servers, logs) or unrelated side work.
+- **Only the lead names the session and tabs. A worker labels only its own pane**, even when Rex's session-start hook asks every agent to name the session: the worker sits in the lead's session.
+- Agents never type into the lead's pane; the lead types into a worker's pane only as a fallback to the worker's inbox file.
+- Colons work in labels. `-b` takes an exact label, a full ID or an ID suffix, not a partial label (`builder` does not find `builder:editor-dev`). Labels can repeat; Rex then refuses and lists the matches, so keep `role:topic` unique or use the ID.
+
+### Recipes
+
+Commands act on your own session; add `-s "$S"` for another one. A full block ID also works as `$S`.
+
+```sh
+# Lead: create a project session (inside an existing one, just rename it and your pane)
+S=$(rex new editor-dev-tools --window main --json | jq -r .session_id)
+LEAD=$(rex block ls -s "$S" --json | jq -r '.blocks[0].block_id')
+rex session rename "$S" editor-dev-tools
+rex block rename -s "$S" "$LEAD" lead:attache
+
+# Add panes beside the lead without stealing focus (in your own session: -b "$REX_BLOCK")
+rex split -s "$S" -b "$LEAD" --split=right --focus=false --label builder:editor-dev --json
+rex run -s "$S" -b "$LEAD" --split=below --ratio 30 --focus=false --label logs:dev --json -- tail -f /dev/null
+
+# Relabel a pane, rename a tab
+rex block rename -s "$S" logs:dev server:dev
+rex window rename -s "$S" main work
+
+# Find a pane by label; see where you are
+rex block ls -s "$S"                       # -A: every session
+rex block ls -s "$S" --json | jq -r '.blocks[] | select(.label=="builder:editor-dev") | .block_id'
+rex whoami --json | jq '{session_id, window_id, block_id}'
+
+# Read another agent's pane
+rex capture -s "$S" -b builder:editor-dev --trim
+
+# Keep cooperating panes visible: move, swap, resize
+rex move -s "$S" server:dev below builder:editor-dev --ratio 30
+rex swap -s "$S" server:dev builder:editor-dev
+# `rex resize` is not implemented; ratio = share of the left (or top) side
+BUILDER=$(rex block ls -s "$S" --json | jq -r '.blocks[] | select(.label=="builder:editor-dev") | .block_id')
+rex api call -s "$S" session.resize_pane "{\"direction\":\"horizontal\",\"before_block_id\":\"$LEAD\",\"after_block_id\":\"$BUILDER\",\"ratio\":0.6}"
+
+# Zoom one pane, then restore
+rex zoom -s "$S" -b builder:editor-dev --on
+rex zoom -s "$S" -b builder:editor-dev --off
+
+# Overflow tab, then move it to another session (OTHER = its ID or label)
+rex window new -s "$S" servers --focus=false --json
+rex window move -s "$S" servers --to "$OTHER"
+
+# Close finished panes and tabs (ends what runs in them)
+rex block close -s "$S" server:dev
+rex window close -s "$OTHER" servers
+```
+
+## Rex in the stack
+
 Rex is a terminal app with a session server. It covers three layers this skill usually composes separately: the emulator (Ghostty), the multiplexer (tmux) and session orchestration (sesh). Rex may run alongside Ghostty + tmux, so check which stack is live before composing, and leave tmux, sesh and Ghostty config alone unless the user asks to migrate it.
 
 ## Source of truth: `rex skill show`
 
-`rex skill show` prints the guide that ships with the installed `rex` (the same text the `rex` skill loads). Updating Rex updates the guide. Load it before writing any `rex` command, and take flags, JSON fields and recipes from it. This file only maps concepts; it doesn't repeat the guide's commands.
+`rex skill show` prints the guide that ships with the installed `rex` (the same text the `rex` skill loads). Updating Rex updates the guide. Load it before writing any `rex` command, and take flags, JSON fields and recipes from it. This file adds the shared words, the layout convention and the recipes for it; below that it only maps concepts.
 
 ```bash
 rex skill show                        # full guide

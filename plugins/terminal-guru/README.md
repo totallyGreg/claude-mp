@@ -130,6 +130,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Changes |
 |---------|---------|
+| 5.27.0 | environment-composition 2.8.0: `rex_composition.md` opens with the shared Rex words (session, tab, pane), `role:topic` pane labels, who names the session, and tested layout recipes. |
 | 5.26.0 | environment-composition 2.7.0: `rex_composition.md` shows the Rex worker pattern (split beside the lead without focus, brief as the first prompt from a file, report-file completion, `/exit` to close). |
 | 5.25.0 | **Choosing the form, mise-tooling v2.8.0, environment-composition v2.6.0**: one canonical decision table (in `mise-tooling/references/mise_task_patterns.md`) for which form automation takes: inline shell for one-off read-only looks, a mise file task by default for repeated/multi-step/state-changing work, a Python script (PEP 723, `uv run`) behind a mise task for real logic, Python or POSIX `sh` for plugin-shipped scripts, zsh as task glue; interactive or shell-state needs stay zsh functions. Adds the zsh array-vs-scalar gotcha and a permission-surface note (`Bash(mise run <ns>:*)`). The graduation pipeline links to it. Scores unchanged. |
 | 5.24.0 | **Rex awareness, environment-composition v2.5.0**: the agent recognises Rex (terminal app + session server, replacing Ghostty + tmux + sesh) next to tmux. It detects the live stack (`$REX_BLOCK` vs `$TMUX`), takes Rex syntax from `rex skill show` (the guide shipped with the installed rex) instead of keeping its own copy, and routes Rex sessions, panes, layouts and `init.lua` to it. New `environment-composition/references/rex_composition.md` maps tmux/sesh concepts to Rex, covers graduating a Rex layout, and adds **Orchestrating agents in Rex panes**: a lead model spawns labelled worker panes (`rex run --label`), briefs them with `rex send` + `send-key enter`, waits on a report file, and verifies before acting. It links to `/team-spawn`, local-inference and handoff, which now link back (local-inference 2.10.0, where `pi_team.sh` also runs in Rex; handoff 0.3.1). Scores unchanged: environment-composition 90, agent 100. |
@@ -166,7 +167,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 90/100** (Good) — 2026-12-05
+**Score: 90/100** (Good) — 2026-12-24
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -176,6 +177,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.8.0 | 2026-12-24 | - | Rex glossary, layout convention and recipes open `rex_composition.md`. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.7.0 | 2026-12-24 | - | Rex worker pattern in `rex_composition.md`. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.5.0 | 2026-12-05 | - | Rex workspaces: new `references/rex_composition.md` (detect Rex vs tmux, tmux/sesh → Rex concept map, graduating a Rex layout to a zsh function, mise task or `init.lua` action); syntax deferred to `rex skill show`; SKILL.md section 8 and "set up a Rex workspace" trigger. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.4.0 | 2026-12-04 | [#274](https://github.com/totallyGreg/claude-mp/issues/274) | Dotfile-manager detection: new `references/dotfile_managers.md` (detect yadm, `yadm add`/`commit` flow, not plain `git`, in `$HOME`); SKILL.md pointer. | 100 | 80 | 80 | 100 | 100 | 90 |
