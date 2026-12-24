@@ -1,27 +1,50 @@
 ---
+# YAML front matter: values are data, explanations are comments. Quote strings
+# that contain ': ' or start with a special character.
+# Read a field: yq --front-matter=extract '.terminal_stack.terminal' profile.md
 terminal_stack:
   shell: zsh                          # bash, fish, nushell
   terminal: ghostty                   # kitty, alacritty, wezterm, iterm2
-  multiplexer: tmux                   # zellij, screen, none
-  session_manager: sesh               # tmuxinator, tmuxp, none
+  multiplexer: rex                    # tmux, zellij, screen, none
+  session_manager: rex                # sesh, tmuxinator, tmuxp, none
   env_manager: mise                   # direnv, none
   version_manager: mise               # asdf, nvm, pyenv, rbenv
   secret_store: keychainctl           # 1password-cli, bitwarden-cli, pass
   package_managers: [homebrew, uv, npm]
+  dotfile_manager: yadm               # chezmoi, stow, none
+  editor: nvim                        # vim, hx, code
+
+editor:
+  command: nvim
+  distro: LazyVim                     # AstroNvim, NvChad, none
+  config: "~/.config/nvim"
 
 preferences:
   default_task_runner: mise           # make, just, task
-  function_location: ~/.zsh/functions
+  function_location: "~/.zsh/functions"
   mise_task_style: included_files     # included_files | inline | toml_tasks
   credential_pattern: multi_tenant    # multi_tenant | single_env | keychain_only
+
+# Your Rex layout preferences. Attache follows these over its default convention.
+rex:
+  layout:
+    session: project                  # one session per project
+    tabs: 1                           # one tab, where cooperating panes stay visible
+    pane: workstream                  # one pane per agent or process
+    pane_label: "role:topic"
+  review_panes:
+    viewer: mdd
+    label: "review:<file>"
 
 versions:
   mise: ""
   tmux: ""
   sesh: ""
   zsh: ""
+  rex: ""                             # from `rex whoami --json`
+  nvim: ""
 
-workflow_patterns:
+workflow_patterns: {}
   # Populated by agent during sessions or via /workflow-discover
   # Each entry tracks a repeated command sequence and its graduation status.
   #
@@ -31,7 +54,7 @@ workflow_patterns:
   #   suggested_graduation: "mise_task"    # function | mise_task | sesh_template
   #   status: observed                     # observed | suggested | graduated
 
-tool_preferences:
+tool_preferences: {}
   # Frecency data from /workflow-discover history analysis.
   # Tracks which tools the user actively uses and what for.
   #
