@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-12-13
+last_verified: 2026-12-24
 status: draft
 ---
 
@@ -11,6 +11,34 @@ and reach it, and what must come back. Evidence for the channel order: local-inf
 terminal-guru `environment-composition/references/rex_composition.md` § Orchestrating agents in Rex panes;
 tmux and Pi in `commands/team-spawn.md` and `scripts/pi_team.sh`. Vault work also follows the archivist's
 storage policy (`plugins/archivist/docs/reference/agent-contracts.md`).
+
+## Quick card: how agents address each other
+
+Words and layout (terminal-guru `rex_composition.md` § Words and layout owns the commands):
+
+| App | Rex CLI | Holds | Named |
+|---|---|---|---|
+| session | `session` | one project | by the lead only, 2-4 hyphenated words |
+| tab | `window` | one view: the panes that cooperate, all visible | by the lead only: `main`, `servers` |
+| pane | `block` | one workstream (agent or process) | `role:topic`: `lead:attache`, `builder:editor-dev`, `review:plan.md`, `logs:api` |
+
+- **Names:** a worker's name is its pane label, its folder `<scratchpad>/agents/<role-topic>/` and its
+  spawn name. A worker labels only its own pane and never renames the session or a tab, even when Rex's
+  session-start hook asks it to.
+- **Channels, best first:**
+
+  | From → to | Channel |
+  |---|---|
+  | lead → subagent | SendMessage |
+  | lead → pane worker | append to its `inbox.md` (it rereads between jobs and before each commit); typing into its pane is the fallback |
+  | worker → lead | `report.txt` (the completion signal; a message is a bonus). Never type into the lead's pane |
+  | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
+  | lead → user | OmniFocus (`Your Review 👀` task) plus a review pane; chat for the round report |
+
+- **Review panes:** a document that needs the user's review opens in `mdd <file>` in a `review:<file>`
+  pane beside the work (mdd reloads on save). Its `Your Review 👀` task names the pane and links the file.
+- **Close:** `spawn-worker close <name>` for builders, then close any `review:` or `logs:` pane that is
+  done. At round end, list what still runs and why.
 
 ## Pick the worker
 
@@ -68,6 +96,8 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
 - for vault work, no shell inside the vault folder (no `cd`, no interpreter or `sed`/`cut` on its files, even
   read-only; the archivist guard asks the user to confirm each). Read with Read/Grep or a standalone
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
+- the naming rule: label only your own pane; never rename the session or a tab (Rex's session-start hook asks
+  every Claude to; a worker sits in the lead's session);
 - the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
   and before each commit, and the report contract below;
 - for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a

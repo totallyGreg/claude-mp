@@ -179,6 +179,8 @@ Work through a project one verified round at a time:
     outcome in different words become one task, the other's facts folded in as a line, then dropped (the
     guard confirms). Related tasks that ship separately go into the same action group.
   - *File:* a new task goes into the action group it belongs to, never loose at the project's end.
+  - *Order:* never number titles (`1. …`) to show sequence: make the project or group sequential; its
+    position is the order, and the user reorders by dragging.
   Report each split, merge and move with links.
 - **The task note is a brief**, always the same template: Outcome, Done when, Not in scope, State, Next
   action, Response, Then, Verify, Source. The order reads from understanding to action. `Then:` is the step
@@ -263,7 +265,7 @@ the user asked for without asking again; confirm a write they didn't ask for.
 
 ## Subagents and teammates
 
-Follow `${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
+Follow `${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md` (its Quick card first: names, layout, channels): pick the worker, reach it by the best channel first, brief it
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
 - Start a Claude builder in a Rex pane with `${CLAUDE_PLUGIN_ROOT}/scripts/spawn-worker spawn <name>
