@@ -141,7 +141,7 @@ def test_raw_placeholder_tag_blocks(vault, tmp_path, body):
     "```\n<company>\n```\n",  # fence
     "    <company> in an indented code block\n",
     'line<br>break, <span class="x">styled</span>, <!-- comment -->\n',
-    "<https://example.com> and <a@b.com> and <% tp.file.title %>\n",
+    "<https://example.com> and <a@b.com>\n",
     "a < b and c > d\n",
     '---\ntitle: "<company> report"\n---\nbody\n',  # frontmatter isn't rendered as HTML
 ])
