@@ -1286,7 +1286,8 @@ function dumpDatabase(args: OfoArgs): OfoResult {
       folder: p.parentFolder ? p.parentFolder.name : null,
       flagged: p.flagged,
       dueDate: p.dueDate ? p.dueDate.toISOString() : null,
-      taskCount: p.flattenedTasks.length
+      taskCount: p.flattenedTasks.length,
+      sequential: p.sequential
     });
   });
 

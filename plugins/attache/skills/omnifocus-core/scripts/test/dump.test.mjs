@@ -42,3 +42,14 @@ test('CLI: flags become the payload; a bad --limit is refused', () => {
   assert.equal(bad.payload, null);
   assert.match(bad.out, /--limit/);
 });
+
+test('project rows carry sequential, as ofo info does', () => {
+  const proj = (i, sequential) => ({ id: { primaryKey: 'p' + i }, name: 'P' + i, parentFolder: null, flagged: false, dueDate: null,
+    flattenedTasks: [], sequential, status: 'Active' });
+  const { dispatch } = loadCore({
+    flattenedTasks: [], flattenedProjects: [proj(1, true), proj(2, false)], Perspective: { Custom: { all: [] } },
+    Task: { Status: { Completed: 'Completed', Dropped: 'Dropped' } }, Project: { Status: { Active: 'Active' } },
+  });
+  const r = dispatch({ action: 'ofo-dump' });
+  assert.deepEqual(r.projects.map((p) => p.sequential), [true, false]);
+});

@@ -1182,7 +1182,8 @@ Commands:
   perspective set [options]         Set filter rules on a perspective
   dump [--notes] [--limit N]        Full database snapshot (active tasks, projects, perspectives) as JSON
                                     All active tasks by default; --notes adds each task's note; --limit N cuts the
-                                    task list and then truncated: true and totalTasks say so
+                                    task list and then truncated: true and totalTasks say so.
+                                    Project rows carry sequential (boolean), as ofo info does
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);

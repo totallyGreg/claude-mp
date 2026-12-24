@@ -1443,7 +1443,8 @@ function dumpDatabase(args) {
             folder: p.parentFolder ? p.parentFolder.name : null,
             flagged: p.flagged,
             dueDate: p.dueDate ? p.dueDate.toISOString() : null,
-            taskCount: p.flattenedTasks.length
+            taskCount: p.flattenedTasks.length,
+            sequential: p.sequential
         });
     });
     const perspectiveNames = Perspective.Custom.all.map(function (p) {
