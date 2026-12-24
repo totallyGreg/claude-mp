@@ -15,7 +15,7 @@ import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } fro
 import { flaggedProjects } from './flagged-projects.js';
 import { takeShapeFlags, shapeResult, helpFor, doneWhen, nextTask } from './shape.js';
 import { canonical, sinceWord } from './verbs.js';
-import { transport, transportName, buildDispatchScript, buildInlineScript } from './ofo-transport.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { pluginDirCandidates, installedCopies, attacheCopies, ofoCoreCopies, readCopy, bundleProblems, readManifest, installPlan, runInstall } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection } from './eod.js';
@@ -90,6 +90,8 @@ const DEPLOY_HINT = 'Install the matching Attache bundle: run `ofo bundle instal
 let SHAPE = null;
 /** Timeout for this run's OmniFocus calls: --timeout S, else 60 s for the verbs that read a lot, else the channel's 15 s. */
 let TIMEOUT_MS;
+/** True when this run changes data: a timeout then means the write may still land (exit 75). Set from argv. */
+let WRITE_CALL = false;
 const HEAVY_VERBS = new Set(['tagged', 'list', 'dump', 'search', 'perspective', 'projects', 'completed', 'dropped', 'next', 'similar']);
 /** Write a verb's JSON result, shaped when --fields/--brief/--only-* were given. */
 function emit(result) {
@@ -138,11 +140,12 @@ function sendAction(stub, argJson, timeoutMs) {
             argJson,
             returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
             ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            write: WRITE_CALL,
         });
     }
     catch (e) {
         process.stdout.write(JSON.stringify({ success: false, error: e instanceof Error ? e.message : String(e) }));
-        process.exit(1);
+        process.exit(e instanceof TransportTimeout && e.write ? EXIT_OUTCOME_UNKNOWN : 1);
     }
 }
 // --- Commands ---
@@ -1585,6 +1588,11 @@ Update options:
                             repeat uses DeferDate when the task has no due date)
   --catch-up | --no-catch-up  Skip missed occurrences when resolving
 
+Exit codes:
+  0 ok; 1 error; 75 a write (create, update, move, complete, drop, delete, tag, project create/update)
+  got no answer from OmniFocus in time: the outcome is unknown, the write may still land.
+  Run ofo search before retrying. Reads that time out exit 1.
+
 Stdin support (create):
   echo "Task name" | ofo create              Plain text: first line = name, rest = note
   echo '{"name":"X"}' | ofo create           JSON object with task fields
@@ -2509,6 +2517,7 @@ if (command !== 'ai-check') { // ai-check has its own --timeout
     else if (HEAVY_VERBS.has(command))
         TIMEOUT_MS = 60_000;
 }
+WRITE_CALL = isWriteCall(command, commandArgs);
 if (command === '--version' || command === '-V') {
     process.stdout.write(`ofo ${VERSION} (TypeScript plugin library architecture)\n`);
     process.exit(0);
