@@ -57,7 +57,7 @@ submit() {
   [[ "$output" == *"omnifocus:///task/abc123"* ]]
   [ ! -d "$REPORTS" ] || [ -z "$(ls -A "$REPORTS")" ]
   grep -qx -- "--tags" "$ARGS_LOG"
-  grep -qx "Feedback🔊" "$ARGS_LOG"
+  grep -qx "j_gDAEr_mYJ" "$ARGS_LOG"   # the tag goes by ID
   grep -qx "Docs lie about flags" "$ARGS_LOG"   # --name value
   grep -q '^Subject: foundry · wtf' "$ARGS_LOG"  # note leads with the subject
 }

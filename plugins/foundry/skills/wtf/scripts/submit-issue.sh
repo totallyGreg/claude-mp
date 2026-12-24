@@ -1,7 +1,7 @@
 #!/bin/bash
 # submit-issue.sh — File a friction report.
 #
-# Primary: one OmniFocus task (tag Feedback🔊; in the project whose note has a
+# Primary: one OmniFocus task (tag Feedback🔊, ID j_gDAEr_mYJ; in the project whose note has a
 # `Feedback: <owner>` or `Feedback: *` line, else the Inbox) via the optional ofo CLI,
 # so every Mac sees it. Fallback (no ofo, or the create fails/times out): a file
 # in ~/.claude/agent-issues/reports/ with a `fallback: <reason>` frontmatter
@@ -122,7 +122,7 @@ if [[ -n "$ofo" ]]; then
   wtf_ofo_dump "$ofo" && wtf_project_for "$(wtf_owner "$note")"
   if wtf_ofo_create "$ofo" "$description" "$note" "${WTF_PROJECT_ID:-}"; then
     where="${WTF_PROJECT_NAME:+ in project ${WTF_PROJECT_NAME}}"
-    echo "Friction report filed in OmniFocus${where}: omnifocus:///task/${WTF_TASK_ID} (task ${WTF_TASK_ID}, tag ${WTF_TAG})"
+    echo "Friction report filed in OmniFocus${where}: omnifocus:///task/${WTF_TASK_ID} (task ${WTF_TASK_ID}, tag ${WTF_TAG_LABEL})"
     exit 0
   fi
   reason="$WTF_REASON"

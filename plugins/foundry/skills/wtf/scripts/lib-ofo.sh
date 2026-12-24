@@ -5,7 +5,9 @@
 #
 # Env: OFO (path to ofo, else `command -v ofo`, else the installed attache plugin's bin/ofo), WTF_OFO_TIMEOUT (seconds, default 30)
 
-WTF_TAG="Feedback🔊"
+# The Feedback🔊 tag by ID: names change, IDs do not. WTF_TAG_LABEL is for human-facing messages only.
+WTF_TAG="j_gDAEr_mYJ"
+WTF_TAG_LABEL="Feedback🔊"
 
 # Prints the ofo path, or nothing when ofo is unavailable.
 wtf_find_ofo() {
