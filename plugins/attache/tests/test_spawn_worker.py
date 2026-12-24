@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -104,6 +105,109 @@ class SpawnWorkerTest(unittest.TestCase):
         code, out = self.run_sw("close", "w2", "--agents-dir", str(self.agents))
         self.assertEqual(code, 0)
         self.assertTrue(out["session"].endswith(metas["w2"]["session"] + ".jsonl"))
+
+
+class SendTest(unittest.TestCase):
+    """spawn-worker send: the stand-in rex shows what was typed, unless DEAF makes it show nothing."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.log = self.root / "rex.log"
+        self.screen = self.root / "screen"
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        for name, body in {
+            "rex": 'echo "$@" >> "{log}"\n'
+                   'case "$1" in\n'
+                   '  block) for last; do :; done; test "$last" != ghost ;;\n'
+                   '  send) for last; do :; done; echo "$last" >> "{screen}" ;;\n'
+                   '  capture) test -n "$DEAF" || fold -w 7 "{screen}" ;;\n'
+                   'esac\n',
+            "pbcopy": 'cat > "{clip}"\n',
+        }.items():
+            f = bin_dir / name
+            f.write_text("#!/bin/sh\n" + body.format(
+                log=self.log, screen=self.screen, clip=self.root / "clip"))
+            f.chmod(0o755)
+        self.env = dict(os.environ, SPAWN_WORKER_REX=str(bin_dir / "rex"), SPAWN_WORKER_WAIT="0",
+                        TMPDIR=str(self.root), PATH="%s:/usr/bin:/bin" % bin_dir,
+                        ATTACHE_AGENTS_DIR=str(self.root / "agents"))
+        self.env.pop("DEAF", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def send(self, *args, payload="# Goal\nsecret payload\n"):
+        r = subprocess.run([sys.executable, str(SCRIPT), "send", *args], input=payload,
+                           capture_output=True, text=True, env=self.env)
+        return r.returncode, json.loads(r.stdout)
+
+    def calls(self, verb):
+        if not self.log.exists():
+            return []
+        return [l for l in self.log.read_text().splitlines() if l.split()[0] == verb]
+
+    def mode(self, path):
+        return stat.S_IMODE(os.stat(path).st_mode)
+
+    def test_block_gets_a_private_file_and_one_pointer_then_enter(self):
+        code, out = self.send("builder:x", "--from", "attache")
+        self.assertEqual((code, out["attempts"]), (0, 1))
+        self.assertEqual(Path(out["file"]).read_text(), "# Goal\nsecret payload\n")
+        self.assertEqual(self.mode(out["file"]), 0o600)
+        self.assertEqual(len(self.calls("send")), 1)
+        self.assertIn(out["file"], self.calls("send")[0])
+        self.assertEqual(self.calls("send-key"), ["send-key -b builder:x enter"])
+        self.assertNotIn("secret payload", self.log.read_text())
+
+    def test_full_block_id_reaches_another_session(self):
+        block = "block:01a2aa4e-f48f-7ed4-8e88-e480204bb5e1"
+        code, _ = self.send(block)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls("send-key"), ["send-key -s %s -b %s enter" % (block, block)])
+        self.assertIn("block inspect -s %s %s" % (block, block), self.calls("block"))
+
+    def test_worker_name_appends_to_its_inbox(self):
+        d = self.root / "agents" / "w1"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text('{"block": "block:abc-123"}')
+        (d / "inbox.md").write_text("earlier\n")
+        code, out = self.send("w1")
+        self.assertEqual((code, out["block"]), (0, "block:abc-123"))
+        inbox = (d / "inbox.md").read_text()
+        self.assertTrue(inbox.startswith("earlier\n"))
+        self.assertIn("secret payload", inbox)
+        self.assertIn(str(d / "inbox.md"), self.calls("send")[0])
+
+    def test_unseen_pointer_is_resent_once_then_reported(self):
+        self.env["DEAF"] = "1"
+        code, out = self.send("builder:x")
+        self.assertEqual(code, 1)
+        self.assertEqual(len(self.calls("send")), 2)
+        self.assertIn("payload is in", out["error"])
+
+    def test_unknown_block_sends_nothing(self):
+        code, _ = self.send("ghost")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.calls("send"), [])
+
+    def test_clipboard_and_file(self):
+        code, out = self.send("--clipboard")
+        self.assertEqual((code, out["clipboard"]), (0, "pbcopy"))
+        self.assertEqual((self.root / "clip").read_text(), "# Goal\nsecret payload\n")
+        target = self.root / "a handoff.md"
+        target.write_text("old and much longer content than the new payload\n" * 3)
+        target.chmod(0o644)
+        code, _ = self.send("--file", str(target))
+        self.assertEqual(code, 0)
+        self.assertEqual(target.read_text(), "# Goal\nsecret payload\n")
+        self.assertEqual(self.mode(target), 0o600)
+
+    def test_needs_one_destination_and_a_payload(self):
+        self.assertEqual(self.send()[0], 1)
+        self.assertEqual(self.send("x", "--clipboard")[0], 1)
+        self.assertEqual(self.send("--clipboard", payload=" \n")[0], 1)
 
 
 class SlugTest(unittest.TestCase):

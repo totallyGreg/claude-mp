@@ -31,6 +31,7 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
   |---|---|
   | lead → subagent | SendMessage |
   | lead → pane worker | append to its `inbox.md` (it rereads between jobs and before each commit); typing into its pane is the fallback |
+  | any → an already-running agent | `/handoff`: SendMessage, else a payload file and one pointer line, else clipboard |
   | worker → lead | `report.txt` (the completion signal; a message is a bonus). Never type into the lead's pane |
   | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
   | lead → user | OmniFocus (`Your Review 👀` task) plus a review pane; chat for the round report |
@@ -103,6 +104,26 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
 - for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a
   screenshot or the live pane, not tests or text captures) before reporting done;
 - in a shared worktree: commit only your own paths (`git commit -- <paths>`; a new file needs `git add <file>` first, since `--` skips untracked files).
+
+### Brief to a running agent (handoff)
+
+The same brief, for an agent that already runs (`/handoff`), so it picks up without asking what is going on:
+
+| Section | Holds |
+|---|---|
+| Goal | one sentence: what the receiver does or continues |
+| Current state | 5-15 bullets: done, in flight, blocked |
+| Decisions made | the choice and each rejected alternative, with why |
+| Next steps | an ordered list, first action first |
+| Additional context (optional) | commands to inspect state, links, open questions |
+
+Section guidance: [`handoff-payload.md`](handoff-payload.md). Deliver by the first that applies:
+
+1. **Subagent or teammate:** SendMessage, the payload as the message.
+2. **Agent in a Rex pane:** `scripts/spawn-worker send TARGET`: the payload goes to its `inbox.md` (spawned
+   workers) or a mode-600 file, one pointer line is typed into the pane, and `rex capture -b <label> --trim`
+   confirms it (one resend, then report). Check first that the pane runs Claude.
+3. **Anything else:** `send --clipboard` or `send --file PATH`, for the user to paste. There is no tmux transport.
 
 ## The report contract
 
