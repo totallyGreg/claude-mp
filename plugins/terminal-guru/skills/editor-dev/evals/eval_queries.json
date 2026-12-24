@@ -1,0 +1,86 @@
+[
+  {
+    "query": "rename the function agents_dir to resolve_agents_dir across this repo, but leave the argparse attribute with the same name alone",
+    "should_trigger": true
+  },
+  {
+    "query": "use the language server in neovim to rename this symbol everywhere",
+    "should_trigger": true
+  },
+  {
+    "query": "replace report.txt with result.txt only inside string literals, not in the docstrings",
+    "should_trigger": true
+  },
+  {
+    "query": "do a treesitter-scoped edit that changes TODO only in comments",
+    "should_trigger": true
+  },
+  {
+    "query": "can you script neovim headless to make this refactor?",
+    "should_trigger": true
+  },
+  {
+    "query": "use vim to rename the Lua method M.watch without touching opts.watch",
+    "should_trigger": true
+  },
+  {
+    "query": "my nvim --headless command exited 0 but nothing changed in the file, why?",
+    "should_trigger": true
+  },
+  {
+    "query": "add a plugin to my LazyVim setup the right way",
+    "should_trigger": true
+  },
+  {
+    "query": "change the conform formatter for shell files in my neovim config",
+    "should_trigger": true
+  },
+  {
+    "query": "set up a Mason language server for kdl in nvim",
+    "should_trigger": true
+  },
+  {
+    "query": "I want a new keymap in nvim that previews markdown in a split",
+    "should_trigger": true
+  },
+  {
+    "query": "create a zsh function that renames all my screenshot files",
+    "should_trigger": false
+  },
+  {
+    "query": "my zsh completions are not working after adding a function to fpath",
+    "should_trigger": false
+  },
+  {
+    "query": "theme lazygit to match my terminal",
+    "should_trigger": false
+  },
+  {
+    "query": "configure fzf preview bindings so I can open the selected file",
+    "should_trigger": false
+  },
+  {
+    "query": "colors look wrong inside nvim under tmux, TERM seems off",
+    "should_trigger": false
+  },
+  {
+    "query": "add a tmux plugin and bind a key to split the pane",
+    "should_trigger": false
+  },
+  {
+    "query": "rename my notes in the Obsidian vault and fix the wikilinks",
+    "should_trigger": false
+  },
+  {
+    "query": "write a mise task that runs the linter before tests",
+    "should_trigger": false
+  },
+  {
+    "query": "replace the old hostname with the new one in all these YAML files with sed",
+    "should_trigger": false
+  },
+  {
+    "query": "fix the failing test in the payment module",
+    "should_trigger": false
+  }
+]
