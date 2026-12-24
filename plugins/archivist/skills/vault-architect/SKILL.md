@@ -14,7 +14,7 @@ description: >
 license: MIT
 compatibility: Requires python3 and uv for script execution
 metadata:
-  version: "1.19.0"
+  version: "1.19.1"
   plugin: "archivist"
   stage: "3"
 ---
@@ -145,6 +145,17 @@ Every healthy collection has five parts: the folder, a folder note (`Folder/Fold
 Each vault should maintain a System Guide documenting: folder structure, metadata schema, template inventory, Bases queries, conventions, and migration history.
 
 - **Notation Conventions** — the notation choice used in this vault's new templates (see Design Principles). Record the chosen markers here so future template work is consistent. Plugin dependencies (e.g., Tasks plugin for extended task states) belong on this line.
+
+## Clipper and tool-note templates: read first
+
+Before building or changing a Web Clipper template or a tool-note template, read these vault notes (`obsidian vault=<vault_name> read path="<path>"`). They are the source of truth; this skill points to them and copies nothing.
+
+- `700 Notes/Tools/Obsidian Web Clipper.md`: the central clipper reference and its **Clipper design checklist** (defuddle survey, page survey, fact map in the template's 912 note, build, knap test, browser test, re-import list, Tool Capture). Follow the checklist for any clipper template.
+- `700 Notes/Tools/Templater.md`: Templater know-how (folder templates need an empty body; user scripts load at startup).
+- `900 📐Templates/910 File Templates/912 Clipping Templates/`: one note per clipper (JSON, import steps, Changes, Fact map).
+- `900 📐Templates/910 File Templates/918 Snippet Templates/Tool Note Sections.md`: the tool-note section library (include/detect/place rules) that `toolNoteFactory.js` reads.
+- `700 Notes/Workflows/Tool Capture.md`: the end-to-end capture flow.
+- The `defuddle` and `knap` skills from the obsidian-skills plugin (page survey and template test).
 
 ## Workflows
 

@@ -15,7 +15,7 @@ description: >
   Do NOT use for creating new templates, schemas, Bases queries, or vault structures
   (use vault-architect for those).
 metadata:
-  version: "1.25.0"
+  version: "1.25.1"
   plugin: "archivist"
   stage: "3"
 license: MIT
@@ -25,6 +25,16 @@ compatibility: Requires python3.11+ and uv for script execution. Obsidian CLI 1.
 # Vault Curator
 
 Curate and evolve vault content through pattern detection, metadata intelligence, consolidation, discovery, and visualization. Principles: evolve gradually (test on small batches), validate before executing (dry-run first), checkpoint with git before operations, discover existing patterns before suggesting changes.
+
+## Obsidian rendering traps
+
+`vault-write` lints for these and refuses the write; avoid them in the first place.
+
+- For callout, embed and property syntax, use the `obsidian-markdown` skill (obsidian-skills plugin).
+- A callout line is `> ` then the content; a list item is `> - `. Never 4 or more spaces (or a tab) after `>`: it renders as a code block and breaks the callout below it.
+- Never write the Templater opener, backtick-equals (inline Dataview) or a `dataview`/`dataviewjs` fence as literal text outside a fenced block. Spell them out ("the Templater opener", "backtick-equals").
+- Keep backticks balanced on every line; a double-backtick span must not hold a backtick-equals.
+- After a write, read the note back and check that none of these tokens sits outside a fence.
 
 ## Scope Selection
 

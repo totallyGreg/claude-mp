@@ -619,8 +619,20 @@ def frontmatter_errors(lines: list[str]) -> list[str]:
     return errors
 
 
-def lint(text: str, names: set[str] | None = None, self_name: str | None = None) -> tuple[list[str], list[str]]:
-    """Errors block a write; warnings don't. `names` (from vault_names) enables wikilink checks."""
+TEMPLATE_ZONE = "900 📐Templates/"
+# A callout/blockquote line (`>` markers, one optional space each) whose content then starts with 4+ spaces or a tab.
+QUOTE_INDENT_RE = re.compile(r"^ {0,3}(?:> ?)+(?: {4,}|\t)\S")
+TEMPLATER_OPEN = "<" + "%"  # spelled in two parts so this file never holds the opener literally
+
+
+def in_template_zone(rel: str | None) -> bool:
+    return bool(rel) and nfc(rel).startswith(TEMPLATE_ZONE)
+
+
+def lint(text: str, names: set[str] | None = None, self_name: str | None = None,
+         rel: str | None = None) -> tuple[list[str], list[str]]:
+    """Errors block a write; warnings don't. `names` (from vault_names) enables wikilink checks;
+    `rel` (the note's vault-relative path) exempts template notes from the Templater/Dataview checks."""
     errors, warnings = [], []
     lines = text.splitlines()
     errors += frontmatter_errors(lines)
@@ -643,8 +655,22 @@ def lint(text: str, names: set[str] | None = None, self_name: str | None = None)
             for m in RAW_TAG_RE.finditer(INLINE_CODE_RE.sub("", line)):
                 if m.group(1).lower() not in HTML_TAGS:
                     errors.append(f"line {i + 1}: {m.group(0)} renders as an HTML tag and disappears; wrap it in backticks")
+        if i > fm_end:
+            if QUOTE_INDENT_RE.match(line):
+                errors.append(f"line {i + 1}: callout or quote line indented 4+ spaces (or a tab) after `>` renders as a code block; "
+                              "use `> - ` for a list item and `> ` then the text")
+            rest = INLINE_CODE_RE.sub("", line)
+            if rest.count("`") % 2:
+                errors.append(f"line {i + 1}: unbalanced backticks; Obsidian renders the rest of the callout or paragraph wrongly")
+            if not in_template_zone(rel) and TEMPLATER_OPEN in line:
+                errors.append(f"line {i + 1}: Templater opener outside {TEMPLATE_ZONE}; Templater can run it. Spell it out instead of writing it literally")
         for m in INLINE_CODE_RE.finditer(line):
             body = m.group(2).strip()
+            if i > fm_end:
+                if len(m.group(1)) == 2 and ("`=" in m.group(2) or TEMPLATER_OPEN in m.group(2)):
+                    errors.append(f"line {i + 1}: unbalanced backticks: a double-backtick span holds a backtick-equals or the Templater opener: {m.group(0)[:60]}")
+                if body.startswith("=") and not body.startswith("$=") and not in_template_zone(rel):
+                    warnings.append(f"line {i + 1}: inline code starting with `=` renders as a Dataview query; spell it out if you meant literal text: {m.group(0)[:60]}")
             # `= expr` is inline DQL (read-only) and allowed; `$= js` is DataviewJS and runs JavaScript
             if body.startswith("$="):
                 errors.append(f"line {i + 1}: inline code starts with `$=`; Dataview will run it as JavaScript (DataviewJS): {m.group(0)[:60]}")
@@ -669,7 +695,7 @@ def check_content(rel: str, old: str, new: str, root: Path | None) -> tuple[list
     """Markdown lint for notes; canvases must be valid JSON; other files pass through."""
     suffix = PurePosixPath(rel).suffix.lower()
     if suffix == ".md":
-        return introduced(old, new, root, PurePosixPath(rel).stem)
+        return introduced(old, new, root, PurePosixPath(rel).stem, rel)
     if suffix == ".canvas":
         try:
             json.loads(new)
@@ -678,11 +704,12 @@ def check_content(rel: str, old: str, new: str, root: Path | None) -> tuple[list
     return [], []
 
 
-def introduced(old: str, new: str, root: Path | None, self_name: str | None) -> tuple[list[str], list[str]]:
+def introduced(old: str, new: str, root: Path | None, self_name: str | None,
+               rel: str | None = None) -> tuple[list[str], list[str]]:
     """Lint findings in `new` that `old` didn't already have, so pre-existing issues don't block edits."""
     names = vault_names(root) if root else None
-    old_e, old_w = lint(old, names, self_name) if old else ([], [])
-    new_e, new_w = lint(new, names, self_name)
+    old_e, old_w = lint(old, names, self_name, rel) if old else ([], [])
+    new_e, new_w = lint(new, names, self_name, rel)
 
     def fresh(new_list, old_list):
         budget: dict[str, int] = {}
@@ -1142,15 +1169,16 @@ def cmd_stat(args) -> dict:
 
 def cmd_check(args) -> dict:
     text = Path(args.file).expanduser().read_text(encoding="utf-8")
-    root, self_name = None, None
+    root, self_name, rel = None, None, None
     try:
         cfg = load_config()
         root = cfg["root"]
         if args.as_note:
-            self_name = PurePosixPath(resolve_note(cfg, args.as_note)[1]).stem
+            rel = resolve_note(cfg, args.as_note)[1]
+            self_name = PurePosixPath(rel).stem
     except Refused:
         pass
-    errors, warnings = lint(text, vault_names(root) if root else None, self_name)
+    errors, warnings = lint(text, vault_names(root) if root else None, self_name, rel)
     if errors:
         raise LintFailed(errors, warnings)
     return {"ok": True, "action": "check", "errors": [], "warnings": warnings}
