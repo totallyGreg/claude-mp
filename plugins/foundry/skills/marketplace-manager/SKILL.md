@@ -20,7 +20,7 @@ metadata:
   progressive: 100
   overall: 100
   last_evaluated: 2026-03-26
-  version: "5.3.1"
+  version: "5.4.0"
   author: J. Greg Williams
 compatibility: Requires git repository with .claude-plugin/marketplace.json
 
@@ -49,7 +49,7 @@ Bump in the first commit that touches a plugin; later commits on the branch pass
 
 ### Renames
 
-When the repo has a `.stale-names.json`, a plugin, skill or agent name that exists at the base but is gone now must be listed in its `names`, so the stale-names check counts leftover mentions. `--fix` adds the entry (`"old": "new <kind>"` when one new name of that kind appeared, otherwise `"removed <kind>"`); check the value and stage the file. For an agent with a vault note, also ask the archivist to add `formerly:` there.
+When the repo has a `.stale-names.json`, a plugin, skill or agent name that exists at the base but is gone now must be listed in its `names`, so the stale-names check counts leftover mentions. `--fix` adds the entry (`"old": "new <kind>"` when one new name of that kind appeared, otherwise `"removed <kind>"`); check the value and stage the file. For an agent with a vault note, also ask the archivist to add `formerly:` there. A name removed on purpose whose word stays in ordinary use (e.g. `handoff`) goes in `retired` instead: known, never counted as a stale mention.
 
 ## Architecture
 
