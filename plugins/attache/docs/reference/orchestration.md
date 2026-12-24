@@ -36,8 +36,9 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
   | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
   | lead → user | OmniFocus (`Your Review 👀` task) plus a review pane; chat for the round report |
 
-- **Review panes:** a document that needs the user's review opens in `mdd <file>` in a `review:<file>`
-  pane beside the work (mdd reloads on save). Its `Your Review 👀` task names the pane and links the file.
+- **Review panes:** a document the user can review now opens in a `review:<file>` pane beside the work,
+  not a task: `mdd <file>` for prose markdown (reloads on save), `nvim -R <file>` for YAML, TOML or
+  front-matter-heavy files (mdd shows nested values empty). A `Your Review 👀` task only when the review can wait.
 - **Preferences:** the user's terminal-guru profile (`rex:` section, read with `yq --front-matter=extract '.rex'`)
   overrides this convention. When the user corrects a Rex habit, update that section in the same round.
 - **Close:** `spawn-worker close <name>` for builders, then close any `review:` or `logs:` pane that is
