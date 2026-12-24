@@ -1,7 +1,7 @@
 #!/bin/bash
 # submit-issue.sh — File a friction report.
 #
-# Primary: one OmniFocus task (tag Feedback🔊, ID j_gDAEr_mYJ; in the project whose note has a
+# Primary: one OmniFocus task (tag Feedback🔊, role @feedback; in the project whose note has a
 # `Feedback: <owner>` or `Feedback: *` line, else the Inbox) via the optional ofo CLI,
 # so every Mac sees it. Fallback (no ofo, or the create fails/times out): a file
 # in ~/.claude/agent-issues/reports/ with a `fallback: <reason>` frontmatter

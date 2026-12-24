@@ -2,7 +2,7 @@
 # import-reports.sh — Move local friction reports into OmniFocus.
 #
 # Each file in ~/.claude/agent-issues/reports/ becomes one OmniFocus task
-# (name = the report's one-line description, tag Feedback🔊 (ID j_gDAEr_mYJ), in the project whose note has a `Feedback: <owner>` or `Feedback: *` line, else the Inbox, note = labelled
+# (name = the report's one-line description, tag Feedback🔊 (role @feedback), in the project whose note has a `Feedback: <owner>` or `Feedback: *` line, else the Inbox, note = labelled
 # sections built by wtf_note.py: Subject, Type, What happened, …, Source).
 # A file is deleted only after its task was created; a failed create keeps the file and the run continues.
 #

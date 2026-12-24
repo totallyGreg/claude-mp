@@ -5,8 +5,9 @@
 #
 # Env: OFO (path to ofo, else `command -v ofo`, else the installed attache plugin's bin/ofo), WTF_OFO_TIMEOUT (seconds, default 30)
 
-# The Feedback🔊 tag by ID: names change, IDs do not. WTF_TAG_LABEL is for human-facing messages only.
-WTF_TAG="j_gDAEr_mYJ"
+# The tag is a role: ofo swaps @feedback for the tag ID in the user's System Map (conventions.feedbackTag).
+# Tag IDs belong to one OmniFocus database, so none is written here. WTF_TAG_LABEL is for human-facing messages only.
+WTF_TAG="${WTF_TAG:-@feedback}"
 WTF_TAG_LABEL="Feedback🔊"
 
 # Prints the ofo path, or nothing when ofo is unavailable.
@@ -45,7 +46,7 @@ except Exception:
 _wtf_run() {
   local out="$1" pid ticks i rc
   shift
-  "$@" >"$out" 2>/dev/null </dev/null &
+  "$@" >"$out" 2>"$out.err" </dev/null &
   pid=$!
   ticks=$(awk -v t="${WTF_OFO_TIMEOUT:-30}" 'BEGIN{print int(t*10)}')
   for ((i = 0; i < ticks; i++)); do
@@ -57,12 +58,20 @@ _wtf_run() {
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
     WTF_REASON="ofo timed out after ${WTF_OFO_TIMEOUT:-30}s"
+    rm -f "$out.err"
     return 1
   fi
   wait "$pid"; rc=$?
   if (( rc != 0 )); then
-    WTF_REASON="ofo exited $rc"; return 1
+    WTF_REASON="ofo exited $rc"
+    # An unset tag role: name the fix, the report still lands in the local file.
+    if grep -q 'System Map has no feedbackTag' "$out.err" 2>/dev/null; then
+      WTF_REASON="$WTF_REASON: the System Map has no Feedback tag; run: ofo system-map --set feedbackTag=<tag id, link or name>"
+    fi
+    rm -f "$out.err"
+    return 1
   fi
+  rm -f "$out.err"
   return 0
 }
 

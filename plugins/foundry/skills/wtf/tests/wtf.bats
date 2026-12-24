@@ -57,7 +57,7 @@ submit() {
   [[ "$output" == *"omnifocus:///task/abc123"* ]]
   [ ! -d "$REPORTS" ] || [ -z "$(ls -A "$REPORTS")" ]
   grep -qx -- "--tags" "$ARGS_LOG"
-  grep -qx "j_gDAEr_mYJ" "$ARGS_LOG"   # the tag goes by ID
+  grep -qx "@feedback" "$ARGS_LOG"   # the tag goes by role; ofo maps it to the user's tag ID
   grep -qx "Docs lie about flags" "$ARGS_LOG"   # --name value
   grep -q '^Subject: foundry · wtf' "$ARGS_LOG"  # note leads with the subject
 }
@@ -70,6 +70,15 @@ submit() {
   grep -q '^fallback: "ofo not found"' "$f"
   grep -q '^type: skill' "$f"
   grep -q '^No ofo here' "$f"
+}
+
+@test "unset Feedback role: falls back to file and names the fix" {
+  fake_ofo 'echo "{\"success\":false,\"error\":\"System Map has no feedbackTag; run: ofo system-map --set feedbackTag=<tag id, link or name>\"}" >&2; exit 1'
+  submit "Role unset"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"filed locally"* ]]
+  grep -q 'ofo system-map --set feedbackTag=' "$REPORTS"/*.md
+  grep -q '^Role unset' "$REPORTS"/*.md
 }
 
 @test "ofo exits non-zero: falls back to file" {

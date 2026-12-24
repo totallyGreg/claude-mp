@@ -62,10 +62,10 @@ Determine the agent name from `<TARGET>` (the directory name or filename without
 agent_name=$(basename "<TARGET>" .md)
 reports_dir="$HOME/.claude/agent-issues/reports"
 
-# OmniFocus: Feedback🔊 (tag ID j_gDAEr_mYJ) tasks whose note has "Subject: <owner> · <component>" naming it
+# OmniFocus: Feedback🔊 (role @feedback) tasks whose note has "Subject: <owner> · <component>" naming it
 # (substitute the owning plugin for <owner>; search "Subject: <plugin>" for the whole plugin)
 # (search results carry tag names only, so keep the ids that `list tagged` returns for the tag ID)
-fb_ids=$("${OFO:-ofo}" list tagged j_gDAEr_mYJ 2>/dev/null | jq -r '.groups[].tasks[].id')
+fb_ids=$("${OFO:-ofo}" list tagged @feedback 2>/dev/null | jq -r '.groups[].tasks[].id')
 "${OFO:-ofo}" search "Subject: <owner> · $agent_name" 2>/dev/null | jq -r --arg ids "$fb_ids" '($ids | split("\n")) as $fb | .tasks[]? | select(.id as $i | $fb | index($i)) | "\(.id)\t\(.name)"'
 
 # Local folder: reports not yet imported into OmniFocus

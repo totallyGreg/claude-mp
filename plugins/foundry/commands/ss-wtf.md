@@ -56,7 +56,7 @@ If MODE is `list`, show both places:
 1. **OmniFocus** (when `ofo` is available: `$OFO` or `command -v ofo`):
 
 ```bash
-"${OFO:-ofo}" list tagged j_gDAEr_mYJ 2>/dev/null | jq -r '.groups[].tasks[] | "\(.id)\t\(.name)"'
+"${OFO:-ofo}" list tagged @feedback 2>/dev/null | jq -r '.groups[].tasks[] | "\(.id)\t\(.name)"'
 ```
 
 2. **Local folder**, anything not yet imported:
