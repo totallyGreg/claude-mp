@@ -62,13 +62,13 @@ Determine the agent name from `<TARGET>` (the directory name or filename without
 agent_name=$(basename "<TARGET>" .md)
 reports_dir="$HOME/.claude/agent-issues/reports"
 
-# OmniFocus: Feedback🔊 tasks whose name or note mentions the name
-# ofo search matches the name in the task name or note (the report frontmatter)
-"${OFO:-ofo}" search "$agent_name" 2>/dev/null | jq -r '.tasks[]? | select(.tags | index("Feedback🔊")) | "\(.id)\t\(.name)"'
+# OmniFocus: Feedback🔊 tasks whose note has "Subject: <owner> · <component>" naming it
+# (substitute the owning plugin for <owner>; search "Subject: <plugin>" for the whole plugin)
+"${OFO:-ofo}" search "Subject: <owner> · $agent_name" 2>/dev/null | jq -r '.tasks[]? | select(.tags | index("Feedback🔊")) | "\(.id)\t\(.name)"'
 
 # Local folder: reports not yet imported into OmniFocus
 if [[ -d "$reports_dir" ]]; then
-  matches=$(grep -rl "name:.*$agent_name" "$reports_dir"/*.md 2>/dev/null)
+  matches=$(grep -rlE "(name|subject):.*$agent_name" "$reports_dir"/*.md 2>/dev/null)
 fi
 ```
 

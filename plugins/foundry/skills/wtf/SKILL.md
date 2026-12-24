@@ -45,11 +45,14 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 | Arg | Values | Required |
 |-----|--------|----------|
 | `--type` | `skill`, `agent`, `tool`, `workflow` | No (defaults to `unknown`) |
-| `--name` | Plugin-qualified name, e.g. `foundry:skillsmith`, `archivist:archivist` | No |
+| `--name` | `plugin:component` when known, e.g. `attache:ofo`, `foundry:skillsmith`; a bare name is looked up in the installed plugins | No |
 | `--category` | `bad-docs`, `broken-tool`, `misleading-skill`, `missing-prereq`, `auth-failure`, `flaky`, `other` | No (defaults to `other`) |
 | `--description` | One-line friction summary | **Yes** |
+| `--what-happened`, `--expected`, `--impact`, `--fix-ideas` | Optional detail, one section each (What happened defaults to `--description`) | No |
 | `--project` | Current working directory path | No (defaults to `$(pwd)`) |
 | `--session` | Current session ID | No |
+
+The OmniFocus note is labelled text led by `Subject: <owner> · <component>` (resolved from `--name`; `external · <name>` for tools outside any plugin, `unresolved · <name>` otherwise), so `ofo search "Subject: attache"` finds everything about one owner.
 
 ### Identifying the Source
 
@@ -73,8 +76,8 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 
 ## Where Reports Go
 
-1. **OmniFocus first.** If `ofo` is available (`$OFO` or on PATH; foundry does not require attache), the script creates one Inbox task tagged `Feedback🔊`: name = your one-line description, note = the full report. OmniFocus syncs, so every Mac sees it. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
-2. **Local fallback.** With no `ofo`, or if the create fails or exceeds 30 s (`WTF_OFO_TIMEOUT` overrides), the report is written to `~/.claude/agent-issues/reports/` with a `fallback: <reason>` frontmatter field. The `project:` field records where the friction was hit.
+1. **OmniFocus first.** If `ofo` is available (`$OFO` or on PATH; foundry does not require attache), the script creates one Inbox task tagged `Feedback🔊`: name = your one-line description, note = the labelled sections (Subject, Type, What happened, Expected, Impact, Fix ideas, Source). OmniFocus syncs, so every Mac sees it. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
+2. **Local fallback.** With no `ofo`, or if the create fails or exceeds 30 s (`WTF_OFO_TIMEOUT` overrides), the report is written to `~/.claude/agent-issues/reports/` with a `fallback: <reason>` frontmatter field and a `subject:` field; the body uses the same labels. The `project:` field records where the friction was hit.
 3. **Import.** `bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh [--dry-run]` moves local files into OmniFocus, deleting each only after its task exists; failures stay. It prints `moved N, kept M`.
 
 Subagents and builders that must not call `ofo` should put friction in their own report instead of filing it.

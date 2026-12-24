@@ -10,8 +10,11 @@
 # Env: OFO (path to ofo), WTF_OFO_TIMEOUT (seconds, default 30)
 #
 # Usage:
-#   submit-issue.sh --type <type> --name <name> --category <category> \
-#     --description <desc> [--project <path>] [--session <id>]
+#   submit-issue.sh --type <type> --name <plugin:component> --category <category> \
+#     --description <desc> [--what-happened <t>] [--expected <t>] [--impact <t>] \
+#     [--fix-ideas <t>] [--project <path>] [--session <id>]
+#
+# The note is labelled text led by "Subject: <owner> · <component>" (see wtf_note.py).
 #
 # Exit codes:
 #   0 — Report filed successfully
@@ -25,6 +28,10 @@ category=""
 description=""
 project=""
 session=""
+what=""
+expected=""
+impact=""
+fix=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,6 +41,10 @@ while [[ $# -gt 0 ]]; do
     --description) description="$2"; shift 2 ;;
     --project)   project="$2"; shift 2 ;;
     --session)   session="$2"; shift 2 ;;
+    --what-happened) what="$2"; shift 2 ;;
+    --expected)  expected="$2"; shift 2 ;;
+    --impact)    impact="$2"; shift 2 ;;
+    --fix-ideas) fix="$2"; shift 2 ;;
     *)
       echo "Unknown argument: $1" >&2
       exit 1
@@ -60,13 +71,29 @@ fi
 
 timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-# build_report [extra-frontmatter-line]
+# shellcheck source=lib-ofo.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-ofo.sh"
+
+subject="$(wtf_note_py resolve "$name" "$type")"
+machine="$(hostname -s 2>/dev/null)"
+
+# OmniFocus note: labelled sections, "What happened" defaults to the description.
+build_note() {
+  local src="${machine:+$machine, }${project}${session:+, session $session}, ${timestamp}"
+  wtf_note_py note --subject "$subject" --type "$type" --category "$category" \
+    --what "${what:-$description}" --expected "$expected" --impact "$impact" \
+    --fix "$fix" --source "$src"
+}
+
+# Fallback file: frontmatter import-reports.sh parses, then the description and labelled sections.
 build_report() {
   cat <<REPORT
 ---
 type: ${type}
 name: "${name}"
+subject: "${subject}"
 category: ${category}
+machine: "${machine}"
 project: "${project}"
 session: "${session}"
 date: ${timestamp}
@@ -74,16 +101,22 @@ ${1:+$1
 }---
 
 ${description}
+${what:+
+What happened: ${what}
+}${expected:+
+Expected: ${expected}
+}${impact:+
+Impact: ${impact}
+}${fix:+
+Fix ideas: ${fix}
+}
 REPORT
 }
-
-# shellcheck source=lib-ofo.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib-ofo.sh"
 
 reason="ofo not found"
 ofo="$(wtf_find_ofo)"
 if [[ -n "$ofo" ]]; then
-  if wtf_ofo_create "$ofo" "$description" "$(build_report)"; then
+  if wtf_ofo_create "$ofo" "$description" "$(build_note)"; then
     echo "Friction report filed in OmniFocus: omnifocus:///task/${WTF_TASK_ID} (task ${WTF_TASK_ID}, tag ${WTF_TAG})"
     exit 0
   fi

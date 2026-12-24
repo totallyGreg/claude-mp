@@ -72,3 +72,8 @@ wtf_ofo_create() {
   fi
   return 0
 }
+
+# wtf_note_py <args…>: run wtf_note.py (subject resolution, note building, report import).
+wtf_note_py() {
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/wtf_note.py" "$@"
+}

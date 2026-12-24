@@ -22,7 +22,8 @@ If MODE is `file`:
 
 1. **Gather context** from the current conversation (you decide these, do not parse them out of `$ARGUMENTS`):
    - **Type**: `skill`, `agent`, `tool`, or `workflow` — infer from what was active when friction occurred
-   - **Name**: plugin-qualified name (e.g., `foundry:skillsmith`, `archivist:archivist`)
+   - **Name**: `plugin:component` when known (e.g., `attache:ofo`, `foundry:skillsmith`); it becomes the report's `Subject: <owner> · <component>`
+   - **Sections** (optional): `--what-happened`, `--expected`, `--impact`, `--fix-ideas`
    - **Category**: one of `bad-docs`, `broken-tool`, `misleading-skill`, `missing-prereq`, `auth-failure`, `flaky`, `other`
    - **Project**: current working directory (defaults to `$(pwd)` if omitted)
    - **Session**: current session ID (if available)
@@ -35,6 +36,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
   --name "<name>" \
   --category <category> \
   --description "$ARGUMENTS" \
+  [--what-happened "<text>" --expected "<text>" --impact "<text>" --fix-ideas "<text>"] \
   --project "$(pwd)" \
   --session "<session-id>"
 ```
@@ -64,7 +66,7 @@ reports_dir="$HOME/.claude/agent-issues/reports"
 ls "$reports_dir"/*.md 2>/dev/null
 ```
 
-Parse each local file's YAML frontmatter (date, type, name, category, project) and its description body.
+Parse each local file's YAML frontmatter (date, type, name, subject, category, project) and its description body.
 
 Present one markdown table; OmniFocus tasks first, then local files labelled **not yet in OmniFocus; run `import-reports.sh`** (`${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh`):
 

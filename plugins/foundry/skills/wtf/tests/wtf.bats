@@ -11,6 +11,16 @@ setup() {
   export ARGS_LOG="$BATS_TEST_TMPDIR/ofo-args.log"
   export WTF_OFO_TIMEOUT=1
   unset OFO
+  # Fixture of installed plugins (never the real one): attache has bin/ofo, foundry has a skill.
+  P="$BATS_TEST_TMPDIR/plugins"
+  mkdir -p "$P/attache/bin" "$P/attache/skills/omnifocus-core/scripts" "$P/foundry/skills/wtf" "$P/foundry/agents"
+  touch "$P/attache/bin/ofo" "$P/attache/skills/omnifocus-core/scripts/ofo-cli" "$P/foundry/agents/builder.md"
+  cat > "$BATS_TEST_TMPDIR/installed_plugins.json" <<JSON
+{"version": 2, "plugins": {
+  "attache@m": [{"installPath": "$P/attache"}],
+  "foundry@m": [{"installPath": "$P/foundry"}]}}
+JSON
+  export WTF_PLUGINS_JSON="$BATS_TEST_TMPDIR/installed_plugins.json"
   # Stand-in dir plus system essentials only: a real ofo cannot be found.
   export PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin:/opt/homebrew/bin"
 }
@@ -41,7 +51,7 @@ submit() {
   grep -qx -- "--tags" "$ARGS_LOG"
   grep -qx "Feedback🔊" "$ARGS_LOG"
   grep -qx "Docs lie about flags" "$ARGS_LOG"   # --name value
-  grep -q '^name: "foundry:wtf"' "$ARGS_LOG"    # note carries the frontmatter
+  grep -qx 'Subject: foundry · wtf' "$ARGS_LOG"  # note leads with the subject
 }
 
 @test "no ofo: file written as today, with fallback field" {
@@ -129,4 +139,138 @@ submit() {
   run bash "$SCRIPTS/import-reports.sh"
   [[ "$output" == *"moved 0, kept 1"* ]]
   [ -e "$REPORTS/s.md" ]
+}
+
+resolve() { python3 -I "$SCRIPTS/wtf_note.py" resolve "$1" "${2:-}"; }
+
+@test "resolve: plugin:component" {
+  [ "$(resolve foundry:skillsmith)" = "foundry · skillsmith" ]
+  [ "$(resolve attache:ofo)" = "attache · ofo" ]
+}
+
+@test "resolve: bare plugin name" {
+  [ "$(resolve attache)" = "attache · attache" ]
+}
+
+@test "resolve: bare component found in bin/, skills/*/scripts/, skills/, agents/" {
+  [ "$(resolve ofo tool)" = "attache · ofo" ]
+  [ "$(resolve ofo-cli tool)" = "attache · ofo-cli" ]
+  [ "$(resolve wtf skill)" = "foundry · wtf" ]
+  [ "$(resolve builder agent)" = "foundry · builder" ]
+}
+
+@test "resolve: parenthesised text is dropped" {
+  [ "$(resolve 'attache:omnifocus-core (ofo)')" = "attache · omnifocus-core" ]
+  [ "$(resolve 'ofo (the CLI)' tool)" = "attache · ofo" ]
+}
+
+@test "resolve: external tool and unresolved" {
+  [ "$(resolve gws tool)" = "external · gws" ]
+  [ "$(resolve 'Claude Code' tool)" = "external · Claude Code" ]
+  [ "$(resolve nosuch skill)" = "unresolved · nosuch" ]
+  [ "$(resolve ghost:thing skill)" = "unresolved · ghost:thing" ]
+  [ "$(resolve '' skill)" = "unresolved · unknown" ]
+}
+
+@test "resolve: missing plugin list falls through" {
+  WTF_PLUGINS_JSON=/nonexistent run python3 -I "$SCRIPTS/wtf_note.py" resolve ofo tool
+  [ "$output" = "external · ofo" ]
+}
+
+@test "note: labels in order, empty optional ones omitted" {
+  fake_ofo "$OK_JSON"
+  run bash "$SCRIPTS/submit-issue.sh" --type tool --name ofo --category broken-tool \
+    --description "ofo hangs" --expected "returns" --fix-ideas "add timeout" \
+    --project /tmp/p --session s9
+  [ "$status" -eq 0 ]
+  note=$(grep -A40 '^Subject:' "$ARGS_LOG")
+  labels=$(grep -oE '^(Subject|Type|What happened|Expected|Impact|Fix ideas|Source):' <<<"$note" | tr '\n' ' ')
+  [ "$labels" = "Subject: Type: What happened: Expected: Fix ideas: Source: " ]
+  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -qx 'Type: tool · broken-tool' "$ARGS_LOG"
+  grep -qx 'What happened: ofo hangs' "$ARGS_LOG"
+  grep -qE '^Source: .*, /tmp/p, session s9, 20' "$ARGS_LOG"
+  # blank line between sections
+  [ "$(grep -c '^$' "$ARGS_LOG")" -ge 5 ]
+}
+
+@test "note: explicit --what-happened replaces the description as What happened" {
+  fake_ofo "$OK_JSON"
+  run bash "$SCRIPTS/submit-issue.sh" --type tool --name ofo --description "short title" \
+    --what-happened "long story" --impact "blocked"
+  grep -qx 'What happened: long story' "$ARGS_LOG"
+  grep -qx 'Impact: blocked' "$ARGS_LOG"
+  grep -qx 'short title' "$ARGS_LOG"
+}
+
+@test "fallback file: subject in frontmatter and labelled body" {
+  run bash "$SCRIPTS/submit-issue.sh" --type tool --name ofo --category other \
+    --description "No ofo today" --expected "works" --impact "slow"
+  f=$(ls "$REPORTS"/*.md)
+  grep -qx 'subject: "attache · ofo"' "$f"
+  grep -q '^name: "ofo"' "$f"
+  grep -qx 'Expected: works' "$f"
+  grep -qx 'Impact: slow' "$f"
+  ! grep -q '^Fix ideas' "$f"
+}
+
+@test "import: fallback file round-trips with its subject and sections" {
+  run bash "$SCRIPTS/submit-issue.sh" --type tool --name ofo --description "Round trip" \
+    --what-happened "details" --expected "better" --project /tmp/p --session s2
+  fake_ofo "$OK_JSON"
+  run bash "$SCRIPTS/import-reports.sh"
+  [[ "$output" == *"moved 1, kept 0"* ]]
+  grep -qx 'Round trip' "$ARGS_LOG"
+  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -qx 'What happened: details' "$ARGS_LOG"
+  grep -qx 'Expected: better' "$ARGS_LOG"
+  grep -qE '^Source: .*, /tmp/p, session s2' "$ARGS_LOG"
+}
+
+@test "import: old name: form, free text becomes What happened" {
+  mkdir -p "$REPORTS"
+  printf -- '---\ntype: skill\nname: "foundry:marketplace-manager"\ncategory: misleading-skill\nproject: "/x"\nsession: "s"\ndate: 2026-09-17T16:57:14Z\n---\n\nOne line title\nmore free text\n' > "$REPORTS/o.md"
+  fake_ofo "$OK_JSON"
+  run bash "$SCRIPTS/import-reports.sh"
+  [[ "$output" == *"moved 1, kept 0"* ]]
+  grep -qx 'One line title' "$ARGS_LOG"
+  grep -qx 'Subject: foundry · marketplace-manager' "$ARGS_LOG"
+  grep -qx 'Type: skill · misleading-skill' "$ARGS_LOG"
+  grep -qx 'What happened: One line title' "$ARGS_LOG"
+  grep -qx 'more free text' "$ARGS_LOG"
+  grep -qx 'Source: /x, session s, 2026-09-17T16:57:14Z' "$ARGS_LOG"
+}
+
+@test "import: tool: form with body sections" {
+  mkdir -p "$REPORTS"
+  cat > "$REPORTS/t.md" <<'MD'
+---
+type: tool
+tool: ofo (attache CLI)
+date: 2026-12-22
+---
+# ofo loses notes
+
+What happened: the note was empty
+after create.
+
+Not caused by: the timeout.
+
+Expected: note kept.
+
+Impact: rework.
+
+Fix idea: check payload.
+MD
+  fake_ofo "$OK_JSON"
+  run bash "$SCRIPTS/import-reports.sh"
+  grep -qx 'ofo loses notes' "$ARGS_LOG"
+  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -qx 'What happened: the note was empty' "$ARGS_LOG"
+  grep -qx 'after create.' "$ARGS_LOG"
+  grep -qx 'Not caused by: the timeout.' "$ARGS_LOG"
+  grep -qx 'Expected: note kept.' "$ARGS_LOG"
+  grep -qx 'Impact: rework.' "$ARGS_LOG"
+  grep -qx 'Fix ideas: check payload.' "$ARGS_LOG"
+  grep -qx 'Source: 2026-12-22' "$ARGS_LOG"
 }
