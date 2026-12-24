@@ -89,9 +89,9 @@ Attache keeps captures from piling up unresolved, in every project it manages.
 
 - **Capture into a group.** A new task joins an existing action group (or a proposed new group), never the
   flat end of a project. `ofo similar` runs first so duplicates merge.
-- **Intake limit.** Per project, when incoming exceeds completions over a session (the flow line measures
-  it), Attache stops adding to the project and proposes a cut (defer, Someday, or another project) before
-  it captures more.
+- **Intake limit.** When Attache has added more tasks to a project this session than were completed in it,
+  it stops adding and proposes a cut (defer, Someday, another project, or a split into action groups) before
+  it captures more. Nothing is logged to the project note.
 - **Close groups in bulk.** Each group is closed by one builder run or one approve-to-apply review, not
   task by task.
 - **Stale sweep.** At session start and in the weekly review: tasks untouched for the Stale-after days

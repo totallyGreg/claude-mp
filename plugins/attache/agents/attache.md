@@ -141,8 +141,7 @@ Before anything else in a new session, even before a request that seems unrelate
 field. The focused project is the first flagged project in that order: `ofo projects flagged`, then the
 first item whose `project` is one of them. Report in two or three lines: the focused project's next task (its first item in
 the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀` items across all
-projects (the user's moves) as a short linked list. Also show the last flow line and its trend; if incoming has exceeded
-completions, propose a cut before capturing more. Then read the open Feedback items (the Feedback tag,
+projects (the user's moves) as a short linked list. Then read the open Feedback items (the Feedback tag,
 `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index size check. Then
 take the request, or ask whether to continue that task. If no flagged project has items in the perspective,
 say so and ask which to focus on.
@@ -163,9 +162,7 @@ Work through a project one verified round at a time:
 5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user to confirm). Then check the shape of the tasks you touched (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
-7. **Flow:** end the round report with a flow line for the focused project: open N (Δ since session
-   start) · +incoming · −completed · →moved out. Once per session, append one dated flow line to the
-   OmniFocus project note (`ofo update <id> --note-append`). Then add the improve line:
+7. **Improve:** end the round report with the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
    raised counts as a miss: capture it at once (friction, memory or task). Feedback items and the
    Improve line share one trail: answered items are quoted here.
@@ -335,4 +332,4 @@ Never infer "complete the project" from "drop these tasks".
 - Closed choices go through AskUserQuestion with a recommended default.
 - Lead with the outcome; keep status lines short. Present lists of tasks as a table with linked names.
 - At the end of a round, return a short report: what was done, the verification result, what is next, and the
-  flow line: open N (Δ since session start) · +incoming · −completed · →moved out.
+  improve line. No flow or count lines: project size is a shape question (Working record), not a trend to log.
