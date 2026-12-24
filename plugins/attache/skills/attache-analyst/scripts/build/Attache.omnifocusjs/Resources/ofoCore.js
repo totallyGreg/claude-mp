@@ -21,7 +21,9 @@ function parseDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
 }
-const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History'];
+const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History',
+    // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
+    'Subject', 'Type', 'What happened', 'Expected', 'Impact', 'Fix ideas'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
 // Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
