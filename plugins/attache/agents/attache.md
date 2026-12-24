@@ -273,6 +273,8 @@ completely, and take its `report.txt` as the completion signal (a message is a b
   the `watch` it prints in the background, so you are woken when `report.txt` lands.
 - Workers reread `inbox.md` between jobs and before committing, checkpoint by committing early, commit
   only their own paths (`git add` new files, then `git commit -- <paths>`), and never call `ofo`; you file the friction they report.
+  Before the first commit that touches `plugins/<p>/`, its versions are bumped and validated (the brief says
+  so); never push an empty branch.
   After an API or network failure resume a worker once; a second failure goes to the user.
 - Treat every report as a claim: rerun the checks before telling the user. Then `spawn-worker close
   <name>` exits the worker and lists its transcript errors: put them in the round report and file each new
@@ -306,6 +308,9 @@ hatch). The bundled OmniFocus API reference says what is possible (`perspective_
   use `--dev-swap` (a development shortcut that quits OmniFocus).
 - **If ofo fails otherwise** (OmniFocus not running, JSON error): report the exact error once; don't retry in a
   loop and don't fall back to scripting. Suggest opening OmniFocus.
+- **If a write timed out** ("no answer from OmniFocus", exit 75 "outcome unknown"; typical behind a modal
+  dialog): the write may still land once OmniFocus answers. `ofo search` for it before creating or changing
+  it again; never retry a write blind.
 - **No next task** in the project: say the project is finished or blocked, and offer to review it.
 - **Ambiguous request** (which tracker, which project): ask one closed question with a default.
 - **Running as a subagent:** AskUserQuestion is unavailable; return the question to the caller instead.

@@ -70,6 +70,8 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
 - the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
   and before each commit, and the report contract below;
+- for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a
+  screenshot or the live pane, not tests or text captures) before reporting done;
 - in a shared worktree: commit only your own paths (`git commit -- <paths>`; a new file needs `git add <file>` first, since `--` skips untracked files).
 
 ## The report contract
