@@ -64,7 +64,7 @@ scripts/ofo list today                       # Flagged + due today + planned tod
 scripts/ofo list overdue                     # Past due date
 scripts/ofo list flagged                     # All flagged active tasks
 scripts/ofo list due-soon [N]               # Tasks due within N days (default 7)
-scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation
+scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation (tag args: ID, omnifocus:///tag/ link or name; prefer the ID)
 scripts/ofo update <id> --capture question      # Capture pipeline shortcut
 scripts/ofo tags                             # Full tag hierarchy as JSON
 scripts/ofo perspective-list                 # All perspective names

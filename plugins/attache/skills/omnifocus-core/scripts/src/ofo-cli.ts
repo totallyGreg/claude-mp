@@ -1330,6 +1330,9 @@ Update options:
                             repeat uses DeferDate when the task has no due date)
   --catch-up | --no-catch-up  Skip missed occurrences when resolving
 
+Tag arguments (--tags, --add-tag, --remove-tag, tag --add/--remove, list tagged, --tag) take a tag ID, an
+  omnifocus:///tag/ link or a name. Prefer the ID: names change. An unknown tag is an error.
+
 Exit codes:
   0 ok; 1 error; 75 a write (create, update, move, complete, drop, delete, tag, project create/update)
   got no answer from OmniFocus in time: the outcome is unknown, the write may still land.

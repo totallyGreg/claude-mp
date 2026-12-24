@@ -476,6 +476,26 @@ function deleteTask(args) {
     deleteObject(t);
     return { success: true, task: out };
 }
+// === TAG RESOLUTION ===
+/**
+ * resolveTag — a tag ref is an ID, an omnifocus:///tag/<id> link, or a name.
+ * IDs are stable; names are renamable. Returns null when nothing matches.
+ */
+function resolveTag(ref) {
+    const id = String(ref).replace(/^omnifocus:\/\/\/tag\//, '');
+    return Tag.byIdentifier(id) || flattenedTags.byName(id) || null;
+}
+/** resolveTags — resolve every ref or fail naming the first unknown one. */
+function resolveTags(refs) {
+    const tags = [];
+    for (let i = 0; i < refs.length; i++) {
+        const tag = resolveTag(refs[i]);
+        if (!tag)
+            return { tags: [], error: 'Tag not found: ' + refs[i] };
+        tags.push(tag);
+    }
+    return { tags };
+}
 // === CREATE ===
 function createTask(args) {
     let location = inbox.ending;
@@ -493,6 +513,9 @@ function createTask(args) {
             return { success: false, error: r.error };
         location = r.project.task.ending;
     }
+    const resolvedTags = resolveTags(args.tags || []);
+    if (resolvedTags.error)
+        return { success: false, error: resolvedTags.error };
     const t = new Task(args.name, location);
     let noteWarning = null;
     if (args.note)
@@ -511,13 +534,7 @@ function createTask(args) {
         }
         catch (_) { }
     }
-    if (args.tags) {
-        args.tags.forEach(function (tagName) {
-            const tag = flattenedTags.byName(tagName);
-            if (tag)
-                t.addTag(tag);
-        });
-    }
+    resolvedTags.tags.forEach(function (tag) { t.addTag(tag); });
     let createPlannedDate = null;
     try {
         createPlannedDate = t.plannedDate ? t.plannedDate.toISOString() : null;
@@ -738,12 +755,11 @@ function updateTask(args) {
         }
     }
     if (args.tags !== undefined) {
+        const resolved = resolveTags(args.tags);
+        if (resolved.error)
+            return { success: false, error: resolved.error };
         t.clearTags();
-        args.tags.forEach(function (tagName) {
-            const tag = flattenedTags.byName(tagName);
-            if (tag)
-                t.addTag(tag);
-        });
+        resolved.tags.forEach(function (tag) { t.addTag(tag); });
     }
     let updatePlannedDate = null;
     try {
@@ -1244,22 +1260,16 @@ function tagTask(args) {
             return { success: false, error: 'Cannot add and remove the same tag: ' + addNames[i] };
         }
     }
-    // Remove first (idempotent)
-    removeNames.forEach(function (tagName) {
-        const tag = flattenedTags.byName(tagName);
-        if (tag)
-            t.removeTag(tag);
-    });
-    // Then add
-    addNames.forEach(function (tagName) {
-        const tag = flattenedTags.byName(tagName);
-        if (tag) {
-            t.addTag(tag);
-        }
-        else {
-            warnings.push("Tag '" + tagName + "' not found, skipped");
-        }
-    });
+    // Resolve everything first so an unknown tag changes nothing
+    const toRemove = resolveTags(removeNames);
+    if (toRemove.error)
+        return { success: false, error: toRemove.error };
+    const toAdd = resolveTags(addNames);
+    if (toAdd.error)
+        return { success: false, error: toAdd.error };
+    // Remove first (idempotent), then add
+    toRemove.tags.forEach(function (tag) { t.removeTag(tag); });
+    toAdd.tags.forEach(function (tag) { t.addTag(tag); });
     const result = {
         success: true,
         task: {
@@ -1303,7 +1313,7 @@ function getTaggedTasks(args) {
     const limit = args['limit'] || 0; // 0 = uncapped
     if (!tagName)
         return { success: false, error: 'Missing required arg: tag' };
-    const tag = flattenedTags.byName(tagName);
+    const tag = resolveTag(tagName);
     if (!tag)
         return { success: false, error: 'Tag not found: ' + tagName };
     // remainingTasks = incomplete; tasks = every task carrying the tag.
@@ -1627,9 +1637,9 @@ function listWaitingFor(args) {
         return { success: false, error: 'Missing required arg: tag (resolve from SystemMap.conventions.waitingTag)' };
     const limit = args['limit'] || 100;
     const ageThresholdDays = args['ageThresholdDays'] || 0;
-    const tag = flattenedTags.byName(tagName);
+    const tag = resolveTag(tagName);
     if (!tag)
-        return { success: false, error: 'Waiting tag not found: ' + tagName };
+        return { success: false, error: 'Tag not found: ' + tagName };
     const cutoff = ageThresholdDays > 0 ? new Date(Date.now() - ageThresholdDays * 86400000) : null;
     const results = [];
     tag.remainingTasks.forEach(function (t) {
@@ -1659,22 +1669,22 @@ function listSomedayMaybe(args) {
     const results = [];
     const seenIds = {};
     if (tagName) {
-        const tag = flattenedTags.byName(tagName);
-        if (tag) {
-            tag.remainingTasks.forEach(function (t) {
-                if (results.length >= limit)
-                    return;
-                if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
-                    return;
-                if (t.effectivelyCompleted || t.effectivelyDropped)
-                    return;
-                const idKey = t.id.primaryKey;
-                if (seenIds[idKey])
-                    return;
-                seenIds[idKey] = true;
-                results.push(normalizeTask(t));
-            });
-        }
+        const tag = resolveTag(tagName);
+        if (!tag)
+            return { success: false, error: 'Tag not found: ' + tagName };
+        tag.remainingTasks.forEach(function (t) {
+            if (results.length >= limit)
+                return;
+            if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
+                return;
+            if (t.effectivelyCompleted || t.effectivelyDropped)
+                return;
+            const idKey = t.id.primaryKey;
+            if (seenIds[idKey])
+                return;
+            seenIds[idKey] = true;
+            results.push(normalizeTask(t));
+        });
     }
     if (folderName) {
         const folder = flattenedFolders.byName(folderName);
