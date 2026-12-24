@@ -22,7 +22,7 @@ import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSe
 import { writeDay, dailyNote, previewDay, introducedLint, lintHeader } from './eod-write.js';
 import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
-import { buildWeekRecord, weekRange, weekKeysOf, mergeWeek, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
+import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
@@ -1493,10 +1493,12 @@ Commands:
   weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]...
                                     The week's OmniFocus numbers for the weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
-                                    Writes four keys only: completed_count, dropped_count, projects_dropped_count, projects_completed
+                                    Writes four keys, plus the week's completed tasks as links ("- [Task](omnifocus:///task/ID)") under
+                                    "### Closed this week" in "## ✅ Weekly Review" (the section is added when missing; its other text is kept).
+                                    Keys: completed_count, dropped_count, projects_dropped_count, projects_completed
                                     ("YYYY-MM-DD · Project"); routine (Routine🔁) work is left out; a key with no source stays absent, a real
                                     zero is 0. --json: the record; --print (default): the keys as --write would leave them, merged with the
-                                    note (read-only); --write: through vault-write, keys replaced in place, body untouched, reruns change
+                                    note (read-only); --write: through vault-write, keys replaced in place, only Closed this week replaced in the body, reruns change
                                     nothing. --create: make a missing note the way the Obsidian Journals plugin would: folder, name and
                                     template from the plugin's config (--journal NAME or OFO_JOURNAL_WEEKLY, default ☀️Periodic weekly), then the
                                     journal key, the date fields the journal asks for (the Monday, the Sunday) and the {{date}} variables
@@ -2479,8 +2481,8 @@ function cmdWeeklyReview(args) {
         else {
             // --print: the four keys exactly as --write would leave them in the note (read-only)
             const cur = text; // the print path returned above for a missing note
-            const lint = lintHeader(introducedLint(session.io, note, cur, mergeWeek(cur, rec)));
-            process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeek(cur, rec))}\n`);
+            const lint = lintHeader(introducedLint(session.io, note, cur, mergeWeekNote(cur, rec)));
+            process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (range ${range.start}..${range.end}, from ${range.source === 'frontmatter' ? 'the note' : 'the ISO week'})\n\n--- frontmatter keys (replaced in place) ---\n${weekKeysOf(mergeWeekNote(cur, rec))}\n\n--- ${CLOSED_HEADING} (in ${WEEK_SECTION}) ---\n${closedBlock(rec).slice(1).join('\n')}\n`);
         }
     }
     catch (e) {

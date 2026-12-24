@@ -4,7 +4,7 @@
  */
 import { applyWhole, readOrCreate } from './eod-write.js';
 import { applyJournal, journalName, journalNotePath, loadJournal } from './journals.js';
-import { isoWeekRange, mergeWeek } from './weekly.js';
+import { isoWeekRange, mergeWeekNote } from './weekly.js';
 /** The weekly journal (per Journals' config) and the path of its note for `week`. */
 export function weeklyNote(io, week, vault, journal) {
     const j = loadJournal(io, journalName('week', journal), 'week', vault);
@@ -14,6 +14,6 @@ export function writeWeek(io, rec, opts) {
     const { journal, note } = weeklyNote(io, rec.week, opts.vault, opts.journal);
     const period = isoWeekRange(rec.week);
     const { text, created } = readOrCreate(io, note, { create: !!opts.create, vault: opts.vault, journal, kind: 'weekly' });
-    const wrote = applyWhole(io, note, text, (cur) => ({ next: mergeWeek(created ? applyJournal(cur, journal, period) : cur, rec), wrote: ['frontmatter'] }));
+    const wrote = applyWhole(io, note, text, (cur) => ({ next: mergeWeekNote(created ? applyJournal(cur, journal, period) : cur, rec), wrote: ['frontmatter', 'Closed this week'] }));
     return { note, created, wrote };
 }
