@@ -52,7 +52,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 | `--project` | Current working directory path | No (defaults to `$(pwd)`) |
 | `--session` | Current session ID | No |
 
-The OmniFocus note is labelled text led by `Subject: <owner> · <component>` (resolved from `--name`; `external · <name>` for tools outside any plugin, `unresolved · <name>` otherwise), so `ofo search "Subject: attache"` finds everything about one owner.
+The OmniFocus note is labelled text led by `Subject: <owner> · <component>` (resolved from `--name`; `external · <name>` for tools outside any plugin, `unresolved · <name>` otherwise), so `ofo search "Subject: attache"` finds everything about one owner. When the owner is an installed plugin from a GitHub marketplace, the line ends ` — <github tree url>` to the component (or the plugin folder).
 
 ### Identifying the Source
 
@@ -76,7 +76,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 
 ## Where Reports Go
 
-1. **OmniFocus first.** If `ofo` is available (`$OFO` or on PATH; foundry does not require attache), the script creates one Inbox task tagged `Feedback🔊`: name = your one-line description, note = the labelled sections (Subject, Type, What happened, Expected, Impact, Fix ideas, Source). OmniFocus syncs, so every Mac sees it. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
+1. **OmniFocus first.** If `ofo` is available (`$OFO`, else on PATH, else the installed attache plugin's `bin/ofo`; foundry does not require attache), the script creates one Inbox task tagged `Feedback🔊`: name = your one-line description, note = the labelled sections (Subject, Type, What happened, Expected, Impact, Fix ideas, Source). OmniFocus syncs, so every Mac sees it. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
 2. **Local fallback.** With no `ofo`, or if the create fails or exceeds 30 s (`WTF_OFO_TIMEOUT` overrides), the report is written to `~/.claude/agent-issues/reports/` with a `fallback: <reason>` frontmatter field and a `subject:` field; the body uses the same labels. The `project:` field records where the friction was hit.
 3. **Import.** `bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh [--dry-run]` moves local files into OmniFocus, deleting each only after its task exists; failures stay. It prints `moved N, kept M`.
 

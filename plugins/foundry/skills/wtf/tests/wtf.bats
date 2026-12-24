@@ -21,6 +21,14 @@ setup() {
   "foundry@m": [{"installPath": "$P/foundry"}]}}
 JSON
   export WTF_PLUGINS_JSON="$BATS_TEST_TMPDIR/installed_plugins.json"
+  # Marketplace "m" on GitHub (known_marketplaces.json sits beside installed_plugins.json).
+  mkdir -p "$BATS_TEST_TMPDIR/mp/.claude-plugin"
+  cat > "$BATS_TEST_TMPDIR/known_marketplaces.json" <<JSON
+{"m": {"source": {"source": "github", "repo": "acme/mp"}, "installLocation": "$BATS_TEST_TMPDIR/mp"}}
+JSON
+  cat > "$BATS_TEST_TMPDIR/mp/.claude-plugin/marketplace.json" <<JSON
+{"plugins": [{"name": "attache", "source": "./plugins/attache"}, {"name": "foundry", "source": "./plugins/foundry"}]}
+JSON
   # Stand-in dir plus system essentials only: a real ofo cannot be found.
   export PATH="$BATS_TEST_TMPDIR/bin:/usr/bin:/bin:/opt/homebrew/bin"
 }
@@ -51,7 +59,7 @@ submit() {
   grep -qx -- "--tags" "$ARGS_LOG"
   grep -qx "Feedback🔊" "$ARGS_LOG"
   grep -qx "Docs lie about flags" "$ARGS_LOG"   # --name value
-  grep -qx 'Subject: foundry · wtf' "$ARGS_LOG"  # note leads with the subject
+  grep -q '^Subject: foundry · wtf' "$ARGS_LOG"  # note leads with the subject
 }
 
 @test "no ofo: file written as today, with fallback field" {
@@ -191,7 +199,7 @@ resolve() { python3 -I "$SCRIPTS/wtf_note.py" resolve "$1" "${2:-}"; }
   note=$(grep -A40 '^Subject:' "$ARGS_LOG")
   labels=$(grep -oE '^(Subject|Type|What happened|Expected|Impact|Fix ideas|Source):' <<<"$note" | tr '\n' ' ')
   [ "$labels" = "Subject: Type: What happened: Expected: Fix ideas: Source: " ]
-  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -q '^Subject: attache · ofo' "$ARGS_LOG"
   grep -qx 'Type: tool · broken-tool' "$ARGS_LOG"
   grep -qx 'What happened: ofo hangs' "$ARGS_LOG"
   grep -qE '^Source: .*, /tmp/p, session s9, 20' "$ARGS_LOG"
@@ -226,7 +234,7 @@ resolve() { python3 -I "$SCRIPTS/wtf_note.py" resolve "$1" "${2:-}"; }
   run bash "$SCRIPTS/import-reports.sh"
   [[ "$output" == *"moved 1, kept 0"* ]]
   grep -qx 'Round trip' "$ARGS_LOG"
-  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -q '^Subject: attache · ofo' "$ARGS_LOG"
   grep -qx 'What happened: details' "$ARGS_LOG"
   grep -qx 'Expected: better' "$ARGS_LOG"
   grep -qE '^Source: .*, /tmp/p, session s2' "$ARGS_LOG"
@@ -239,7 +247,7 @@ resolve() { python3 -I "$SCRIPTS/wtf_note.py" resolve "$1" "${2:-}"; }
   run bash "$SCRIPTS/import-reports.sh"
   [[ "$output" == *"moved 1, kept 0"* ]]
   grep -qx 'One line title' "$ARGS_LOG"
-  grep -qx 'Subject: foundry · marketplace-manager' "$ARGS_LOG"
+  grep -q '^Subject: foundry · marketplace-manager' "$ARGS_LOG"
   grep -qx 'Type: skill · misleading-skill' "$ARGS_LOG"
   grep -qx 'What happened: One line title' "$ARGS_LOG"
   grep -qx 'more free text' "$ARGS_LOG"
@@ -270,7 +278,7 @@ MD
   fake_ofo "$OK_JSON"
   run bash "$SCRIPTS/import-reports.sh"
   grep -qx 'ofo loses notes' "$ARGS_LOG"
-  grep -qx 'Subject: attache · ofo' "$ARGS_LOG"
+  grep -q '^Subject: attache · ofo' "$ARGS_LOG"
   grep -qx 'What happened: the note was empty' "$ARGS_LOG"
   grep -qx 'after create.' "$ARGS_LOG"
   grep -qx 'Not caused by: the timeout.' "$ARGS_LOG"
@@ -278,4 +286,59 @@ MD
   grep -qx 'Impact: rework.' "$ARGS_LOG"
   grep -qx 'Fix ideas: check payload.' "$ARGS_LOG"
   grep -qx 'Source: 2026-12-22' "$ARGS_LOG"
+}
+
+@test "find ofo: executable plugin bin/ofo is used when PATH has none" {
+  chmod +x "$P/attache/bin/ofo"
+  printf '#!/bin/bash\n%s\n' "$OK_JSON" > "$P/attache/bin/ofo"
+  submit "Via plugin"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"omnifocus:///task/abc123"* ]]
+}
+
+@test "find ofo: OFO set to a non-executable path means no ofo, no plugin fallback" {
+  printf '#!/bin/bash\n%s\n' "$OK_JSON" > "$P/attache/bin/ofo"
+  chmod +x "$P/attache/bin/ofo"
+  export OFO="$BATS_TEST_TMPDIR/nope"
+  submit "Bad OFO"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"filed locally"* ]]
+}
+
+@test "find ofo: PATH ofo wins over the plugin" {
+  fake_ofo "$OK_JSON"
+  printf '#!/bin/bash\necho plugin >> "%s"\n%s\n' "$ARGS_LOG" "$OK_JSON" > "$P/attache/bin/ofo"
+  chmod +x "$P/attache/bin/ofo"
+  submit "Path first"
+  [ "$status" -eq 0 ]
+  ! grep -qx plugin "$ARGS_LOG"
+}
+
+@test "subject link: plugin component gets the tree URL with its path" {
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name attache:ofo --type skill --category other
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Subject: attache · ofo — https://github.com/acme/mp/tree/main/plugins/attache/bin/ofo" ]
+}
+
+@test "subject link: plugin-level subject gets the folder URL" {
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name attache --type skill --category other
+  [ "${lines[0]}" = "Subject: attache · attache — https://github.com/acme/mp/tree/main/plugins/attache" ]
+}
+
+@test "subject link: unknown component links the plugin folder; external gets none; resolve unchanged" {
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name foundry:nothing --type skill --category other
+  [ "${lines[0]}" = "Subject: foundry · nothing — https://github.com/acme/mp/tree/main/plugins/foundry" ]
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name jq --type tool --category other
+  [ "${lines[0]}" = "Subject: external · jq" ]
+  run python3 -I "$SCRIPTS/wtf_note.py" resolve attache:ofo skill
+  [ "$output" = "attache · ofo" ]
+}
+
+@test "subject link: non-github marketplace or missing file gives no link" {
+  echo '{"m": {"source": {"source": "git", "url": "x"}, "installLocation": "/x"}}' > "$BATS_TEST_TMPDIR/known_marketplaces.json"
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name attache:ofo --type skill --category other
+  [ "${lines[0]}" = "Subject: attache · ofo" ]
+  rm "$BATS_TEST_TMPDIR/known_marketplaces.json"
+  run python3 -I "$SCRIPTS/wtf_note.py" note --name attache:ofo --type skill --category other
+  [ "${lines[0]}" = "Subject: attache · ofo" ]
 }

@@ -10,8 +10,10 @@ Run as `python3 -I wtf_note.py <command>`; pure stdlib, no network.
   note [--subject S] --name N --type T --category C [--what W] [--expected E]
        [--impact I] [--fix F] [--source X]     print the OmniFocus note
   import <file>              print the task name (line 1), then the note
+  find-ofo                   print the first executable bin/ofo of the installed attache plugin
 
 Env: WTF_PLUGINS_JSON (installed_plugins.json path; default ~/.claude/plugins/installed_plugins.json)
+     WTF_MARKETPLACES_JSON (known_marketplaces.json; default: beside installed_plugins.json)
 """
 import json
 import os
@@ -22,12 +24,15 @@ from pathlib import Path
 DOT = " · "
 
 
+def _plugins_json():
+    return Path(os.environ.get("WTF_PLUGINS_JSON")
+                or Path.home() / ".claude/plugins/installed_plugins.json")
+
+
 def _installs():
     """{plugin name: [installPath, ...]} from installed_plugins.json (empty on any problem)."""
-    path = os.environ.get("WTF_PLUGINS_JSON") or str(
-        Path.home() / ".claude/plugins/installed_plugins.json")
     try:
-        data = json.loads(Path(path).read_text())
+        data = json.loads(_plugins_json().read_text())
         out = {}
         for key, entries in data["plugins"].items():
             paths = [Path(e["installPath"]) for e in entries if e.get("installPath")]
@@ -37,11 +42,57 @@ def _installs():
         return {}
 
 
+def find_ofo():
+    """First executable bin/ofo among the attache installs (last entry wins), else ''."""
+    for root in reversed(_installs().get("attache", [])):
+        ofo = root / "bin" / "ofo"
+        if ofo.is_file() and os.access(ofo, os.X_OK):
+            return str(ofo)
+    return ""
+
+
+def _component_path(root, name):
+    """Relative path of the first existing component candidate under root, else None."""
+    cands = [Path("skills") / name, Path("agents") / f"{name}.md",
+             Path("commands") / f"{name}.md", Path("bin") / name, Path("scripts") / name]
+    cands += [p.relative_to(root) for p in root.glob(f"skills/*/scripts/{name}")]
+    return next((c for c in cands if (root / c).exists()), None)
+
+
 def _has_component(root, name):
-    cands = [root / "skills" / name, root / "agents" / f"{name}.md",
-             root / "commands" / f"{name}.md", root / "bin" / name, root / "scripts" / name]
-    cands += list(root.glob(f"skills/*/scripts/{name}"))
-    return any(c.exists() for c in cands)
+    return _component_path(root, name) is not None
+
+
+def subject_link(subject):
+    """GitHub tree URL for a "<owner> · <component>" subject, or '' (never raises)."""
+    try:
+        owner, _, comp = subject.partition(DOT)
+        pj = _plugins_json()
+        entries = json.loads(pj.read_text())["plugins"]
+        key, install = next((k, e["installPath"]) for k, v in reversed(list(entries.items()))
+                            if k.split("@")[0] == owner for e in reversed(v) if e.get("installPath"))
+        market = key.split("@", 1)[1]
+        mfile = Path(os.environ.get("WTF_MARKETPLACES_JSON") or pj.parent / "known_marketplaces.json")
+        m = json.loads(mfile.read_text())[market]
+        if m["source"]["source"] != "github":
+            return ""
+        repo = m["source"]["repo"].strip("/")
+        mp = json.loads((Path(m["installLocation"]) / ".claude-plugin/marketplace.json").read_text())
+        src = next(p["source"] for p in mp["plugins"] if p["name"] == owner)
+        if not isinstance(src, str) or not src.startswith("./"):
+            return ""
+        path = src[2:].strip("/")
+        rel = None if comp in ("", owner) else _component_path(Path(install), comp)
+        if rel:
+            path = f"{path}/{rel.as_posix()}" if path else rel.as_posix()
+        return f"https://github.com/{repo}/tree/main/{path}".rstrip("/")
+    except Exception:
+        return ""
+
+
+def _linked(subject):
+    url = "" if " — " in subject else subject_link(subject)
+    return f"{subject} — {url}" if url else subject
 
 
 def resolve(name, typ):
@@ -122,7 +173,7 @@ def import_note(path):
         what += "\nNot caused by: " + sec["not"]
     name = fm.get("name") or fm.get("tool") or ""
     typ = fm.get("type", "unknown")
-    subject = fm.get("subject") or resolve(name, typ)
+    subject = _linked(fm.get("subject") or resolve(name, typ))
     src = [fm.get("machine"), fm.get("project"),
            f"session {fm['session']}" if fm.get("session") else None, fm.get("date")]
     out = note(subject, typ, fm.get("category", "other"), what, sec.get("expected"),
@@ -134,6 +185,8 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "resolve":
         print(resolve(argv[2], argv[3] if len(argv) > 3 else ""))
+    elif cmd == "find-ofo":
+        print(find_ofo())
     elif cmd == "import":
         print(import_note(argv[2]))
     elif cmd == "note":
@@ -141,7 +194,7 @@ def main(argv):
         it = iter(argv[2:])
         for k in it:
             opts[k.lstrip("-")] = next(it, "")
-        subject = opts.get("subject") or resolve(opts.get("name", ""), opts.get("type", ""))
+        subject = _linked(opts.get("subject") or resolve(opts.get("name", ""), opts.get("type", "")))
         print(note(subject, opts.get("type", "unknown"), opts.get("category", "other"),
                    opts.get("what"), opts.get("expected"), opts.get("impact"),
                    opts.get("fix"), opts.get("source")))

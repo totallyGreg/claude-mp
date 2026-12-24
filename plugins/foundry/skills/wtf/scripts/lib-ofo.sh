@@ -2,7 +2,7 @@
 # lib-ofo.sh — shared by submit-issue.sh and import-reports.sh (source it).
 # Creates one OmniFocus task per friction report through the optional ofo CLI.
 #
-# Env: OFO (path to ofo, else `command -v ofo`), WTF_OFO_TIMEOUT (seconds, default 30)
+# Env: OFO (path to ofo, else `command -v ofo`, else the installed attache plugin's bin/ofo), WTF_OFO_TIMEOUT (seconds, default 30)
 
 WTF_TAG="Feedback🔊"
 
@@ -10,9 +10,12 @@ WTF_TAG="Feedback🔊"
 wtf_find_ofo() {
   if [[ -n "${OFO:-}" ]]; then
     [[ -x "$OFO" ]] && echo "$OFO"
-  else
-    command -v ofo 2>/dev/null
+    return 0
   fi
+  local found
+  found=$(command -v ofo 2>/dev/null)
+  [[ -z "$found" ]] && found=$(wtf_note_py find-ofo 2>/dev/null)
+  [[ -n "$found" ]] && echo "$found"
   return 0
 }
 
