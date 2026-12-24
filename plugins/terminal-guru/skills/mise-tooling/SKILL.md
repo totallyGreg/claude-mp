@@ -11,7 +11,7 @@ metadata:
   overall: 98
   last_evaluated: 2026-07-23
   reference_currency: 100
-  version: "2.8.0"
+  version: "2.8.1"
 license: MIT
 compatibility: claude-code
 

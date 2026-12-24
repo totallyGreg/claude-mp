@@ -1,7 +1,7 @@
 {
   "skill_name": "mise-tooling",
-  "content_hash": "548aef7c952aad182c9d60bc93fe9118f2f3325dbc300a8dc396dd41244a5563",
-  "score": 98,
+  "content_hash": "eedcea19abd92058c70901cd7ba9b38fb3f01650f4d377d682ed1f6671471c5c",
+  "score": 88,
   "metrics": {
     "conciseness": 100,
     "complexity": 90,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.12.0",
-  "date": "2026-08-06"
+  "tool_version": "6.16.0",
+  "date": "2026-12-24"
 }

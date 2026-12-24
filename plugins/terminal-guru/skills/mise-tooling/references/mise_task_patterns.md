@@ -28,7 +28,7 @@ Canonical decision table for which form a piece of automation takes. Closed choi
 
 **mise file task shape**: `mise-tasks/<ns>/<name>`, `#!/usr/bin/env zsh`, `#MISE description=`, and typed `#USAGE` flags with `choices` and a `default` wherever the values are a closed set.
 
-**zsh glue gotcha**: never hold several flags in one scalar. An unquoted `$A` containing `--accept x --accept y` is passed as one word in zsh. Build an array (`args=( --accept x ); args+=( --accept y )`) and expand `$args`.
+**zsh glue gotcha**: flags held in one scalar don't split into words; see the zsh-dev skill's `references/zsh_agent_pitfalls.md`.
 
 **Permission surface**: state-changing work goes through named, listed entry points, so permission rules and hooks stay simple. A trailing `*` in a rule matches reliably (`Bash(mise run skill:*)` allows the whole `skill:` namespace); a mid-pattern `*` matches only one token. Propose allow rules per namespace, e.g. `Bash(mise run skill:*)`, and let the user apply them; do not edit settings.json unasked.
 

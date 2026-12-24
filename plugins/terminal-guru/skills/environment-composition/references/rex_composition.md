@@ -66,6 +66,59 @@ rex block close -s "$S" server:dev
 rex window close -s "$OTHER" servers
 ```
 
+## Rex as a shared review surface
+
+A pane the user and the agents both look at. Put it beside the agent that edits the file, keep focus where it is, and close it when the review is done.
+
+### Review a document
+
+`mdd` (`brew install mddog`) renders Markdown and reloads on save; `mdd --help` lists no viewing flags, `?` lists keys, `q` quits.
+
+```sh
+P=$(rex split -b "$REX_BLOCK" --split=right --focus=false --label review:plan.md -c "$PWD" --json -- mdd plan.md | jq -r '.block_ids[0]')
+rex block close "$P"                       # review done (the user's `q` also closes it)
+```
+
+mdd draws the page as graphics, so `rex capture` shows at most its status line and key help. An agent reviewing the document reads the file.
+
+### Show an edit as a live diff
+
+This pane redraws when the diff against `HEAD` changes, so the agent only has to save. Untracked files show nothing until `git add -N`. Without `delta`, drop `| delta --paging=never`.
+
+```sh
+rex split -b "$REX_BLOCK" --split=right --focus=false --label review:plan.md.diff -c "$PWD" --json -- sh -c '
+  old=; while :; do
+    new=$(git diff HEAD --color=always -- "$1")
+    if [ "$new" != "$old" ]; then clear; printf "%s\n" "$new" | delta --paging=never; old=$new; fi
+    sleep 2
+  done' sh plan.md
+```
+
+The user reads the pane; another agent reads it with `rex capture -b review:plan.md.diff --trim`.
+
+### Read panes, or require a report file
+
+- `rex capture -b <label> --trim` answers "did it start, what is it doing, what did it print". For shell output and logs it can replace a report file.
+- Require a report file when the lead has to wait for completion or keep the result: a full-screen TUI (an agent) shows only its current screen, and the pane may close.
+
+### Act on the user's computer, or another Mac
+
+`rex open` uses the computer the user is sitting at, not the one the command runs on. It takes over part of their screen, so use it when they ask or the task needs their browser.
+
+```sh
+rex open https://github.com/OWNER/REPO/pull/42
+rex open report.pdf                        # a file on this machine, opened over there
+```
+
+`-S HOST` runs any command on another machine's Rex server. `$REX_BLOCK` doesn't apply there, so name the session, and `cd` inside the command.
+
+```sh
+rex hosts check --json
+S=$(rex -S HOST new tests --json | jq -r .session_id)
+B=$(rex -S HOST run -s "$S" --label logs:test --keep-open --focus=false --json -- sh -c 'cd -- "$HOME/code/app" && exec make test' | jq -r '.block_ids[0]')
+rex -S HOST capture -s "$S" -b "$B" --trim
+```
+
 ## Rex in the stack
 
 Rex is a terminal app with a session server. It covers three layers this skill usually composes separately: the emulator (Ghostty), the multiplexer (tmux) and session orchestration (sesh). Rex may run alongside Ghostty + tmux, so check which stack is live before composing, and leave tmux, sesh and Ghostty config alone unless the user asks to migrate it.
@@ -140,7 +193,7 @@ The tmux side and the rules each piece came from:
 
 - terminal-guru `/team-spawn` (`commands/team-spawn.md`): spawn hygiene (cwd, mise trust, env), the report file as completion signal, named teammate vs one-shot subagent.
 - local-inference plugin, `local-inference/SKILL.md`: which tasks a local model can take, the Pi teammate (`pi_team.sh spawn`, which uses a labelled Rex block when `$REX_BLOCK` is set), and **Verify — always**.
-- handoff plugin: `--to rex:<block>` or `--to tmux:<target>` to give an already-running Claude a context handoff (pointer, then Enter as a separate call); `references/tmux-targeting.md` for the tmux targeting rules.
+- Attache's `/handoff`: gives an already-running Claude a context handoff.
 
 ## Graduating a Rex layout
 
