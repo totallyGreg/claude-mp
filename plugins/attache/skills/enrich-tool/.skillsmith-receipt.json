@@ -1,0 +1,14 @@
+{
+  "skill_name": "enrich-tool",
+  "content_hash": "f0ee26beb6cdaa792f007880f82de9d8fca295ea29d542dc29ef1e80c8de521d",
+  "score": 90,
+  "metrics": {
+    "conciseness": 80,
+    "complexity": 70,
+    "spec_compliance": 100,
+    "progressive_disclosure": 100,
+    "description_quality": 100
+  },
+  "tool_version": "6.16.0",
+  "date": "2026-12-24"
+}
