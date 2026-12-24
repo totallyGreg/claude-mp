@@ -50,7 +50,7 @@ class FactsParsing(unittest.TestCase):
             "repo": "rtk-ai/rtk", "language": "Rust", "license": "MIT", "stars": 4210,
             "last_release": "2026-11-15", "maintained": "Active", "documentation": "https://rtk-ai.app",
             "summary": "CLI proxy that reduces LLM token consumption by 60-90%",
-            "logo": "https://avatars.githubusercontent.com/u/1?v=4", "topics": ["cli", "llm", "rust"]})
+            "logo": "", "topics": ["cli", "llm", "rust"]})
 
     def test_no_release_leaves_last_release_blank(self):
         got = facts.build_facts("a/b", fixture("gh_repo.json"), None, TODAY)
@@ -75,6 +75,7 @@ class FactsParsing(unittest.TestCase):
             self.assertNotRegex(got[key], r"```|<%|\{\{|\$=|[\x00-\x1f\u202e]")
         self.assertNotIn("\n", got["summary"])
         self.assertEqual((got["license"], got["documentation"], got["logo"]), ("", "", ""))
+        self.assertEqual(facts.build_facts("a/b", fixture("gh_repo.json"), None, TODAY)["logo"], "")  # never the avatar
         self.assertLessEqual(len(got["summary"]), 200)
         self.assertNotIn("`", got["topics"][0])
 
@@ -263,6 +264,65 @@ class Readme(unittest.TestCase):
     def test_invalid_repo_exit_2(self):
         for bad in ("a/b; id", "https://example.com/x", "../x", "a/b$(id)"):
             self.assertEqual(facts.main(["--readme", bad]), 2, bad)
+
+
+class Logo(unittest.TestCase):
+    def test_mddog_relative_logo_resolves_to_raw_head(self):
+        raw = (FIX / "readme_mddog.md").read_text()
+        self.assertEqual(facts.find_logo(raw, "qu8n/mddog"), "https://raw.githubusercontent.com/qu8n/mddog/HEAD/assets/logo.webp")
+
+    def test_ghostty_style_user_attachments_logo_gives_empty(self):
+        got = facts.find_logo((FIX / "readme_ghostty.md").read_text(), "ghostty-org/ghostty")
+        self.assertEqual(got, "")
+
+    def test_user_attachments_skipped_next_logo_used(self):
+        raw = '<img src="https://github.com/user-attachments/assets/abc" alt="Logo">\n![logo](art/logo.png)\n'
+        self.assertEqual(facts.find_logo(raw, "o/n"), "https://raw.githubusercontent.com/o/n/HEAD/art/logo.png")
+
+    def test_skips_signed_camo_shields_and_avatars(self):
+        raw = ('<img src="https://private-user-images.githubusercontent.com/1/x.png?jwt=abc" alt="Logo">\n'
+               '![logo](https://camo.githubusercontent.com/abc)\n'
+               '<img src="https://img.shields.io/badge/built-Rust-orange?logo=rust" alt="Rust">\n'
+               '![logo](https://avatars.githubusercontent.com/u/1?v=4)\n'
+               '![Project Logo](docs/img/Logo.png "title")\n')
+        self.assertEqual(facts.find_logo(raw, "o/n"), "https://raw.githubusercontent.com/o/n/HEAD/docs/img/Logo.png")
+
+    def test_no_logo_gives_empty(self):
+        self.assertEqual(facts.find_logo("# T\n![screenshot](/meta/screenshot.webp)\n<img src=\"a.png\" alt=\"demo\">", "o/n"), "")
+        self.assertEqual(facts.find_logo("", "o/n"), "")
+
+    def test_first_logo_in_document_order_and_fences_ignored(self):
+        raw = "```html\n<img src=\"fake-logo.png\">\n```\n![x](real/logo.svg)\n![y](other-logo.png)\n"
+        self.assertEqual(facts.find_logo(raw, "o/n"), "https://raw.githubusercontent.com/o/n/HEAD/real/logo.svg")
+
+    def test_hostile_src_never_resolves(self):
+        for src in ("../../etc/logo.png", "javascript:logo()", "data:image/png;base64,logo", "a b/logo.png", "x/logo.png\"onerror=1"):
+            self.assertEqual(facts.find_logo(f"<img src='{src}' alt='logo'>", "o/n"), "", src)
+
+    def test_facts_end_to_end_with_stub_runner(self):
+        raw = (FIX / "readme_mddog.md").read_text()
+
+        def runner(path):
+            return 0, b64_readme(raw), ""
+        logo = facts.find_logo(facts.fetch_readme_raw("qu8n/mddog", runner), "qu8n/mddog")
+        got = facts.build_facts("qu8n/mddog", fixture("gh_repo.json"), None, TODAY, logo)
+        self.assertEqual(got["logo"], "https://raw.githubusercontent.com/qu8n/mddog/HEAD/assets/logo.webp")
+
+
+class LogoWrite(unittest.TestCase):
+    def test_avatar_and_favicon_replaced_but_real_logo_kept(self):
+        new_logo = "https://raw.githubusercontent.com/o/n/HEAD/logo.png"
+        for old in ("https://avatars.githubusercontent.com/u/1?v=4", "https://github.com/rtk-ai.png",
+                    "https://github.githubassets.com/favicons/favicon.svg"):
+            base = CLIP.replace("https://github.githubassets.com/favicons/favicon.svg", old)
+            self.assertEqual(edit.check(base, base.replace(old, new_logo)), [], old)
+        own = CLIP.replace("https://github.githubassets.com/favicons/favicon.svg", "https://x.test/own.png")
+        self.assertTrue(edit.check(own, own.replace("https://x.test/own.png", new_logo)))
+
+    def test_avatar_never_written(self):
+        blank = CLIP.replace("logo: https://github.githubassets.com/favicons/favicon.svg\n", "")
+        bad = blank.replace("tags:", "logo: https://avatars.githubusercontent.com/u/1?v=4\ntags:")
+        self.assertTrue(any("avatar" in p for p in edit.check(blank, bad)))
 
 
 class Maintained(unittest.TestCase):
