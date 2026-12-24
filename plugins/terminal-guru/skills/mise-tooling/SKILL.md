@@ -11,7 +11,7 @@ metadata:
   overall: 98
   last_evaluated: 2026-07-23
   reference_currency: 100
-  version: "2.8.1"
+  version: "2.9.0"
 license: MIT
 compatibility: claude-code
 
@@ -54,7 +54,7 @@ See `references/mise_task_patterns.md` for the decision table for choosing inlin
 
 ### 3. Environment Management
 
-Profiles (`mise.{env}.toml`) enable multi-tenant credential switching. Combined with `exec()` for dynamic secret resolution (keychains, vaults) and `_.source` for dotenv files, mise handles the full spectrum from simple `.env` files to enterprise credential management.
+Profiles (`mise.{env}.toml`, selected with `-E`, `MISE_ENV` or `.miserc.toml`) enable multi-tenant credential switching. Combined with `exec()` for dynamic secret resolution (keychains, vaults) and `_.source` for dotenv files, mise handles the full spectrum from simple `.env` files to enterprise credential management.
 
 See `references/mise_environment_management.md` for the multi-tenant credential pattern, keychain integration, cloner-friendly defaults, multi-cluster/multi-target overlay configs, and capturing runtime-discovered values with `mise set` for downstream tasks.
 
@@ -73,11 +73,11 @@ Multiple versions, per-tool postinstall hooks, and backends (npm, pipx, GitHub r
 
 Continuous file watching for rebuild-on-change workflows — but prefer a runtime-native watcher (`bun --watch`, `node --watch`, `uvicorn --reload`) over `mise watch`/`watchexec` when the runtime has one (zero extra processes). Use `mise watch` for runtimes without a built-in watcher (Go, Rust, shell) or multi-step task DAGs. Lifecycle hooks (`[hooks]`) for enter/leave/cd events. See `references/mise_config_guide.md`.
 
-### 6. Bootstrap (Declarative Machine Setup, experimental)
+### 6. Bootstrap (Declarative Machine Setup)
 
-`mise bootstrap` provisions a whole machine — `[bootstrap.packages]` (brew/apt/dnf/pacman/apk/mas), `[bootstrap.repos]` (declarative git clones), `[dotfiles]`, shell activation, macOS defaults/LaunchAgents, Linux systemd user units, login shell — before installing project `[tools]`. Separate concern from `[tools]`: machine-global, not version-pinned, no shims.
+`mise bootstrap` provisions a whole machine — `[bootstrap.packages]`, `[bootstrap.repos]`, `[dotfiles]`, files and services, shell activation, `[bootstrap.settings.macos]`, LaunchAgents, login shell — before installing `[tools]`. Separate concern from `[tools]`: machine-global, not version-pinned, no shims.
 
-See `references/mise_bootstrap_system.md` for the full config shape, the 11-step run order, and `--skip`/`--only` part names.
+See `references/mise_bootstrap_system.md` for the config shape, run order, and `--skip`/`--only` part names.
 
 ## Common Workflows
 
@@ -103,6 +103,8 @@ flag "-f --force" help="Skip confirmation"
 run = 'echo "Deploying to $usage_env (force=$usage_force)"'
 ```
 
+Newer task keys worth reaching for: `tags` (`mise run --tag`), `skip_if`, `lock` (serialise agents and worktrees), `confirm = { default = "no" }`, `sources`, and `run = [{ parallel = [...] }]`. Manage tasks with `mise tasks add|set|rm` and review runs with `mise tasks history`. Mise flags go before the task name.
+
 For complex tasks, use file-based scripts in `.mise/tasks/` with `#USAGE` directives. For reusable patterns, define `[task_templates.*]` and use `extends`.
 
 ### "Share tasks across projects"
@@ -119,6 +121,9 @@ API_KEY = "{{exec(command='keychainctl get myapp API_KEY')}}"
 ```
 
 Set default tenant in `.miserc.toml` (`env = ["prod"]`). Cloners use `_.source = ".env"` as fallback. Switch tenants: `MISE_ENV=staging mise run deploy`.
+
+### "Run only what changed" or "what is set up here?"
+`mise run --affected <task>` runs tasks touched by git changes; `mise status` summarizes config, tools, tasks and env names without secret values.
 
 ### "Look up a CLI command"
 See `references/mise_cli_reference.md` for compact command tables covering task management, run flags, environment, and tool operations.
@@ -142,7 +147,7 @@ See `references/mise_config_guide.md` (Style & Layout) for rationale and worked 
 ## Resources
 
 ### references/
-- **`mise_config_guide.md`** — Configuration hierarchy, precedence, env patterns, exec(), hooks, monorepo, settings, auto_env platform environments
+- **`mise_config_guide.md`** — Configuration hierarchy, precedence, includes, trust, env patterns, exec(), hooks, monorepo, settings, auto_env platform environments
 - **`mise_task_patterns.md`** — Choosing the form (inline / mise task / Python / plugin script, permission surface), task organization, includes (ordering, git:: remote includes), DRY patterns, DAG model, templates, visibility, caching, usage field
 - **`mise_environment_management.md`** — Multi-tenant credentials, profiles, keychain integration, shell-style env var expansion, sops secrets
 - **`mise_cli_reference.md`** — CLI commands, run flags, task listing, environment and tool management

@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-07-03
+last_verified: 2026-12-24
 sources:
   - type: web
     url: "https://mise.jdx.dev/configuration.html"
@@ -95,6 +95,7 @@ mise walks **up** the directory tree (child finds parent). Files are loaded with
 
 | File | Purpose |
 |------|---------|
+| `~/.config/mise/config.override.toml` | Global values that beat every project file |
 | `mise.local.toml` | Git-ignored personal overrides |
 | `mise.toml` / `.mise.toml` | Primary project config |
 | `.config/mise/conf.d/*.toml` | Fragments loaded alphabetically |
@@ -102,7 +103,17 @@ mise walks **up** the directory tree (child finds parent). Files are loaded with
 | `~/.config/mise/config.toml` | Global user config |
 | `/etc/mise/config.toml` | System-wide |
 
-Run `mise cfg` to see which files are loaded and their precedence order.
+Run `mise cfg` to see which files are loaded, `mise status` for a summary of config, tools, tasks and env names (no secret values), and `mise config explain` to describe each key in a file.
+
+### Includes
+
+```toml
+include = ["./config/tools.toml", "git::https://github.com/myorg/platform.git//mise.toml?ref=v1"]
+```
+
+`include` merges other config files (local `.toml`, `git::`, `oci::`, `zip::`). An included file may hold `min_version`, `tools`, `env`, `vars`, `hooks`, aliases, `plugins`, `wrappers` and `bootstrap`, **not tasks** (share those with `task_config.includes`). The including file's own entries win, a later entry beats an earlier one, and `{{config_root}}` in an included file resolves against that file.
+
+A folder inside a `conf.d` directory also loads as one fragment. Rename dotted fragment names (`node.tools.toml`) to hyphens before 2027.8.10, when the suffix after the dot starts selecting an environment.
 
 ## Profiles and Environments
 
@@ -114,7 +125,9 @@ Profiles load additional config files without modifying the base config.
 - Config file: `.miserc.toml` (gitignored, contains `env = ["name"]`)
 - Multiple envs: `MISE_ENV=ci,test` (last takes precedence)
 
-**Platform environments (`auto_env` setting, new):** with `auto_env` enabled, mise automatically activates `{os_family}` (`unix`, not on Windows), `{os}` (`linux`/`macos`/`windows`), and `{os}-{arch}` (e.g. `macos-arm64`, using mise's remapped arch names `x64`/`arm64`) as config environments based on the running platform — so `mise.macos-arm64.toml` or `mise.unix.toml` load automatically, no explicit `MISE_ENV` needed. Precedence (later overrides earlier): `unix` < `{os}` < `{os}-{arch}` < explicit `MISE_ENV` entries. Platform environments only affect config file/lockfile discovery — they do **not** populate `MISE_ENV` itself or the `{{ mise_env }}` template var passed to tasks. `auto_env` is **disabled by default** (opt in with `auto_env = true` in `.miserc.toml` or `MISE_AUTO_ENV=true`); it's slated to default to enabled starting mise `2027.6.0`. Like `MISE_ENV`, this is early-init — setting it in `mise.toml` has no effect, it must be in `.miserc.toml` or the environment.
+**Named sets and machine defaults:** `[env_sets]` in a `miserc.toml` names a group (`work = ["workstation", "ssh"]`) usable in `env`, `MISE_ENV` or `-E`. `~/.config/mise/miserc.local.toml` holds machine-local choices. A project `.miserc.toml` adds to the global environments and cannot remove them.
+
+**Platform environments (`auto_env` setting):** with `auto_env` enabled, mise automatically activates `{os_family}` (`unix`, not on Windows), `{os}` (`linux`/`macos`/`windows`), a Linux distro family (`debian`, `fedora`, `arch`, `alpine`, `suse`), `wsl`, and `{os}-{arch}` (e.g. `macos-arm64`, using mise's remapped arch names `x64`/`arm64`) as config environments based on the running platform — so `mise.macos-arm64.toml` or `mise.unix.toml` load automatically, no explicit `MISE_ENV` needed. Precedence (later overrides earlier): `unix` < `{os}` < `{os}-{arch}` < explicit `MISE_ENV` entries. Platform environments only affect config file/lockfile discovery — they do **not** populate `MISE_ENV` itself or the `{{ mise_env }}` template var passed to tasks. `auto_env` is **disabled by default** (opt in with `auto_env = true` in `.miserc.toml` or `MISE_AUTO_ENV=true`); it defaults to enabled from mise `2027.6.0` (mise warns meanwhile when a platform file would start loading). Like `MISE_ENV`, this is early-init — setting it in `mise.toml` has no effect, it must be in `.miserc.toml` or the environment.
 
 **File loading order with env set:**
 1. `mise.<env>.local.toml`
@@ -144,8 +157,8 @@ TOKEN = """{{exec(
   cache_duration='50m'
 )}}"""
 
-# Required (errors if not set by any config layer)
-DB_PASSWORD = { required = true, help = "Set in mise.local.toml or export" }
+# Required: something else must set it (a string is shown as help)
+DB_PASSWORD = { required = "Set in mise.local.toml or export" }
 
 # Redact from output (mise env, mise set)
 API_KEY = { value = "secret123", redact = true }
@@ -159,8 +172,8 @@ _.file = ".env"
 # Source a shell script (supports export KEY=value)
 _.source = "{{config_root}}/.secrets"
 
-# Add to PATH
-_.path = ["./bin", "./node_modules/.bin"]
+# Add to PATH (ahead of tools; position = "append" goes behind them)
+_.path = ["./bin", { path = "~/bin", position = "append" }]
 ```
 
 ### exec() details
@@ -175,6 +188,10 @@ _.path = ["./bin", "./node_modules/.bin"]
 - `_.file` loads a dotenv-format file (`KEY=value`, no `export` prefix needed)
 - `_.source` sources a shell script (`export KEY=value`, supports command substitution)
 - Both are processed at the position they appear in `[env]` — later entries override earlier ones
+- `_.file` also reads `.json`, `.yaml` and `.toml`; `*` in a path stays in one directory, `**` descends
+- `tools = true` on an entry resolves it after tools load, e.g. `{ value = "{{ tools.node.version }}", tools = true }`
+- `[[env]]` (instead of `[env]`) splits env into ordered groups, so one key or directive can repeat
+- Deprecated: top-level `env_file`/`dotenv`/`env_path` (removed 2027.4.0). Removed in 2026.12.0: `env.mise.*` and `value =` inside `_.file`/`_.path`/`_.source` tables (use `path`)
 
 ## Tool Version Management
 
@@ -196,23 +213,29 @@ node = { version = "22", postinstall = "corepack enable" }
 Hooks trigger at workspace lifecycle events:
 
 ```toml
+[hooks]
+enter = "echo 'Welcome to the project'"
+leave = { run = "echo 'Goodbye'", shell = "bash -c" }
+cd = { task = "check-tools" }
+postinstall = ["npm install", { task = "codegen" }]
+```
+
+Current-shell form (needs activation), used instead of `enter = ...` above:
+
+```toml
 [hooks.enter]
-run = "echo 'Welcome to the project'"
-
-[hooks.leave]
-run = "echo 'Goodbye'"
-
-[hooks.cd]
-run = "echo 'Changed to {{cwd}}'"
+shell = "zsh"
+script = 'source "$MISE_PROJECT_ROOT/completions.zsh"'
 ```
 
 Available hook points:
 - **`enter`** — triggered when entering the workspace directory
 - **`leave`** — triggered when leaving the workspace
 - **`cd`** — triggered on every directory change within the workspace
-- **`watch`** — file watch listeners that activate when tracked paths update
+- **`preinstall` / `postinstall` / `preuninstall` / `postuninstall`** — around tool installs
+- **`[[watch_files]]`** — run when matching files change
 
-Hooks run in the shell context with full access to `[env]` variables. The `{{cwd}}` template resolves to the current working directory at hook execution time.
+`run` hooks are spawned processes started in the project root with the project env; only the `script` + `shell` form touches your shell. `script` without `shell` is deprecated (removed 2027.3.0). The `{{cwd}}` template resolves to the current working directory at hook execution time.
 
 ## Monorepo Support
 
@@ -235,7 +258,7 @@ config_roots = ["packages/*", "apps/*"]
 - **`config_roots`** — declares where mise should discover sub-project configs
 - **Subdirectory scripts** — auto-prefix with directory path (e.g., `web:test`)
 - **`monorepo_root = true`** (root `mise.toml` top-level key) — enables full monorepo mode: auto-discovers subdirectory configs and namespaces their tasks, layers `[tools]`/`[env]` from parent configs down into subprojects, auto-propagates trust from the root
-- **Tool installs + lockfiles (new, mise ≥ 2026.7.0):** `mise install --monorepo` / `mise ls --monorepo` aggregate tool versions across all monorepo config roots. `[monorepo] lockfile` is tri-state: unset preserves today's per-subproject colocated lockfiles (default through mise `2026.12.0`, then warns), `lockfile = true` opts into a single unified root lockfile, `lockfile = false` pins the old colocated behavior. Unset is planned to default to unified starting `2027.6.0`. Mixed-mise-version teams should pin `lockfile = false` until everyone's upgraded.
+- **Tool installs + lockfiles (new, mise ≥ 2026.7.0):** `mise install --monorepo` / `mise ls --monorepo` aggregate tool versions across all monorepo config roots. `[monorepo] lockfile = true` keeps one set of lockfiles at the root, `false` keeps them beside each project. Unset currently warns and becomes root lockfiles in `2027.6.0`. Mixed-mise-version teams should pin `lockfile = false` until everyone's upgraded.
 
 ## Secret Handling
 
@@ -258,17 +281,20 @@ The `redactions` setting works with patterns — any env var matching the glob i
 
 | Setting | Default | Purpose |
 |---------|---------|---------|
-| `task.jobs` | 4 | Max concurrent workers for parallel task execution |
-| `task.output` | `"prefix"` | Log format: `prefix`, `interleave`, or custom |
-| `task.timeout` | — | Default timeout for all tasks (seconds) |
-| `task_timing` | false | Show timing for every task by default |
-| `task_auto_install` | true | Auto-install tools needed by tasks before running |
+| `jobs` | 8 | Max tasks and installs in parallel |
+| `task.output` | `prefix` | `prefix`, `interleave`, `keep-order`, `replacing`, `timed`, `summary`, `silent` |
+| `task.timeout` | — | Default timeout for all tasks |
+| `task.run_auto_install` | true | Install missing tools before running tasks |
+| `task.logs` | false | Keep each task's last output for `mise tasks log` |
+| `task.history` | true | Record runs for `mise tasks history` |
+| `task.ls_global` | true | List global tasks alongside project tasks |
+| `task.source_freshness_hash_contents` | false | Compare source contents, not timestamps |
 
 Configure globally in `~/.config/mise/config.toml` or per-project in `mise.toml`:
 
 ```toml
 [settings]
-task_timing = true
+jobs = 4
 color = true
 color_theme = "default"  # default/charm (dark), base16 (light), catppuccin, dracula
 ```
@@ -291,6 +317,8 @@ mise watch build --restart               # restart long-running process on chang
 mise watch test -w "src/**/*.py"         # glob pattern for watched paths
 ```
 
+`mise watch test --once` waits for one change, runs, and exits with the task's status, which suits scripts and agents.
+
 Requires the `watchexec` utility. For simpler file watching needs (single command, no task DAG), consider `entr` or `fswatch` via the signals-monitoring skill.
 
 ## Diagnostics
@@ -299,5 +327,8 @@ Requires the `watchexec` utility. For simpler file watching needs (single comman
 mise cfg        # show loaded config files and precedence
 mise env        # show resolved environment variables
 mise doctor     # comprehensive health check
-mise trust      # trust a config file (required for untrusted sources)
+mise trust      # trust a config file
+mise trust --worktrees   # every worktree of this repository
 ```
+
+**Trust:** `mise run`, `install`, `exec` and `watch` trust the active config, as does a command typed at a terminal; other loads prompt or fail. Edits to a trusted file stay trusted unless `paranoid = ["config"]`. Releases after 2026.12.16 tighten trust for scripts, so run `mise trust` explicitly in automation.

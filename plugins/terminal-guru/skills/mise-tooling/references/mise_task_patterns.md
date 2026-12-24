@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-07-03
+last_verified: 2026-12-24
 sources:
   - type: web
     url: "https://mise.jdx.dev/tasks/"
@@ -57,7 +57,7 @@ includes = [
 ]
 ```
 
-**Updated (mise ≥ ~2026.6.0, PR #10219): directory paths now work.** `includes = ["tasks/"]` loads every `.toml` task file *and* every file-based task script inside that directory — this used to silently fail (pre-2026.6.0 versions only picked up file-based tasks from a directory entry, never `.toml` files). If you're on an older mise, list `.toml` files explicitly.
+A directory entry loads every `.toml` task file and every executable file task inside it. Entries may be paths, globs, or `git::`, `oci::` and `zip::` sources (remote sources are experimental). Skip paths with `task_config.excludes`; `task_config.cascade = true` passes `[task_config]` down to child config roots.
 
 **Ordering matters: last entry wins.** When more than one `includes` entry defines a task with the same name, the **last** entry in the list wins — uniformly across directory, `.toml`-file, and `git::` remote includes. To let a local task override one pulled from a shared remote, list the local directory *after* the remote entry:
 
@@ -149,27 +149,43 @@ Convention: `<service>:<action>` — the service prefix groups related operation
 
 | Property | Type | Purpose |
 |----------|------|---------|
-| `run` | string / array | Command(s) to execute. Arrays run sequentially. |
+| `run` | string / array | Command(s). Array entries run in order; `{ task = "x" }`, `{ tasks = [...] }` and `{ parallel = ["cmd", "cmd"] }` are entries too. |
 | `run_windows` | string | Windows-specific override. |
-| `description` | string | Shown in `mise tasks --extended`, compact `mise tasks`, and completions. Long descriptions wrap and overlap in the compact listing — lead with a ≤72-char summary that stands alone; push detail to `#USAGE help=` or `mise tasks --extended`. |
-| `alias` / `aliases` | string / array | Alternative invocation names. |
-| `depends` | string / array | Prerequisites that must succeed first. Forms DAG edges. |
-| `depends_post` | string / array | Runs after parent completes regardless of success. |
-| `wait_for` | string / array | Soft dependency — pauses until target completes but doesn't fail if target failed. |
-| `dir` | string | Working directory override. `{{cwd}}` for caller's CWD. |
-| `shell` | string | Override interpreter (e.g., `"bash"`, `"fish"`). |
-| `tools` | object | Per-task tool installs (e.g., `{rust = "1.80"}`). Auto-installed before run. |
-| `env` | object | Task-level env vars. NOT propagated to dependencies. |
-| `confirm` | string | Interactive prompt before running. Supports Tera templates. |
-| `hide` | bool | Hide from `mise tasks` listing and completions. |
-| `quiet` | bool | Suppress "running: \<command\>" header. |
-| `silent` | bool / string | Mute stdout/stderr. Value can target `"stdout"` or `"stderr"`. |
-| `raw` | bool | Direct I/O passthrough. Breaks parallelism. |
-| `interactive` | bool | Exclusive stdio lock — blocks other tasks. |
-| `raw_args` | bool | Bypass argument parsing, forward inputs verbatim. |
-| `sources` | array | Input file globs for freshness checking. |
-| `outputs` | array | Output file globs. `{ auto = true }` for hash-based cache. |
-| `no_output_cache` | bool | Disable output caching for this task. |
+| `description` | string | Shown in `mise tasks` and completions. Lead with a ≤72-char summary that stands alone; push detail to `#USAGE help=`. |
+| `alias` | string / array | Alternative invocation names. |
+| `tags` | string / array | Select with `mise run --tag`, `mise tasks ls --tag`, or `depends = [{ tag = "lint" }]`. |
+| `depends` | string / array | Prerequisites that must succeed first. Table entries take `args`, `env`, `optional = true`, `tag`. |
+| `depends_post` | string / array | Runs after this task, pass or fail, if it started. Skipped when a `depends` failed. |
+| `wait_for` | string / array | Ordering only: wait for those tasks if they are in the run. |
+| `dir` | string | Working directory. `{{cwd}}` for the caller's. |
+| `shell` | string | Interpreter for `run`, e.g. `"bash -c"`. |
+| `tools` / `enable_tools` | object / array | Extra tools for this task / limit the task to these configured tools. |
+| `env` / `vars` | object | Task-level values. `env` is not propagated to dependencies. |
+| `usage` | string | Argument and flag spec (below). |
+| `raw_args` | bool | Pass every argument, `--help` included, to the command. |
+| `confirm` | string / table | Prompt before the command: `{ message, yes, no, default = "no" }`. Fails with no terminal unless `--yes`. |
+| `skip_if` | string | Shell command; exit 0 skips the task and counts it as success. |
+| `sources` / `outputs` | array | Freshness check. `!` excludes; `!@gitignore` drops git-ignored files; `{{usage.*}}` allowed. |
+| `timeout` | string | e.g. `"10m"`. |
+| `retry` | int | Rerun on failure and report flaky passes (experimental: needs `experimental = true`). |
+| `lock` | bool / string / array | Serialise across runs: `true` = this task across all worktrees; a name = every task on the machine using it. |
+| `output` / `quiet` / `silent` | | Output style and noise. |
+| `raw` / `interactive` | bool | Give the task the terminal; `interactive` also blocks other tasks while it runs. |
+| `hide` | bool | Hide from listings. |
+
+Experimental and not covered here: `matrix`, `cache`, `shard`, `secrets`, `daemons`, and the sandbox `deny_*`/`allow_*` keys. See https://mise.jdx.dev/tasks/task-configuration.html.
+
+```toml
+[tasks.test]
+run = "pytest"
+tags = "ci"
+lock = "test-db"                 # agents in other worktrees wait their turn
+skip_if = "test -f .skip-tests"
+
+[tasks.ci]
+depends = [{ tag = "ci" }]
+run = [{ parallel = ["echo lint", "echo types"] }, "echo done"]
+```
 
 ## vars (Task-Scoped Variables)
 
@@ -197,25 +213,19 @@ run = "mise run hol:run"
 
 ## DAG Execution Model
 
-mise builds a **Directed Acyclic Graph** from all task dependencies:
-
-1. Resolve full DAG from task definitions
-2. Topological sort to determine execution order
-3. Launch independent tasks in parallel (up to `task.jobs`, default 4)
-4. When a task completes, check if dependents are now unblocked
-5. `depends_post` runs after the entire graph settles
+mise builds a **Directed Acyclic Graph** from all task dependencies and runs independent tasks in parallel, up to the `jobs` setting (default 8).
 
 Key behaviors:
-- **Shared dependencies run once** — if both `test:unit` and `test:integration` depend on `build`, `build` runs only once
-- **`depends`**: prerequisite must **succeed** before dependent runs
-- **`depends_post`**: cleanup runs **after** parent regardless of outcome
-- **`wait_for`**: soft sync — waits but doesn't fail if target failed
+- **Shared dependencies run once**: if `test:unit` and `test:integration` both depend on `build`, it runs once
+- **`depends`**: must **succeed** before the dependent runs
+- **`depends_post`**: cleanup after the task, pass or fail, provided it started
+- **`wait_for`**: ordering only; it does not add the target to the run
 
 ```bash
 mise run build ::: test ::: lint   # parallel execution
 mise run --jobs 8 build test lint  # parallel with job limit
-mise tasks deps <task>             # print dependency graph (DOT format)
-mise run --dry-run <task>          # show execution plan without running
+mise tasks deps <task>             # dependency tree (--dot for DOT)
+mise run --dry-run <task>          # order of execution, nothing runs
 ```
 
 ## Task Templates & Inheritance
@@ -232,19 +242,24 @@ extends = "python:test"
 env = { API_URL = "http://localhost:8080" }
 ```
 
+File tasks extend a template too: `#MISE extends="python:test"`.
+
 **Merge rules for `extends`:**
 
 | Property | Strategy |
 |----------|----------|
-| `run` / `run_windows` | **Replaces** (never merged) |
-| `depends` | **Replaces** (not accumulated) |
-| `env` | **Deep merge** (template env preserved) |
-| `tools` | **Deep merge** |
-| `dir` / `description` / `shell` | **Does not inherit** — must redefine |
+| `run` / `run_windows`, `file` | Task replaces template |
+| `depends` / `depends_post` / `wait_for` | Task **replaces** (not accumulated) |
+| `alias`, `sources`, `outputs` | Task replaces |
+| `env`, `tools`, `vars` | Merged by key; task wins |
+| `usage` | **Both** specs, template's first: declare each flag once |
+| `tags` | Template's plus task's |
+| `description`, `shell`, `dir`, `timeout`, `confirm`, `lock`, `skip_if` | Task's if set, else template's |
+| `quiet`, `hide`, `raw`, `interactive`, `raw_args` | Not accepted in templates |
 
-## Output Caching & Incremental Builds
+## Freshness and Incremental Runs
 
-Make-like skip logic: when all `outputs` are newer than all `sources`, the task is skipped entirely.
+A task with `sources` is skipped while nothing changed since its last successful run.
 
 ```toml
 [tasks.build]
@@ -253,11 +268,11 @@ outputs = ["target/release/myapp"]
 run = "cargo build --release"
 ```
 
-- `sources` — input file globs (changes trigger rebuild)
-- `outputs` — output file globs; `{ auto = true }` uses hash-based cache keys
-- `no_output_cache = true` — bypass caching for this task
-- `mise run --force` — force re-execution regardless of cache
-- `mise run --no-cache` — skip all caching for this run
+- `sources`: input globs. The task's own definition file always counts.
+- `outputs`: files produced. Omitted means `{ auto = true }` (mise tracks the run itself).
+- A dependency that ran makes its dependents run too.
+- `task.source_freshness_hash_contents = true` compares contents instead of timestamps.
+- `mise run --force` ignores freshness. `--no-cache` only affects remote task files.
 
 ## DRY Pattern: Shared Shell Functions
 
@@ -354,7 +369,9 @@ For file-based tasks in `.mise/tasks/`, use `#USAGE` comment directives instead 
 
 ### Deprecated
 
-Template functions (`{{arg(name='x')}}`, `{{option(name='x')}}`, `{{flag(name='x')}}`) are deprecated — removal scheduled for 2026.11.0. Use `$usage_<name>` environment variables instead.
+Template functions (`{{arg(name='x')}}`, `{{option(name='x')}}`, `{{flag(name='x')}}`) still run on 2026.12.16 but warn, and are removed in 2027.5.0. Declare a `usage` spec and read `$usage_<name>` or `{{usage.<name>}}`.
+
+Forward an argument to a dependency with `depends = [{ task = "build", args = ["{{ usage.app }}"] }]`.
 
 ## Running Tasks
 
@@ -364,12 +381,20 @@ mise run test -- --verbose  # pass extra args after --
 mise run build ::: test     # parallel execution
 mise run --jobs 8 build     # parallel with job limit
 mise run --skip-deps deploy # skip dependency tasks
-mise run --timings build    # show timing per task
-mise run --timeout 60 test  # set max execution time
+mise run --timeout 10m test # stop the whole run after this long
+mise run --tag ci           # every task with the tag
+mise run --multi            # pick several tasks from a checklist
+mise run --affected         # only tasks touched by git changes
+mise run --force build      # ignore freshness and skip_if
 mise run --yes deploy       # auto-confirm prompts
 mise tasks                  # list all available tasks
 mise tasks info <task>      # show task metadata
+mise tasks history          # recent runs: time, duration, result
 ```
+
+Put mise flags **before** the task name; everything after it goes to the task (`mise run --force build`, not `mise run build --force`).
+
+`mise run --report-file run.json <task>` writes a JSON result for every task in the run. `mise tasks log <task>` replays the last output once the `task.logs` setting is on.
 
 ## TOML String Gotcha
 
