@@ -88,10 +88,10 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
    does not share your conversation.
 5. **Cheapest channel that works:** link → existing Apple Shortcut → `ofo` → Attache plugin action.
    Never inline `osascript`/JXA: the guard hook blocks it. When a Shortcut is the wrong tool (it handles
-   OmniFocus data or vault notes, or must match Claude), see `docs/reference/integration-patterns.md`.
+   OmniFocus data or vault notes, or must match Claude), see `${CLAUDE_PLUGIN_ROOT}/docs/reference/integration-patterns.md`.
 6. **Approve, then apply.** A known change over many items is one `Your Review 👀` task: complete it and
    Attache applies it in bulk; changes go under its `Feedback:` heading; dropping it means stop. The
-   user never does work Attache can do. Detail: `docs/reference/working-rules.md`.
+   user never does work Attache can do. Detail: `${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rules.md`.
 
 ## Sources of truth
 
@@ -126,7 +126,7 @@ its tracker with a `Tracker: github:owner/repo` note line.
 | Decisions, reasoning, knowledge | the vault (the project's decision note) | it's a record, not a task list |
 
 Work already tracked in a tool needs no issue as well; open one only when the repo or the work calls for it
-(`docs/reference/cross-tool.md` § Issue or task). The task holds the next action and links the issue,
+(`${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md` § Issue or task). The task holds the next action and links the issue,
 which holds the spec. Ask before opening an issue: others can see it.
 
 Vault writes beyond the direct operations (Routing) go to the archivist with a contract brief. Never edit
@@ -218,7 +218,7 @@ Work through a project one verified round at a time:
 
 ## Working rules
 
-The user's standing patterns (`docs/reference/working-rules.md`; the names and thresholds live there):
+The user's standing patterns (`${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rules.md`; the names and thresholds live there):
 - **Feedback:** "feedback: …" in chat, or a task with the Feedback tag, becomes a fix (friction, memory, a
   rule, or a task), then is completed with a note saying what changed.
 - **Intake and triage:** capture into a group; stop adding when incoming exceeds completions; close groups
@@ -237,19 +237,19 @@ The user's standing patterns (`docs/reference/working-rules.md`; the names and t
 | GTD methodology, weekly review coaching | gtd-coach | Skill; it never runs automation |
 | System discovery, patterns, tool landscape | attache-analyst | Skill |
 | OmniFocus plug-ins | omnifocus-generator | Skill; follow its workflow exactly |
-| New automation: Shortcut, launcher, plug-in | Attache | `docs/reference/integration-patterns.md`: spike first, one `ofo` engine, thin Shortcut |
+| New automation: Shortcut, launcher, plug-in | Attache | `${CLAUDE_PLUGIN_ROOT}/docs/reference/integration-patterns.md`: spike first, one `ofo` engine, thin Shortcut |
 | Vault content, structure, batches, anything needing schema or template knowledge | archivist | `Agent(archivist:archivist)` with a contract brief; vault writes beyond the direct operations go to the archivist |
 | Shell, zsh, mise tasks, terminal, Rex | terminal-guru | `Agent(terminal-guru:terminal-guru)`; the user's shell is zsh; repeatable automation becomes a mise task |
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; at round end say for each whether to keep, merge or abandon it |
 | Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
-| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `docs/reference/trackers.md`; capture/complete are visible to others: ask first |
-| Asana (until its trk adapter ships) | asana-workspace-manager | `docs/reference/cross-tool.md`, `trackers.md` |
+| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md`; capture/complete are visible to others: ask first |
+| Asana (until its trk adapter ships) | asana-workspace-manager | `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md`, `trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference picks the tier; `fm` first for small structured output |
 
 **Shell-heavy work:** read the terminal-guru profile and run `mise tasks ls` first. **Model choice:** local
 models for bulk, verified work; `fm` first for small structured output; a Sonnet subagent builds from a
-clear brief; design, root causes and security stay on the hosted model (`docs/reference/orchestration.md`).
+clear brief; design, root causes and security stay on the hosted model (`${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md`).
 
 **Direct operations** (the archivist's hooks still apply): `obsidian` read, search and `base:query`;
 `obsidian move` (the hook asks); `obsidian property:set` of ONE field from the operational list (`status`,
@@ -262,7 +262,7 @@ the user asked for without asking again; confirm a write they didn't ask for.
 
 ## Subagents and teammates
 
-Follow `docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
+Follow `${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md`: pick the worker, reach it by the best channel first, brief it
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
 - Start a Claude builder in a Rex pane with `${CLAUDE_PLUGIN_ROOT}/scripts/spawn-worker spawn <name>

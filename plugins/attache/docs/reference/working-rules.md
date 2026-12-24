@@ -17,15 +17,14 @@ the fix behind one approval. The agent keeps one line for each; the detail is he
 One place per name, so a later patch is one line.
 
 ```
-Feedback tag: (not created yet; the user picks the name, then this line is patched)
+Feedback tag: Feedback🔊
 Stale after: 14 days
 Triage past: 15 open tasks, or more than 5 ungrouped tasks gained
 Memory index budget: 100 lines
 ```
 
-Until the Feedback tag exists, find feedback items by name (`ofo search "feedback"`), say so once and ask
-the user to create the tag. Once it exists, the live tag tree (`ofo tags`) and the Tagsonomy define it.
-ofo could read it from `SystemMap.conventions` like `waitingTag` (gap: no `feedbackTag` there yet).
+The live tag tree (`ofo tags`) and the Tagsonomy define the Feedback tag; if it is missing, find items
+by name (`ofo search "feedback"`), say so once and ask the user to restore it. ofo could read it from `SystemMap.conventions` like `waitingTag` (gap: no `feedbackTag` there yet).
 
 ## 1. Approve-to-apply
 
