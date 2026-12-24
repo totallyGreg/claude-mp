@@ -342,3 +342,63 @@ MD
   run python3 -I "$SCRIPTS/wtf_note.py" note --name attache:ofo --type skill --category other
   [ "${lines[0]}" = "Subject: attache · ofo" ]
 }
+
+# fake_ofo_dump <dump-json>: `dump` prints the JSON, `create` succeeds.
+fake_ofo_dump() {
+  printf '%s' "$1" > "$BATS_TEST_TMPDIR/dump.json"
+  fake_ofo 'if [ "$1" = dump ]; then cat "'"$BATS_TEST_TMPDIR"'/dump.json"; else '"$OK_JSON"'; fi'
+}
+
+@test "routing: a project whose Feedback line names the owner gets the report" {
+  fake_ofo_dump '{"projects":[{"id":"pStar","name":"Other","note":"Feedback: *"},{"id":"pFound","name":"Foundry work","note":"x\nFeedback: Attache, FOUNDRY\n"}]}'
+  submit "Routed"
+  [ "$status" -eq 0 ]
+  grep -qx -- "--project" "$ARGS_LOG"
+  grep -qx "pFound" "$ARGS_LOG"
+  [[ "$output" == *"in project Foundry work"* ]]
+}
+
+@test "routing: Feedback: * is the default for other owners" {
+  fake_ofo_dump '{"projects":[{"id":"pAtt","name":"A","note":"Feedback: attache"},{"id":"pStar","name":"Catch-all","note":"Feedback: *"}]}'
+  submit "Default"
+  [ "$status" -eq 0 ]
+  grep -qx "pStar" "$ARGS_LOG"
+  ! grep -qx "pAtt" "$ARGS_LOG"
+}
+
+@test "routing: no Feedback lines means no --project" {
+  fake_ofo_dump '{"projects":[{"id":"p1","name":"A","note":"nothing here"},{"id":"p2","name":"B","note":null}]}'
+  submit "Inbox"
+  [ "$status" -eq 0 ]
+  ! grep -qx -- "--project" "$ARGS_LOG"
+  [[ "$output" != *"in project"* ]]
+}
+
+@test "routing: a failed dump still creates the task, without --project, and no local file" {
+  fake_ofo 'if [ "$1" = dump ]; then exit 3; else '"$OK_JSON"'; fi'
+  submit "Dump broke"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"omnifocus:///task/abc123"* ]]
+  ! grep -qx -- "--project" "$ARGS_LOG"
+  [ ! -d "$REPORTS" ] || [ -z "$(ls -A "$REPORTS")" ]
+}
+
+@test "routing: import looks up once per run and routes each file" {
+  mkdir -p "$REPORTS"
+  for n in 1 2; do
+    printf -- '---\ntype: skill\nname: "foundry:wtf"\ncategory: other\n---\n\nReport %s\n' "$n" > "$REPORTS/r$n.md"
+  done
+  fake_ofo_dump '{"projects":[{"id":"pFound","name":"F","note":"Feedback: foundry"}]}'
+  run bash "$SCRIPTS/import-reports.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "moved 2, kept 0" ]]
+  [ "$(grep -cx dump "$ARGS_LOG")" -eq 1 ]
+  [ "$(grep -cx pFound "$ARGS_LOG")" -eq 2 ]
+}
+
+@test "feedback-project: list, case, trim, first wins, star default, bad JSON" {
+  run bash -c "echo '{\"projects\":[{\"id\":\"a\",\"name\":\"A\",\"note\":\"Feedback:   Archivist ,  obsidian\"},{\"id\":\"b\",\"name\":\"B\",\"note\":\"Feedback: obsidian\"}]}' | python3 -I '$SCRIPTS/wtf_note.py' feedback-project OBSIDIAN"
+  [ "$output" = "a" ]
+  run bash -c "echo 'nope' | python3 -I '$SCRIPTS/wtf_note.py' feedback-project x"
+  [ -z "$output" ]
+}

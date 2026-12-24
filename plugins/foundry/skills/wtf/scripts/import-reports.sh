@@ -2,7 +2,7 @@
 # import-reports.sh — Move local friction reports into OmniFocus.
 #
 # Each file in ~/.claude/agent-issues/reports/ becomes one OmniFocus task
-# (name = the report's one-line description, tag Feedback🔊, note = labelled
+# (name = the report's one-line description, tag Feedback🔊, in the project whose note has a `Feedback: <owner>` or `Feedback: *` line, else the Inbox, note = labelled
 # sections built by wtf_note.py: Subject, Type, What happened, …, Source).
 # A file is deleted only after its task was created; a failed create keeps the file and the run continues.
 #
@@ -27,6 +27,8 @@ files=("$reports_dir"/*.md)
 
 moved=0; kept=0
 ofo="$(wtf_find_ofo)"
+# One lookup per run; a failed lookup means the Inbox for every file.
+(( dry )) || [[ -z "$ofo" ]] || [[ -z "${files[*]:-}" ]] || wtf_ofo_dump "$ofo"
 
 for f in ${files[@]+"${files[@]}"}; do
   built="$(wtf_note_py import "$f")"
@@ -44,7 +46,8 @@ for f in ${files[@]+"${files[@]}"}; do
     echo "would move: $(basename "$f") -> \"$title\""
     moved=$((moved + 1)); continue
   fi
-  if wtf_ofo_create "$ofo" "$title" "$note"; then
+  wtf_project_for "$(wtf_owner "$note")"
+  if wtf_ofo_create "$ofo" "$title" "$note" "${WTF_PROJECT_ID:-}"; then
     rm -f "$f"
     moved=$((moved + 1))
   else

@@ -10,6 +10,9 @@ Run as `python3 -I wtf_note.py <command>`; pure stdlib, no network.
   note [--subject S] --name N --type T --category C [--what W] [--expected E]
        [--impact I] [--fix F] [--source X]     print the OmniFocus note
   import <file>              print the task name (line 1), then the note
+  feedback-project <owner> [--name]
+                             stdin: `ofo dump --notes` JSON; print the id (or with --name the name) of the first
+                             project whose note has a `Feedback: a, b` line naming <owner>, else the first with `*`
   find-ofo                   print the first executable bin/ofo of the installed attache plugin
 
 Env: WTF_PLUGINS_JSON (installed_plugins.json path; default ~/.claude/plugins/installed_plugins.json)
@@ -181,10 +184,36 @@ def import_note(path):
     return title + "\n" + out
 
 
+FEEDBACK_RE = re.compile(r"^Feedback:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+
+
+def feedback_project(owner, dump_text):
+    """The project whose note has a `Feedback:` line naming owner; else the first with `*`; else None."""
+    try:
+        projects = json.loads(dump_text).get("projects") or []
+    except (ValueError, AttributeError):
+        return None
+    want, default = owner.strip().lower(), None
+    for p in projects:
+        if not isinstance(p, dict) or not p.get("id"):
+            continue
+        names = {n.strip().lower() for m in FEEDBACK_RE.finditer(p.get("note") or "")
+                 for n in m.group(1).split(",")}
+        if want and want in names:
+            return p
+        if "*" in names and default is None:
+            default = p
+    return default
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "resolve":
         print(resolve(argv[2], argv[3] if len(argv) > 3 else ""))
+    elif cmd == "feedback-project":
+        p = feedback_project(argv[2] if len(argv) > 2 else "", sys.stdin.read())
+        if p:
+            print(p["name"] if "--name" in argv[3:] else p["id"])
     elif cmd == "find-ofo":
         print(find_ofo())
     elif cmd == "import":
