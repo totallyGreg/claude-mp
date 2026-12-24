@@ -80,6 +80,7 @@ rex block close "$P"                       # review done (the user's `q` also cl
 ```
 
 mdd draws the page as graphics, so `rex capture` shows at most its status line and key help. An agent reviewing the document reads the file.
+mdd is for prose: nested YAML front matter shows empty. For YAML, TOML or front-matter-heavy files open `nvim -R <file>` in the review pane instead (highlighting, folds, reload on change). The user's profile `rex.review_panes` can override both.
 
 ### Show an edit as a live diff
 
