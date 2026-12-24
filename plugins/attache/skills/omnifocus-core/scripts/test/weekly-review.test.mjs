@@ -2,7 +2,7 @@
 // The weekly record: range, routine rule, project-not-also-task, drop rules, sorting, absent vs 0, rerun, body untouched.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWeekRecord, weekRange, isoWeekOf, isoWeekRange, rangeBounds, mergeWeek, weekKeysOf } from '../build/weekly.js';
+import { applyClosedWeek, closedBlock, buildWeekRecord, weekRange, isoWeekOf, isoWeekRange, rangeBounds, mergeWeek, weekKeysOf } from '../build/weekly.js';
 import { CONFIG, CONFIG_PATH, WEEK } from './journals-fixture.mjs';
 import { writeWeek } from '../build/weekly-write.js';
 import { sha256, stableSha } from '../build/eod-write.js';
@@ -180,7 +180,8 @@ test('--create makes the note from the New Week template and sets the dates from
   assert.equal(r.created, true);
   assert.deepEqual(io.templates, ['900 📐Templates/910 File Templates/🗓 New Week.md']);
   for (const line of ['journal: ☀️Periodic weekly', 'journal-date: 2026-03-02', 'journal-start-date: 2026-03-02', 'journal-end-date: 2026-03-08', 'Month: "[[2026-03|March]]"', 'Quarter: "[[2026Q1]]"', 'Year: "[[2026]]"', 'completed_count: 1']) assert.ok(t.includes(line + '\n'), line);
-  assert.ok(!t.includes('2026-12-22') && t.endsWith('body\n'));
+  assert.ok(!t.includes('2026-12-22') && t.includes('body\n'));
+  assert.ok(t.endsWith('## ✅ Weekly Review\n\n### Closed this week\n- [Task a](omnifocus:///task/a)\n'));
   assert.equal(t.match(/^journal-date:/gm).length, 1);
 });
 
@@ -232,7 +233,7 @@ test('--create fails clearly when the template produced no note', () => {
 test('write twice: one copy of each key; the second run writes nothing', () => {
   const io = memoryIO({ [WEEK('2026-W51')]: NOTE });
   const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [task('a', 15)], projects: [proj('p', 'Real', 16)], droppedTasks: [], droppedProjects: [] });
-  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter', 'Closed this week']);
   const after = io.files[WEEK('2026-W51')];
   assert.deepEqual(writeWeek(io, rec, V).wrote, []);
   assert.equal(io.files[WEEK('2026-W51')], after);
@@ -247,10 +248,56 @@ test('weekly: a date-modified bump after the read lands in one write; a real dri
   const io = memoryIO({ [path]: stamped });
   const read = io.read; let first = true;
   io.read = (n) => { const t = read(n); if (first && n === path) { first = false; io.files[n] = io.files[n].replace(/date modified:.*/, 'date modified: 2026-12-14T23:00:00+01:00'); } return t; };
-  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io, rec, V).wrote, ['frontmatter', 'Closed this week']);
   assert.equal(io.calls.length, 1);
   const io2 = memoryIO({ [path]: NOTE }); const apply = io2.apply; let n = 0;
   io2.apply = (p, c, o) => { if (n++ === 0) io2.files[p] += 'human edit\n'; try { apply(p, c, o); } catch { throw new Error('vault-write apply failed: drift: changed since --base'); } };
-  assert.deepEqual(writeWeek(io2, rec, V).wrote, ['frontmatter']);
+  assert.deepEqual(writeWeek(io2, rec, V).wrote, ['frontmatter', 'Closed this week']);
   assert.ok(io2.files[path].includes('human edit') && /^completed_count: 1$/m.test(io2.files[path]));
+});
+
+// --- Closed this week (the body) ---
+
+const REC = (closed) => ({ closed });
+const LINKS = '### Closed this week\n- [A](omnifocus:///task/a)\n- [B](omnifocus:///task/b)';
+
+test('closed block: links in completion order, routine work out, "]" escaped, none when empty', () => {
+  const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [task('b', 16, { name: 'Later [x] done' }), task('a', 15, { name: 'First' }), task('r', 15, { name: 'Rt', tags: ['Routine🔁'] })] });
+  assert.deepEqual(closedBlock(rec), ['### Closed this week', '- [First](omnifocus:///task/a)', '- [Later \\[x\\] done](omnifocus:///task/b)']);
+  assert.deepEqual(closedBlock(REC([])), ['### Closed this week', 'none']);
+});
+
+test('a note without the section gets it appended; a rerun changes nothing', () => {
+  const once = applyClosedWeek('# W\n\ntext\n', REC([{ id: 'a', name: 'A' }]));
+  assert.equal(once, '# W\n\ntext\n\n## ✅ Weekly Review\n\n### Closed this week\n- [A](omnifocus:///task/a)\n');
+  assert.equal(applyClosedWeek(once, REC([{ id: 'a', name: 'A' }])), once);
+});
+
+test('only our subsection is replaced: human text and subsections in the section and after it stay', () => {
+  const note = '# W\n\n## ✅ Weekly Review\n\nMy intro\n\n### Closed this week\n- [old](omnifocus:///task/o)\n\n### Reflections\nmine\n\n## Next\nafter\n';
+  const rec = REC([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  const out = applyClosedWeek(note, rec);
+  assert.equal(out, '# W\n\n## ✅ Weekly Review\n\nMy intro\n\n' + LINKS + '\n\n### Reflections\nmine\n\n## Next\nafter\n');
+  assert.equal(applyClosedWeek(out, rec), out);
+});
+
+test('a section without our subsection gets it at its end, before the next heading', () => {
+  const note = '## ✅ Weekly Review\n\n### Reflections\nmine\n\n## Next\nafter\n';
+  const out = applyClosedWeek(note, REC([{ id: 'a', name: 'A' }]));
+  assert.equal(out, '## ✅ Weekly Review\n\n### Reflections\nmine\n\n### Closed this week\n- [A](omnifocus:///task/a)\n\n## Next\nafter\n');
+  assert.equal(applyClosedWeek(out, REC([{ id: 'a', name: 'A' }])), out);
+});
+
+test('a heading inside a code fence is not the section; a duplicated subsection is refused', () => {
+  const fenced = '```\n## ✅ Weekly Review\n```\n';
+  assert.ok(applyClosedWeek(fenced, REC([])).endsWith('\n## ✅ Weekly Review\n\n### Closed this week\nnone\n'));
+  assert.throws(() => applyClosedWeek('## ✅ Weekly Review\n### Closed this week\nx\n### Closed this week\ny\n', REC([])), /more than once/);
+});
+
+test('writeWeek: the body is written and a rerun writes nothing', () => {
+  const io = memoryIO({ [WEEK('2026-W51')]: NOTE });
+  const rec = buildWeekRecord('2026-W51', RANGE, { tasks: [task('a', 15)] });
+  writeWeek(io, rec, V);
+  assert.ok(io.files[WEEK('2026-W51')].includes('## ✅ Weekly Review\n\n### Closed this week\n- [Task a](omnifocus:///task/a)'));
+  assert.deepEqual(writeWeek(io, rec, V).wrote, []);
 });

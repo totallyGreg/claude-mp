@@ -80,25 +80,34 @@ If the output identifies missing recommended frontmatter fields (`license`, `com
 
 ## Step 0e: Check accumulated friction reports
 
-Extract the skill name from `<TARGET>` (the leaf directory name). Query the global friction report store (`~/.claude/agent-issues/reports/`) for matching reports — this is a per-user store, so friction filed from any repo is visible here:
+Extract the skill name from `<TARGET>` (the leaf directory name). Search both places for the skill name (reports filed from any repo are visible here):
 
 ```bash
 skill_name=$(basename "<TARGET>")
 reports_dir="$HOME/.claude/agent-issues/reports"
 
+# OmniFocus: Feedback🔊 (role @feedback) tasks whose note has "Subject: <owner> · <component>" naming it
+# (substitute the owning plugin for <owner>; search "Subject: <plugin>" for the whole plugin)
+# (search results carry tag names only, so keep the ids that `list tagged` returns for the tag ID)
+fb_ids=$("${OFO:-ofo}" list tagged @feedback 2>/dev/null | jq -r '.groups[].tasks[].id')
+"${OFO:-ofo}" search "Subject: <owner> · $skill_name" 2>/dev/null | jq -r --arg ids "$fb_ids" '($ids | split("\n")) as $fb | .tasks[]? | select(.id as $i | $fb | index($i)) | "\(.id)\t\(.name)"'
+
+# Local folder: reports not yet imported into OmniFocus
 if [[ -d "$reports_dir" ]]; then
-  matches=$(grep -rl "name:.*$skill_name" "$reports_dir"/*.md 2>/dev/null)
+  matches=$(grep -rlE "(name|subject):.*$skill_name" "$reports_dir"/*.md 2>/dev/null)
 fi
 ```
 
-If matching reports are found, read each and present a **Friction context** summary before evaluation. Include the `project:` field so the user can see where each was filed from:
+Skip the OmniFocus search when `ofo` is not installed (it is optional). If the list output omits notes, check candidate tasks with `ofo info <id>`.
+
+If matching reports are found in either place, read each and present a **Friction context** summary before evaluation. Include the `project:` field so the user can see where each was filed from:
 
 > **Friction reports found for `<skill-name>`:**
 > - `<date>` — `<category>` (from `<project>`): `<description>`
 
 This context is *advisory* — it highlights real user pain points to prioritize during improvement. It does not replace the evaluation scores.
 
-If no reports found or the directory does not exist, skip this step silently.
+If nothing matches in either place, skip this step silently.
 
 ## Step 1: Evaluate current state
 

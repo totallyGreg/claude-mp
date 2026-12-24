@@ -56,7 +56,7 @@ export function buildAppleScript(js: string, timeoutMs?: number): string {
 const FALLBACK_HINT = 'Set OFO_TRANSPORT=url to use the URL channel instead (it brings OmniFocus forward and overwrites the clipboard).';
 
 /** Message for a failed AppleScript call: why it failed, and the URL channel as the opt-in fallback. */
-export function explainAppleScriptError(e: unknown, env: NodeJS.ProcessEnv = process.env, timeoutMs: number = OSASCRIPT_TIMEOUT_MS): string {
+export function explainAppleScriptError(e: unknown, env: NodeJS.ProcessEnv = process.env, timeoutMs: number = OSASCRIPT_TIMEOUT_MS, write = false): string {
   const err = e as { message?: string; stderr?: string | Buffer; killed?: boolean; signal?: string };
   const detail = (err.stderr ? String(err.stderr) : err.message || String(e)).trim();
   if (/-1743|not authori[sz]ed to send Apple events/i.test(detail)) {
@@ -64,19 +64,39 @@ export function explainAppleScriptError(e: unknown, env: NodeJS.ProcessEnv = pro
     return `AppleScript channel: not authorized (-1743). Allow ${app} to control OmniFocus in System Settings > Privacy & Security > Automation. ${FALLBACK_HINT}`;
   }
   if (err.killed || err.signal === 'SIGTERM') {
+    // A write that timed out may still land when OmniFocus answers: the caller must not blindly retry.
+    if (write) return `AppleScript channel: no answer from OmniFocus within ${timeoutMs / 1000}s. Outcome unknown: the write may still land when OmniFocus answers; run ofo search before retrying.`;
     return `AppleScript channel: no answer from OmniFocus within ${timeoutMs / 1000}s. ${FALLBACK_HINT}`;
   }
   return `AppleScript channel failed: ${detail}. ${FALLBACK_HINT}`;
 }
 
-function viaAppleScript(js: string, timeoutMs: number = OSASCRIPT_TIMEOUT_MS): string {
+const WRITE_VERBS = new Set(['create', 'update', 'move', 'complete', 'drop', 'delete', 'tag']);
+const WRITE_PROJECT_SUBS = new Set(['create', 'update', 'mark-reviewed']);
+/** True when `ofo <command> <args>` changes data (so a timeout leaves the outcome unknown). */
+export function isWriteCall(command: string, args: string[]): boolean {
+  return WRITE_VERBS.has(command) || (command === 'project' && WRITE_PROJECT_SUBS.has(args[0] ?? ''));
+}
+
+/** Thrown when OmniFocus gave no answer in time; `write` marks a call that changes data (outcome unknown). */
+export class TransportTimeout extends Error {
+  constructor(message: string, readonly write: boolean) { super(message); }
+}
+
+/** Exit code ofo uses when a write timed out and its outcome is unknown (EX_TEMPFAIL). */
+export const EXIT_OUTCOME_UNKNOWN = 75;
+
+function viaAppleScript(js: string, timeoutMs: number = OSASCRIPT_TIMEOUT_MS, write = false): string {
   try {
     const out = execFileSync('osascript', ['-e', buildAppleScript(js, timeoutMs === OSASCRIPT_TIMEOUT_MS ? undefined : timeoutMs)], {
       encoding: 'utf-8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'],
     });
     return out.replace(/\n$/, '');
   } catch (e) {
-    throw new Error(explainAppleScriptError(e, process.env, timeoutMs));
+    const msg = explainAppleScriptError(e, process.env, timeoutMs, write);
+    const t = e as { killed?: boolean; signal?: string };
+    if (t.killed || t.signal === 'SIGTERM') throw new TransportTimeout(msg, write);
+    throw new Error(msg);
   }
 }
 
@@ -100,10 +120,12 @@ export interface TransportRequest {
   returnScript: string;
   /** applescript channel: wait this long for the answer (default 15s). A script that returns a Promise needs more. */
   timeoutMs?: number;
+  /** The call changes data: a timeout then means "outcome unknown". */
+  write?: boolean;
 }
 
 export function transport(req: TransportRequest, name: TransportName = transportName()): string {
-  if (name === 'applescript') return req.timeoutMs === undefined ? viaAppleScript(req.returnScript) : viaAppleScript(req.returnScript, req.timeoutMs);
+  if (name === 'applescript') return viaAppleScript(req.returnScript, req.timeoutMs ?? OSASCRIPT_TIMEOUT_MS, req.write === true);
   let q = 'script=' + encodeURIComponent(req.urlScript);
   if (req.argJson !== undefined) q += '&arg=' + encodeURIComponent(req.argJson);
   return viaUrl(q);

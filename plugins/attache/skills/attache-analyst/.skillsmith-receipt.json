@@ -1,6 +1,6 @@
 {
   "skill_name": "attache-analyst",
-  "content_hash": "232585f277b4d5b6334a829a2ab5a8487fb17c20ebd75af903f06376d85caeb3",
+  "content_hash": "e4d4e3c25432f52e82835e6efa373d405e4af476b96e0183986a1100e9256609",
   "score": 98,
   "metrics": {
     "conciseness": 100,
@@ -10,5 +10,5 @@
     "description_quality": 100
   },
   "tool_version": "6.16.0",
-  "date": "2026-12-23"
+  "date": "2026-12-24"
 }

@@ -56,25 +56,34 @@ After this step, all subsequent steps use the remapped source path.
 
 ## Step 0c: Check accumulated friction reports
 
-Determine the agent name from `<TARGET>` (the directory name or filename without `.md`). Query the global friction report store (`~/.claude/agent-issues/reports/`) — this is a per-user store, so friction filed from any repo is visible here:
+Determine the agent name from `<TARGET>` (the directory name or filename without `.md`). Search both places for the agent name (reports filed from any repo are visible here):
 
 ```bash
 agent_name=$(basename "<TARGET>" .md)
 reports_dir="$HOME/.claude/agent-issues/reports"
 
+# OmniFocus: Feedback🔊 (role @feedback) tasks whose note has "Subject: <owner> · <component>" naming it
+# (substitute the owning plugin for <owner>; search "Subject: <plugin>" for the whole plugin)
+# (search results carry tag names only, so keep the ids that `list tagged` returns for the tag ID)
+fb_ids=$("${OFO:-ofo}" list tagged @feedback 2>/dev/null | jq -r '.groups[].tasks[].id')
+"${OFO:-ofo}" search "Subject: <owner> · $agent_name" 2>/dev/null | jq -r --arg ids "$fb_ids" '($ids | split("\n")) as $fb | .tasks[]? | select(.id as $i | $fb | index($i)) | "\(.id)\t\(.name)"'
+
+# Local folder: reports not yet imported into OmniFocus
 if [[ -d "$reports_dir" ]]; then
-  matches=$(grep -rl "name:.*$agent_name" "$reports_dir"/*.md 2>/dev/null)
+  matches=$(grep -rlE "(name|subject):.*$agent_name" "$reports_dir"/*.md 2>/dev/null)
 fi
 ```
 
-If matching reports are found, read each and present a **Friction context** summary before evaluation. Include the `project:` field so the user can see where each was filed from:
+Skip the OmniFocus search when `ofo` is not installed (it is optional). If the list output omits notes, check candidate tasks with `ofo info <id>`.
+
+If matching reports are found in either place, read each and present a **Friction context** summary before evaluation. Include the `project:` field so the user can see where each was filed from:
 
 > **Friction reports found for `<agent-name>`:**
 > - `<date>` — `<category>` (from `<project>`): `<description>`
 
 This context is *advisory* — it highlights real user pain points to prioritize during improvement. It does not replace the evaluation scores.
 
-If no reports found or the directory does not exist, skip this step silently.
+If nothing matches in either place, skip this step silently.
 
 ## Step 1: Evaluate current state
 

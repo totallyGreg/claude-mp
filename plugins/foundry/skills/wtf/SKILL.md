@@ -10,7 +10,7 @@ description: >-
   Do NOT use for fixing the friction itself (use skillsmith or agentsmith instead).
 metadata:
   author: J. Greg Williams
-  version: "1.1.0"
+  version: "1.2.0"
 compatibility: claude-code
 license: MIT
 ---
@@ -45,11 +45,14 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 | Arg | Values | Required |
 |-----|--------|----------|
 | `--type` | `skill`, `agent`, `tool`, `workflow` | No (defaults to `unknown`) |
-| `--name` | Plugin-qualified name, e.g. `foundry:skillsmith`, `archivist:archivist` | No |
+| `--name` | `plugin:component` when known, e.g. `attache:ofo`, `foundry:skillsmith`; a bare name is looked up in the installed plugins | No |
 | `--category` | `bad-docs`, `broken-tool`, `misleading-skill`, `missing-prereq`, `auth-failure`, `flaky`, `other` | No (defaults to `other`) |
 | `--description` | One-line friction summary | **Yes** |
+| `--what-happened`, `--expected`, `--impact`, `--fix-ideas` | Optional detail, one section each (What happened defaults to `--description`) | No |
 | `--project` | Current working directory path | No (defaults to `$(pwd)`) |
 | `--session` | Current session ID | No |
+
+The OmniFocus note is labelled text led by `Subject: <owner> · <component>` (resolved from `--name`; `external · <name>` for tools outside any plugin, `unresolved · <name>` otherwise), so `ofo search "Subject: attache"` finds everything about one owner. When the owner is an installed plugin from a GitHub marketplace, the line ends ` — <github tree url>` to the component (or the plugin folder).
 
 ### Identifying the Source
 
@@ -73,6 +76,10 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/submit-issue.sh \
 
 ## Where Reports Go
 
-Reports are stored in `~/.claude/agent-issues/reports/` — a per-user global store, not a per-repo `.local/` directory. This is intentional: friction filed while working in repo A (e.g., a downstream consumer) needs to be visible to `/ss-improve` and `/as-improve` runs in repo B (where the skill or agent actually lives). The `project:` frontmatter records where each report was filed.
+1. **OmniFocus first.** If `ofo` is available (`$OFO`, else on PATH, else the installed attache plugin's `bin/ofo`; foundry does not require attache), the script creates one task tagged with the Feedback tag (role `@feedback`: the System Map's `feedbackTag`, the ID of your own tag; set it once with `ofo system-map --set feedbackTag=<tag id, link or name>`; unset, the report goes to the local file and the message names that command): name = your one-line description, note = the labelled sections (Subject, Type, What happened, Expected, Impact, Fix ideas, Source). OmniFocus syncs, so every Mac sees it. The task lands in the OmniFocus project whose note has a `Feedback: <owner>` line (comma list allowed; the owner is the part of the Subject before ` · `), else the project marked `Feedback: *`, else the Inbox; a failed or slow project lookup means the Inbox, never a local file. No local file is written; the output gives the task id and an `omnifocus:///task/<id>` link.
+2. **Local fallback.** With no `ofo`, or if the create fails or exceeds 30 s (`WTF_OFO_TIMEOUT` overrides), the report is written to `~/.claude/agent-issues/reports/` with a `fallback: <reason>` frontmatter field and a `subject:` field; the body uses the same labels. The `project:` field records where the friction was hit.
+3. **Import.** `bash ${CLAUDE_PLUGIN_ROOT}/skills/wtf/scripts/import-reports.sh [--dry-run]` moves local files into OmniFocus, deleting each only after its task exists; failures stay. It prints `moved N, kept M`.
 
-The improvement loops (`/ss-improve` Step 0d, `/as-improve` Step 0b) scan this directory, filter by skill or agent name, and surface matching reports — including the originating project — as advisory context. They never replace evaluation scores; they highlight real user pain to prioritize.
+Subagents and builders that must not call `ofo` should put friction in their own report instead of filing it.
+
+`/ss-wtf list`, `/ss-improve` (Step 0e) and `/as-improve` (Step 0c) read both places. They treat reports as advisory context and never replace evaluation scores.

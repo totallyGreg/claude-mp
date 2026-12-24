@@ -4,7 +4,7 @@ description: |
   This skill should be used when the user runs `/enrich-tool <note path>` or `/enrich-tool --queue`, or asks to "enrich a tool note", "fill in this tool clip", "work the Needs Enrichment queue", or "add a Fit to this tool". It completes a freshly clipped tool note in the Notes vault: GitHub facts from a deterministic script, kind and category from on-device Foundation Models, then a Fit assessment against the user's Toolshed and Active Workflows. It proposes `recommended_status` (never Use) and never writes `status`. Do NOT use to create a tool note (the Web Clipper or the New Tool Note template does), to change a verdict, or for non-tool notes.
 license: MIT
 metadata:
-  version: 1.2.0
+  version: 1.3.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -59,7 +59,7 @@ Completes one tool note, or every note in the Needs Enrichment view. The clipper
 
 ### 1. Facts (script, no LLM)
 
-If `url` or `repo` is a github.com repo, run `<scripts>/tool_facts <url or owner/name>`. It validates `owner/name`, calls only `gh api repos/{r}` and `repos/{r}/releases/latest`, and prints JSON: `repo, language, license (spdx_id), stars, last_release, maintained (Active <=180 days since last push, Slow <=540, else Stale; Archived), documentation (homepage), summary (repo description), logo (owner avatar), topics`. Exit 2 means not a GitHub repo (non-GitHub URL, or invalid name): skip this step, leave the facts blank, continue. When `url` is not GitHub and `repo` is blank (a homepage clip such as `https://atuin.sh/`), first find the repo, see "Repo search" below. Exit 3 means `gh` failed: report it, continue without facts.
+If `url` or `repo` is a github.com repo, run `<scripts>/tool_facts <url or owner/name>`. It validates `owner/name`, calls only `gh api repos/{r}`, `repos/{r}/releases/latest` and `repos/{r}/readme` (read once for the logo), and prints JSON: `repo, language, license (spdx_id), stars, last_release, maintained (Active <=180 days since last push, Slow <=540, else Stale; Archived), documentation (homepage), summary (repo description), logo (first README image with "logo" in its alt or src; relative paths resolve to `raw.githubusercontent.com/{r}/HEAD/...`; signed, camo, shields and `github.com/user-attachments` URLs skipped (they do not render anonymously); never the owner avatar), topics`. Exit 2 means not a GitHub repo (non-GitHub URL, or invalid name): skip this step, leave the facts blank, continue. When `url` is not GitHub and `repo` is blank (a homepage clip such as `https://atuin.sh/`), first find the repo, see "Repo search" below. Exit 3 means `gh` failed: report it, continue without facts.
 
 #### Repo search (homepage clips)
 
@@ -78,7 +78,7 @@ Apply the facts to the note's frontmatter:
 | `repo`, `language`, `license`, `stars`, `last_release`, `maintained` | set (overwrite on re-run) |
 | `documentation` | set only if blank |
 | `summary` | set only if blank |
-| `logo` | set only if blank or the GitHub favicon |
+| `logo` | the tool's own image from the README (never the owner avatar); set only if blank, the GitHub favicon, or a `github.com/<owner>.png` / `avatars.githubusercontent.com` avatar (replace it); otherwise leave it. `tool_facts` returns `""` when the README has no logo image: then leave `logo` as it is |
 | `enriched` | today, `YYYY-MM-DD` |
 | `title` | the repo name, only when `enriched` was empty (a fresh clip) |
 | `host` | only when `kind` is Plugin and `host` is blank and the host is obvious |
@@ -125,7 +125,7 @@ Write the Fit text in your own words as plain bullets, no code, no copied clip o
 | Where | Allowed |
 |---|---|
 | Frontmatter, every run | `repo`, `language`, `license`, `stars`, `last_release`, `maintained`, `enriched`, `recommended_status`, `overlaps` |
-| Frontmatter, only while blank | `documentation`, `summary`, `kind`, `category`, `logo` (also over the GitHub favicon) |
+| Frontmatter, only while blank | `documentation`, `summary`, `kind`, `category`, `logo` (also over the GitHub favicon or an owner avatar, never to an avatar) |
 | Frontmatter, conditional | `title` only when `enriched` is empty; `host` only when `kind` is Plugin and `host` is blank |
 | Body | `## Fit` between its markers; the kind heading scaffold when `kind` is newly set; one `README:` link line appended to `## References` |
 

@@ -31,7 +31,9 @@ declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
-const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History'];
+const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History',
+  // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
+  'Subject', 'Type', 'What happened', 'Expected', 'Impact', 'Fix ideas'];
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
 // Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
@@ -446,6 +448,28 @@ function deleteTask(args: OfoArgs): OfoResult {
   return { success: true, task: out };
 }
 
+// === TAG RESOLUTION ===
+
+/**
+ * resolveTag — a tag ref is an ID, an omnifocus:///tag/<id> link, or a name.
+ * IDs are stable; names are renamable. Returns null when nothing matches.
+ */
+function resolveTag(ref: string): Tag | null {
+  const id = String(ref).replace(/^omnifocus:\/\/\/tag\//, '');
+  return Tag.byIdentifier(id) || flattenedTags.byName(id) || null;
+}
+
+/** resolveTags — resolve every ref or fail naming the first unknown one. */
+function resolveTags(refs: string[]): { tags: Tag[]; error?: string } {
+  const tags: Tag[] = [];
+  for (let i = 0; i < refs.length; i++) {
+    const tag = resolveTag(refs[i]!);
+    if (!tag) return { tags: [], error: 'Tag not found: ' + refs[i] };
+    tags.push(tag);
+  }
+  return { tags };
+}
+
 // === CREATE ===
 
 function createTask(args: OfoArgs): OfoResult {
@@ -461,6 +485,8 @@ function createTask(args: OfoArgs): OfoResult {
     if (r.error) return { success: false, error: r.error };
     location = r.project!.task.ending;
   }
+  const resolvedTags = resolveTags((args.tags as string[] | undefined) || []);
+  if (resolvedTags.error) return { success: false, error: resolvedTags.error };
   const t = new Task(args.name as string, location);
   let noteWarning: string | null = null;
   if (args.note) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
@@ -471,12 +497,7 @@ function createTask(args: OfoArgs): OfoResult {
   if (args.plannedDate !== undefined) {
     try { t.plannedDate = args.plannedDate === null ? null : parseDate(args.plannedDate as string); } catch (_) {}
   }
-  if (args.tags) {
-    (args.tags as string[]).forEach(function(tagName: string) {
-      const tag = flattenedTags.byName(tagName);
-      if (tag) t.addTag(tag);
-    });
-  }
+  resolvedTags.tags.forEach(function(tag: Tag) { t.addTag(tag); });
   let createPlannedDate: string | null = null;
   try { createPlannedDate = t.plannedDate ? t.plannedDate.toISOString() : null; } catch (_) {}
   return {
@@ -647,11 +668,10 @@ function updateTask(args: OfoArgs): OfoResult {
     }
   }
   if (args.tags !== undefined) {
+    const resolved = resolveTags(args.tags as string[]);
+    if (resolved.error) return { success: false, error: resolved.error };
     t.clearTags();
-    (args.tags as string[]).forEach(function(tagName: string) {
-      const tag = flattenedTags.byName(tagName);
-      if (tag) t.addTag(tag);
-    });
+    resolved.tags.forEach(function(tag: Tag) { t.addTag(tag); });
   }
   let updatePlannedDate: string | null = null;
   try { updatePlannedDate = t.plannedDate ? t.plannedDate.toISOString() : null; } catch (_) {}
@@ -1085,21 +1105,15 @@ function tagTask(args: OfoArgs): OfoResult {
     }
   }
 
-  // Remove first (idempotent)
-  removeNames.forEach(function(tagName: string) {
-    const tag = flattenedTags.byName(tagName);
-    if (tag) t.removeTag(tag);
-  });
+  // Resolve everything first so an unknown tag changes nothing
+  const toRemove = resolveTags(removeNames);
+  if (toRemove.error) return { success: false, error: toRemove.error };
+  const toAdd = resolveTags(addNames);
+  if (toAdd.error) return { success: false, error: toAdd.error };
 
-  // Then add
-  addNames.forEach(function(tagName: string) {
-    const tag = flattenedTags.byName(tagName);
-    if (tag) {
-      t.addTag(tag);
-    } else {
-      warnings.push("Tag '" + tagName + "' not found, skipped");
-    }
-  });
+  // Remove first (idempotent), then add
+  toRemove.tags.forEach(function(tag: Tag) { t.removeTag(tag); });
+  toAdd.tags.forEach(function(tag: Tag) { t.addTag(tag); });
 
   const result: OfoResult = {
     success: true,
@@ -1146,7 +1160,7 @@ function getTaggedTasks(args: OfoArgs): OfoResult {
   const limit = (args['limit'] as number) || 0; // 0 = uncapped
 
   if (!tagName) return { success: false, error: 'Missing required arg: tag' };
-  const tag = flattenedTags.byName(tagName);
+  const tag = resolveTag(tagName);
   if (!tag) return { success: false, error: 'Tag not found: ' + tagName };
 
   // remainingTasks = incomplete; tasks = every task carrying the tag.
@@ -1278,14 +1292,17 @@ function dumpDatabase(args: OfoArgs): OfoResult {
   const activeProjects: object[] = [];
   flattenedProjects.forEach(function(p: Project) {
     if (effectiveStatus(p) !== Project.Status.Active) return;
-    activeProjects.push({
+    const row: Record<string, unknown> = {
       id: p.id.primaryKey,
       name: p.name,
       folder: p.parentFolder ? p.parentFolder.name : null,
       flagged: p.flagged,
       dueDate: p.dueDate ? p.dueDate.toISOString() : null,
-      taskCount: p.flattenedTasks.length
-    });
+      taskCount: p.flattenedTasks.length,
+      sequential: p.sequential
+    };
+    if (withNotes) row.note = p.note || null;
+    activeProjects.push(row);
   });
 
   const perspectiveNames: string[] = Perspective.Custom.all.map(function(p: Perspective.Custom) {
@@ -1467,8 +1484,8 @@ function listWaitingFor(args: OfoArgs): OfoResult {
   const limit = (args['limit'] as number) || 100;
   const ageThresholdDays = (args['ageThresholdDays'] as number) || 0;
 
-  const tag = flattenedTags.byName(tagName);
-  if (!tag) return { success: false, error: 'Waiting tag not found: ' + tagName };
+  const tag = resolveTag(tagName);
+  if (!tag) return { success: false, error: 'Tag not found: ' + tagName };
 
   const cutoff = ageThresholdDays > 0 ? new Date(Date.now() - ageThresholdDays * 86400000) : null;
   const results: object[] = [];
@@ -1497,18 +1514,17 @@ function listSomedayMaybe(args: OfoArgs): OfoResult {
   const seenIds: Record<string, boolean> = {};
 
   if (tagName) {
-    const tag = flattenedTags.byName(tagName);
-    if (tag) {
-      tag.remainingTasks.forEach(function(t: Task) {
-        if (results.length >= limit) return;
-        if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return;
-        if (t.effectivelyCompleted || t.effectivelyDropped) return;
-        const idKey = t.id.primaryKey;
-        if (seenIds[idKey]) return;
-        seenIds[idKey] = true;
-        results.push(normalizeTask(t));
-      });
-    }
+    const tag = resolveTag(tagName);
+    if (!tag) return { success: false, error: 'Tag not found: ' + tagName };
+    tag.remainingTasks.forEach(function(t: Task) {
+      if (results.length >= limit) return;
+      if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return;
+      if (t.effectivelyCompleted || t.effectivelyDropped) return;
+      const idKey = t.id.primaryKey;
+      if (seenIds[idKey]) return;
+      seenIds[idKey] = true;
+      results.push(normalizeTask(t));
+    });
   }
 
   if (folderName) {

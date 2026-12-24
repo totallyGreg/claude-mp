@@ -23,9 +23,11 @@ from enrich_common import (CATEGORIES, CONTROL, FENCE, FIT_CLOSE, FIT_OPEN, KIND
 # Overwritten on every run (idempotent re-run replaces the agent's own values).
 ALWAYS = {"repo", "language", "license", "stars", "last_release", "maintained", "enriched",
           "recommended_status", "overlaps"}
-# Written only while blank (logo also while it is a GitHub favicon).
+# Written only while blank (logo also while it is a GitHub favicon or an owner avatar).
 BLANK_ONLY = {"documentation", "summary", "kind", "category", "logo"}
 GITHUB_FAVICON = re.compile(r"github\.(com|githubassets\.com)/.*(favicon|fluidicon)|favicon.*github", re.I)
+# The owner avatar is never a tool logo: it may be replaced, and never written.
+GITHUB_AVATAR = re.compile(r"avatars\.githubusercontent\.com|github\.com/[^/\s]+\.png", re.I)
 BAD_TEXT = re.compile(r"```|~~~|<%|\$=|\{\{|dataview", re.I)
 KEY_LINE = re.compile(r"^([A-Za-z_][\w ]*):(.*)$")
 BEFORE_HEADINGS = ("## Notes 📓", "## References")
@@ -91,8 +93,10 @@ def check(orig, new):
         elif key in ALWAYS:
             pass
         elif key in BLANK_ONLY:
-            if before and not (key == "logo" and GITHUB_FAVICON.search(before)):
+            if before and not (key == "logo" and (GITHUB_FAVICON.search(before) or GITHUB_AVATAR.search(before))):
                 bad.append(f"{key} already has a value; the agent fills blanks only")
+            if key == "logo" and GITHUB_AVATAR.search(after):
+                bad.append("logo may not be the owner avatar")
         elif key == "title":
             if ofm.get("enriched"):
                 bad.append("title may change only on a fresh clip (enriched empty)")

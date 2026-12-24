@@ -6,7 +6,7 @@ Usage: tool_facts <github url | owner/name> [--now=YYYY-MM-DD]
        tool_facts --readme <owner/name>   prints {repo, readme, truncated}: cleaned README text (data, ~6000 chars)
        tool_facts --normalize-url <url>   prints {"url","repo"} for the duplicate search ("" when not usable)
 Prints one JSON object: repo, language, license, stars, last_release, maintained, documentation,
-summary, logo, topics. Calls only `gh api repos/{r}`, `gh api repos/{r}/releases/latest` and, for --find-repo,
+summary, logo (the tool's own image from the README, never the owner avatar), topics. Calls only `gh api repos/{r}`, `gh api repos/{r}/releases/latest` and, for --find-repo,
 `gh api search/repositories` and, for --readme, `gh api repos/{r}/readme`.
 Exit 0 ok, 2 not a GitHub repo or invalid owner/name, 3 gh failed.
 Doc: SKILL.md step 1.
@@ -73,8 +73,9 @@ def homepage_url(value):
     return https_url(value)
 
 
-def build_facts(repo, data, release, today):
-    """Pure: gh repo JSON (+ latest release JSON or None) to the facts dict."""
+def build_facts(repo, data, release, today, logo=""):
+    """Pure: gh repo JSON (+ latest release JSON or None) to the facts dict. `logo` comes from the README
+    (find_logo); the owner avatar is never used."""
     lic = (data.get("license") or {}).get("spdx_id") or ""
     published = (release or {}).get("published_at") or ""
     return {
@@ -86,7 +87,7 @@ def build_facts(repo, data, release, today):
         "maintained": maintained(bool(data.get("archived")), data.get("pushed_at"), today),
         "documentation": homepage_url(data.get("homepage")),
         "summary": clean(data.get("description"), 200),
-        "logo": https_url((data.get("owner") or {}).get("avatar_url")),
+        "logo": logo,
         "topics": [clean(t, 30) for t in (data.get("topics") or [])[:10]],
     }
 
@@ -155,16 +156,65 @@ def clean_readme(text, cap=README_CAP):
     return text[:cap].rsplit(None, 1)[0], True
 
 
-def fetch_readme(repo, runner=None):
+LOGO_SKIP_HOSTS = ("private-user-images.githubusercontent.com", "camo.githubusercontent.com", "shields.io",
+                   "avatars.githubusercontent.com")
+IMG_TAG = re.compile(r"<img\b[^>]*>", re.I)
+MD_IMG = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+[^)]*)?\)")
+ATTR = re.compile(r"""\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def logo_url(src, repo):
+    """Absolute https URL for an image src (relative paths resolve against the repo's HEAD); "" if unusable."""
+    src = src.strip()
+    if "://" in src or src.startswith("//"):
+        url = https_url("https:" + src if src.startswith("//") else src)
+    elif re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", src):
+        return ""
+    else:
+        path = re.sub(r"^(\./|/)+", "", src.split("?")[0].split("#")[0])
+        if not path or ".." in path.split("/") or not re.match(r"^[A-Za-z0-9_./@%+~-]+$", path):
+            return ""
+        url = f"https://raw.githubusercontent.com/{repo}/HEAD/{path}"
+    host = host_of(url)
+    if re.match(r"^https://(www\.)?github\.com/user-attachments/", url, re.I):
+        return ""  # redirects to a signed S3 URL that answers 403 to anonymous clients
+    return "" if not url or any(host == h or host.endswith("." + h) for h in LOGO_SKIP_HOSTS) else url
+
+
+def find_logo(raw, repo):
+    """First README image (HTML <img> or markdown) whose alt or src contains "logo", as an absolute URL.
+    Fenced code is ignored; signed, proxy and badge hosts are skipped. "" when there is none."""
+    raw = re.sub(r"(?ms)^[ \t]*(```|~~~).*?(?:^[ \t]*\1[ \t]*$|\Z)", "", raw)
+    raw = re.sub(r"(?s)<!--.*?(?:-->|\Z)", " ", raw)
+    found = []
+    for m in IMG_TAG.finditer(raw):
+        attrs = {k.lower(): a or b for k, a, b in ATTR.findall(m.group(0))}
+        found.append((m.start(), attrs.get("alt", ""), attrs.get("src", "")))
+    for m in MD_IMG.finditer(raw):
+        found.append((m.start(), m.group(1), m.group(2)))
+    for _, alt, src in sorted(found):
+        if src and ("logo" in alt.lower() or "logo" in src.lower()):
+            url = logo_url(src, repo)
+            if url:
+                return url
+    return ""
+
+
+def fetch_readme_raw(repo, runner=None):
+    """README markdown/HTML as text ("" when the repo has none)."""
     runner = runner or gh_api
     code, out, err = runner(f"repos/{repo}/readme")
     if code != 0:
         if "404" in (err + out) or "Not Found" in (err + out):
-            return "", False
+            return ""
         raise FactsError(f"gh api repos/{repo}/readme failed: {clean(err or out, 120)}", 3)
     data = json.loads(out)
-    raw = base64.b64decode(data.get("content") or "", validate=False).decode("utf-8", "replace")
-    return clean_readme(raw)
+    return base64.b64decode(data.get("content") or "", validate=False).decode("utf-8", "replace")
+
+
+def fetch_readme(repo, runner=None):
+    runner = runner or gh_api
+    return clean_readme(fetch_readme_raw(repo, runner))
 
 
 def gh_api_args(args):
@@ -226,8 +276,12 @@ def main(argv):
     try:
         repo = parse_repo(args[0])
         data, release = fetch(repo)
+        try:
+            logo = find_logo(fetch_readme_raw(repo), repo)
+        except (FactsError, ValueError):
+            logo = ""  # no README text, no logo; the other facts still stand
         today = datetime.strptime(now, "%Y-%m-%d").date() if now else date.today()
-        print(json.dumps(build_facts(repo, data, release, today), ensure_ascii=False))
+        print(json.dumps(build_facts(repo, data, release, today, logo), ensure_ascii=False))
         return 0
     except FactsError as e:
         print(f"tool_facts: {e}", file=sys.stderr)
