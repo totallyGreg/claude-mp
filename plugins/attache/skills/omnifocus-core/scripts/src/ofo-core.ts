@@ -1280,7 +1280,7 @@ function dumpDatabase(args: OfoArgs): OfoResult {
   const activeProjects: object[] = [];
   flattenedProjects.forEach(function(p: Project) {
     if (effectiveStatus(p) !== Project.Status.Active) return;
-    activeProjects.push({
+    const row: Record<string, unknown> = {
       id: p.id.primaryKey,
       name: p.name,
       folder: p.parentFolder ? p.parentFolder.name : null,
@@ -1288,7 +1288,9 @@ function dumpDatabase(args: OfoArgs): OfoResult {
       dueDate: p.dueDate ? p.dueDate.toISOString() : null,
       taskCount: p.flattenedTasks.length,
       sequential: p.sequential
-    });
+    };
+    if (withNotes) row.note = p.note || null;
+    activeProjects.push(row);
   });
 
   const perspectiveNames: string[] = Perspective.Custom.all.map(function(p: Perspective.Custom) {

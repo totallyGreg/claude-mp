@@ -1444,7 +1444,7 @@ Commands:
   perspective rules [name]          Filter rules of one custom perspective, or of all
   perspective set [options]         Set filter rules on a perspective
   dump [--notes] [--limit N]        Full database snapshot (active tasks, projects, perspectives) as JSON
-                                    All active tasks by default; --notes adds each task's note; --limit N cuts the
+                                    All active tasks by default; --notes adds each task's and project's note; --limit N cuts the
                                     task list and then truncated: true and totalTasks say so.
                                     Project rows carry sequential (boolean), as ofo info does
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,

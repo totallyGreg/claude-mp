@@ -53,3 +53,15 @@ test('project rows carry sequential, as ofo info does', () => {
   const r = dispatch({ action: 'ofo-dump' });
   assert.deepEqual(r.projects.map((p) => p.sequential), [true, false]);
 });
+
+test('--notes adds each project note to its row; without it no note', () => {
+  const proj = (i, note) => ({ id: { primaryKey: 'p' + i }, name: 'P' + i, parentFolder: null, flagged: false, dueDate: null,
+    flattenedTasks: [], sequential: false, status: 'Active', note });
+  const mk = () => loadCore({
+    flattenedTasks: [], flattenedProjects: [proj(1, 'Feedback: attache'), proj(2, '')], Perspective: { Custom: { all: [] } },
+    Task: { Status: { Completed: 'Completed', Dropped: 'Dropped' } }, Project: { Status: { Active: 'Active' } },
+  }).dispatch;
+  const withN = mk()({ action: 'ofo-dump', notes: true });
+  assert.deepEqual(withN.projects.map((p) => p.note), ['Feedback: attache', null]);
+  assert.equal(mk()({ action: 'ofo-dump' }).projects[0].note, undefined);
+});
