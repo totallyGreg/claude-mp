@@ -38,6 +38,8 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
 
 - **Review panes:** a document that needs the user's review opens in `mdd <file>` in a `review:<file>`
   pane beside the work (mdd reloads on save). Its `Your Review 👀` task names the pane and links the file.
+- **Preferences:** the user's terminal-guru profile (`rex:` section, read with `yq --front-matter=extract '.rex'`)
+  overrides this convention. When the user corrects a Rex habit, update that section in the same round.
 - **Close:** `spawn-worker close <name>` for builders, then close any `review:` or `logs:` pane that is
   done. At round end, list what still runs and why.
 
