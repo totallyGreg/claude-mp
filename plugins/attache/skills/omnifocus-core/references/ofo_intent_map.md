@@ -85,6 +85,12 @@ and `structure.topLevelFolders`. Derive the duration model from `tasks.dataQuali
 (>50% native estimates, <20% with duration tags = tags, else mixed). If it is missing or unparseable,
 say so and suggest "Attache: System Setup" in OmniFocus; `ofo system-map` inspects or refreshes it.
 
+Tag roles: published code names a role, the System Map holds the user's tag ID. Roles: `@feedback`, `@agent`,
+`@review`, `@waiting` (map keys `feedbackTag`, `agentTag`, `reviewTag`, `waitingTag`). Any tag argument takes
+`@<role>` (`ofo list tagged @feedback`, `ofo create --tags @agent`). An unset role is an error that names the fix:
+`ofo system-map --set feedbackTag=<tag id, link or name>` (resolves to the tag's ID; `--refresh` keeps it).
+`ofo system-map --show` lists the roles with their IDs and current tag names.
+
 ## Legacy JXA
 
 `gtd-queries.js` and `manage_omnifocus.js` predate ofo; every query they offered now has an ofo verb above.

@@ -26,6 +26,7 @@ import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
+import { expandRoles, mergeUserSet, applySet, ROLE_KEYS } from './system-map.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName, type AiCheckSnapshot } from './ai-check.js';
 
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
@@ -127,6 +128,30 @@ function runAction(action: OfoAction, args: Record<string, unknown>): void {
   emit(result);
 }
 
+/** Tag arguments of an action: `@role` becomes the tag the System Map holds for it. The map is read once per run, and only when a role is used. */
+function expandTagRoles(args: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...args };
+  try {
+    for (const k of ['tags', 'add', 'remove']) {
+      if (Array.isArray(out[k])) out[k] = expandRoles(out[k] as string[], conventionsFor(out[k] as string[]));
+    }
+    if (typeof out['tag'] === 'string') out['tag'] = expandRoles([out['tag']], conventionsFor([out['tag']]))[0];
+    if (Array.isArray(out['items'])) {
+      out['items'] = (out['items'] as Record<string, unknown>[]).map(it =>
+        Array.isArray(it['tags']) ? { ...it, tags: expandRoles(it['tags'] as string[], conventionsFor(it['tags'] as string[])) } : it);
+    }
+  } catch (e) { die(e instanceof Error ? e.message : String(e)); }
+  return out;
+}
+
+/** The map's conventions, read only when one of the refs is a role (null: no map). */
+function conventionsFor(refs: string[]): Record<string, unknown> | null {
+  if (!refs.some(r => /^@[A-Za-z]+$/.test(r.trim()))) return {};
+  const map = cachedSystemMap();
+  if (!map) die('System Map not found; run: ofo system-map --refresh, then ofo system-map --set feedbackTag=<tag id, link or name>');
+  return (map.conventions ?? {}) as Record<string, unknown>;
+}
+
 function runActionCapture(action: OfoAction, args: Record<string, unknown>, timeoutMs?: number): string {
   const stubPath = join(__dirname, 'ofo-stub.js');
   let stub: string;
@@ -136,7 +161,7 @@ function runActionCapture(action: OfoAction, args: Record<string, unknown>, time
     die('Stub script not found: ' + stubPath);
   }
 
-  const argJson = JSON.stringify({ action, ...args });
+  const argJson = JSON.stringify({ action, ...expandTagRoles(args) });
   return sendAction(stub, argJson, timeoutMs ?? TIMEOUT_MS);
 }
 
@@ -551,6 +576,14 @@ function cmdList(args: string[]): void {
  * Returns null on missing/corrupt map or missing field; caller decides error UX.
  */
 function resolveSystemMapConvention(field: string): string | null {
+  const v = cachedSystemMap()?.conventions?.[field];
+  return typeof v === 'string' ? v : null;
+}
+
+let SYSTEM_MAP_CACHE: { conventions?: Record<string, unknown> } | null | undefined;
+/** The System Map from its task note, read once per invocation; null when missing or corrupt. */
+function cachedSystemMap(): { conventions?: Record<string, unknown> } | null {
+  if (SYSTEM_MAP_CACHE !== undefined) return SYSTEM_MAP_CACHE;
   const script = `(() => {
   const tasks = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
   if (tasks.length === 0) { Pasteboard.general.string = JSON.stringify({success:false, error:"missing"}); return; }
@@ -559,12 +592,11 @@ function resolveSystemMapConvention(field: string): string | null {
   const raw = runInlineScript(script);
   try {
     const wrap = JSON.parse(raw);
-    if (!wrap.success) return null;
-    const map = JSON.parse(wrap.note);
-    return map.conventions?.[field] ?? null;
+    SYSTEM_MAP_CACHE = wrap.success ? JSON.parse(wrap.note) : null;
   } catch {
-    return null;
+    SYSTEM_MAP_CACHE = null;
   }
+  return SYSTEM_MAP_CACHE ?? null;
 }
 
 function cmdPerspective(args: string[]): void {
@@ -1268,7 +1300,11 @@ Commands:
                                     Flags: --show (human summary), --json (raw JSON, default),
                                            --refresh [--depth quick|full] (re-discover + write to task note),
                                            --drift-check (returns {stale, reasons, ageDays}),
-                                           --validate (check against schema v1 required fields).
+                                           --validate (check against schema v1 required fields),
+                                           --set <key>=<tag id, link or name> (repeatable; stores the tag's ID; --refresh keeps it).
+                                    Tag roles: feedbackTag, agentTag, reviewTag, waitingTag. Any tag argument takes @feedback,
+                                    @agent, @review or @waiting: ofo swaps in the tag ID the System Map holds for the role.
+                                    A role the map lacks is an error naming the --set command that fixes it.
                                     Env: ATTACHE_MAP_MAX_AGE_DAYS (default 30) — drift-check age threshold.
   help                              Show this help
 
@@ -1404,9 +1440,49 @@ function runInlineScript(scriptBody: string): string {
   }
 }
 
+/** Write the map into the System Map task's note, creating the task when missing. */
+function writeSystemMap(map: unknown): { taskId: string } {
+  const script = `(() => {
+  const existing = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  let task;
+  if (existing.length > 0) { task = existing[0]; } else { task = new Task(${JSON.stringify(SYSTEM_MAP_TASK_NAME)}, inbox.ending); }
+  task.note = ${JSON.stringify(JSON.stringify(map))};
+  Pasteboard.general.string = JSON.stringify({success:true, taskId: task.id.primaryKey});
+})()`;
+  const r = JSON.parse(runInlineScript(script)) as { success: boolean; taskId?: string; error?: string };
+  if (!r.success) die(r.error ?? 'Could not write the System Map');
+  return { taskId: r.taskId! };
+}
+
+/** JS (inside OmniFocus): a tag by ID, omnifocus:///tag/ link or name; same rule as ofo-core's resolveTag. */
+const FIND_TAG_JS = `const findTag = (ref) => { const id = String(ref).replace(/^omnifocus:\\/\\/\\/tag\\//, ''); return Tag.byIdentifier(id) || flattenedTags.byName(id) || null; };`;
+
+/** ofo system-map --set key=<tag id, link or name>: store the tag's ID as that role's tag. */
+function setRoles(sets: Record<string, string>): void {
+  const script = `(() => {
+  ${FIND_TAG_JS}
+  const refs = ${JSON.stringify(sets)};
+  const tags = {};
+  for (const k of Object.keys(refs)) { const t = findTag(refs[k]); tags[k] = t ? { id: t.id.primaryKey, name: t.name } : null; }
+  const tasks = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  Pasteboard.general.string = JSON.stringify({success:true, note: tasks.length > 0 ? (tasks[0].note || "{}") : null, tags: tags});
+})()`;
+  const r = JSON.parse(runInlineScript(script)) as { success: boolean; note: string | null; tags: Record<string, { id: string; name: string } | null> };
+  for (const [k, ref] of Object.entries(sets)) if (!r.tags[k]) die('Tag not found: ' + ref + ' (for ' + k + ')');
+  if (r.note === null) die('System Map not found; run: ofo system-map --refresh, then repeat --set');
+  let map: any;
+  try { map = JSON.parse(r.note); } catch { die('System Map task note is not valid JSON. Run: ofo system-map --refresh'); }
+  const ids: Record<string, string> = {};
+  for (const k of Object.keys(sets)) ids[k] = r.tags[k]!.id;
+  const updated = applySet(map, ids);
+  writeSystemMap(updated);
+  process.stdout.write(JSON.stringify({ success: true, set: Object.fromEntries(Object.keys(sets).map(k => [k, r.tags[k]])) }) + '\n');
+}
+
 function cmdSystemMap(args: string[]): void {
-  let mode: 'show' | 'refresh' | 'drift-check' | 'validate' | 'json' = 'json';
+  let mode: 'show' | 'refresh' | 'drift-check' | 'validate' | 'json' | 'set' = 'json';
   let depth: 'quick' | 'full' = 'full';
+  const sets: Record<string, string> = {};
 
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
@@ -1416,12 +1492,24 @@ function cmdSystemMap(args: string[]): void {
       case '--validate':    mode = 'validate'; break;
       case '--json':        mode = 'json'; break;
       case '--depth':       depth = (args[++i] as 'quick' | 'full') || 'full'; break;
-      default:              die('Unknown flag: ' + args[i] + '. Usage: ofo system-map [--show|--refresh|--drift-check|--validate|--json] [--depth quick|full]');
+      case '--set': {
+        const pair = args[++i] || '';
+        const eq = pair.indexOf('=');
+        const key = pair.slice(0, eq), value = pair.slice(eq + 1);
+        if (eq < 1 || !value) die('--set needs <key>=<tag id, link or name>. Keys: ' + ROLE_KEYS.join(', '));
+        if (!(ROLE_KEYS as readonly string[]).includes(key)) die('Unknown System Map key: ' + key + '. Keys: ' + ROLE_KEYS.join(', '));
+        sets[key] = value;
+        mode = 'set';
+        break;
+      }
+      default:              die('Unknown flag: ' + args[i] + '. Usage: ofo system-map [--show|--refresh|--drift-check|--validate|--json|--set key=tag] [--depth quick|full]');
     }
   }
 
+  if (mode === 'set') { setRoles(sets); return; }
+
   if (mode === 'refresh') {
-    // Inline script: invoke systemDiscovery, write to task note, return JSON.
+    // Discover in OmniFocus, merge the keys the user set (--set) from the old note, then write the note.
     const script = `(() => {
   const p = PlugIn.find(${JSON.stringify(ATTACHE_PLUGIN_ID)});
   if (!p) { Pasteboard.general.string = JSON.stringify({success:false, error:"Attache plugin not installed"}); return; }
@@ -1430,16 +1518,16 @@ function cmdSystemMap(args: string[]): void {
   let map;
   try { map = lib.discoverSystem({depth: ${JSON.stringify(depth)}}); }
   catch (e) { Pasteboard.general.string = JSON.stringify({success:false, error:"discoverSystem threw: " + String(e)}); return; }
-  const mapJson = JSON.stringify(map);
-  // Find or create the Attache System Map task at inbox root
   const existing = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
-  let task;
-  if (existing.length > 0) { task = existing[0]; task.note = mapJson; }
-  else { task = new Task(${JSON.stringify(SYSTEM_MAP_TASK_NAME)}, inbox.ending); task.note = mapJson; }
-  Pasteboard.general.string = JSON.stringify({success:true, refreshed:true, taskId: task.id.primaryKey, schemaVersion: map.schemaVersion, generatedAt: map.generatedAt, discoveryMode: map.discoveryMode, conventions: map.conventions, durationModel: map.durationModel});
+  Pasteboard.general.string = JSON.stringify({success:true, map: map, oldNote: existing.length > 0 ? (existing[0].note || null) : null});
 })()`;
-    const result = runInlineScript(script);
-    process.stdout.write(result);
+    const found = JSON.parse(runInlineScript(script)) as { success: boolean; error?: string; map?: any; oldNote?: string | null };
+    if (!found.success) { process.stdout.write(JSON.stringify(found)); process.exit(1); }
+    let oldMap: any = null;
+    try { oldMap = found.oldNote ? JSON.parse(found.oldNote) : null; } catch { /* unreadable old note: nothing to keep */ }
+    const map = mergeUserSet(oldMap, found.map);
+    const written = writeSystemMap(map);
+    process.stdout.write(JSON.stringify({ success: true, refreshed: true, taskId: written.taskId, schemaVersion: map.schemaVersion, generatedAt: map.generatedAt, discoveryMode: map.discoveryMode, conventions: map.conventions, durationModel: map.durationModel }));
     return;
   }
 
@@ -1452,7 +1540,14 @@ function cmdSystemMap(args: string[]): void {
   // Also collect live counts for drift detection
   const liveTagCount = flattenedTags.length;
   const liveTopLevelFolderCount = folders.length;
-  Pasteboard.general.string = JSON.stringify({success:true, note: note, liveTagCount: liveTagCount, liveTopLevelFolderCount: liveTopLevelFolderCount, taskId: task.id.primaryKey});
+  // Role tags: the current name of each tag a role points to (null when the tag is gone)
+  ${FIND_TAG_JS}
+  const roleNames = {};
+  try {
+    const c = JSON.parse(note).conventions || {};
+    for (const k of ${JSON.stringify(ROLE_KEYS)}) { if (c[k]) { const t = findTag(c[k]); roleNames[k] = t ? t.name : null; } }
+  } catch (e) {}
+  Pasteboard.general.string = JSON.stringify({success:true, note: note, liveTagCount: liveTagCount, liveTopLevelFolderCount: liveTopLevelFolderCount, taskId: task.id.primaryKey, roleNames: roleNames});
 })()`;
   const readResult = runInlineScript(readScript);
   let readData: any;
@@ -1487,6 +1582,13 @@ function cmdSystemMap(args: string[]): void {
       `Generated at:      ${map.generatedAt ?? map.discoveredAt ?? '?'} (${ageDays} days ago)`,
       `Discovery mode:    ${map.discoveryMode ?? '?'} (depth: ${map.discoveryDepth ?? map.discoveryMode ?? '?'})`,
       `Duration model:    ${map.durationModel ?? '?'}`,
+      '',
+      'Tag roles (use @feedback, @agent, @review, @waiting; set with: ofo system-map --set <key>=<tag>):',
+      ...ROLE_KEYS.map(k => {
+        const v = map.conventions?.[k];
+        const name = readData.roleNames?.[k];
+        return `  ${(k + ':').padEnd(14)}${v ? v + (name ? ` (${name})` : ' (tag not found)') : '(none)'}`;
+      }),
       '',
       'Conventions:',
       `  waitingTag:        ${map.conventions?.waitingTag ?? '(none)'}`,
