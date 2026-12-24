@@ -172,6 +172,11 @@ resolve() { python3 -I "$SCRIPTS/wtf_note.py" resolve "$1" "${2:-}"; }
   [ "$(resolve '' skill)" = "unresolved · unknown" ]
 }
 
+@test "resolve: free text that starts with a plugin name belongs to that plugin" {
+  [ "$(resolve 'attache PreToolUse:Bash hook' tool)" = "attache · PreToolUse:Bash hook" ]
+  [ "$(resolve 'attache' tool)" = "attache · attache" ]
+}
+
 @test "resolve: missing plugin list falls through" {
   WTF_PLUGINS_JSON=/nonexistent run python3 -I "$SCRIPTS/wtf_note.py" resolve ofo tool
   [ "$output" = "external · ofo" ]

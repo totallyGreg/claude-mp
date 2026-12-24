@@ -49,7 +49,7 @@ def resolve(name, typ):
     if not name:
         return f"unresolved{DOT}unknown"
     plugins = _installs()
-    if ":" in name:
+    if ":" in name and " " not in name.split(":", 1)[0]:
         plugin, comp = name.split(":", 1)
         if plugin in plugins and comp:
             return f"{plugin}{DOT}{comp.strip()}"
@@ -59,6 +59,10 @@ def resolve(name, typ):
         for plugin in sorted(plugins):
             if any(_has_component(p, name) for p in plugins[plugin]):
                 return f"{plugin}{DOT}{name}"
+        # Free text that starts with a plugin's name ("archivist PreToolUse:Bash hook"): that plugin owns it.
+        first, _, rest = name.partition(" ")
+        if first in plugins and rest.strip():
+            return f"{first}{DOT}{rest.strip()}"
     return f"{'external' if typ == 'tool' else 'unresolved'}{DOT}{name}"
 
 
