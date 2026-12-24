@@ -211,8 +211,9 @@ Work through a project one verified round at a time:
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
 5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
    action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
-   on hold). Swap them with `ofo update <id> --add-tag … --remove-tag …` whenever the next action changes hands; a flag
-   or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
+   on hold). Swap them with `ofo update <id> --add-tag @review --remove-tag @agent` (roles `@agent`, `@review`,
+   `@waiting`, `@feedback`: the System Map maps each to its tag's ID, so a rename breaks nothing) whenever the
+   next action changes hands; a flag or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
    today (`ofo project update <id> --next-review <date>`); never put it on hold for that. Every task in a
    project Attache manages carries exactly one whose-move tag, or it is invisible in `Attache: Current`.
 

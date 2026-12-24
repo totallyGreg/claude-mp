@@ -17,14 +17,16 @@ the fix behind one approval. The agent keeps one line for each; the detail is he
 One place per name, so a later patch is one line.
 
 ```
-Feedback tag: Feedback🔊
+Feedback tag: @feedback (the System Map's feedbackTag; today Feedback🔊)
 Stale after: 14 days
 Triage past: 15 open tasks, or more than 5 ungrouped tasks gained
 Memory index budget: 100 lines
 ```
 
-The live tag tree (`ofo tags`) and the Tagsonomy define the Feedback tag; if it is missing, find items
-by name (`ofo search "feedback"`), say so once and ask the user to restore it. ofo could read it from `SystemMap.conventions` like `waitingTag` (gap: no `feedbackTag` there yet).
+Tags are named by role in `ofo` commands (`@feedback`, `@agent`, `@review`, `@waiting`): the System Map
+maps each role to the tag's ID, so renaming a tag changes nothing. The live tag tree (`ofo tags`) and the
+Tagsonomy define the tags. If a role is unset, `ofo` says so: set it with
+`ofo system-map --set feedbackTag=<tag>` after the user confirms which tag.
 
 ## 1. Approve-to-apply
 
@@ -69,7 +71,7 @@ The user gives feedback in one line from anywhere; every piece is acted on and a
   fails they fall back to `~/.claude/agent-issues/reports/`. Builders never call `ofo`: they list friction
   in their report and Attache files it.
 - **Read:** at session start (the Session start step) and at the end of each round, list the open Feedback
-  items (`ofo list tagged "Feedback🔊"`). If the fallback folder holds reports and `ofo` works, run the
+  items (`ofo list tagged @feedback`). If the fallback folder holds reports and `ofo` works, run the
   wtf skill's `import-reports.sh` first.
 - **Fix:** each item becomes a fix in the right place, at the strongest level that's cheap (a tool, a
   check, a test, a routine, then a rule, then memory): a task in the project that owns what it improves, a
