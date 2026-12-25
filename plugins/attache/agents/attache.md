@@ -160,7 +160,8 @@ Work through a project one verified round at a time:
 3. **Do or delegate** the task, following its note (outcome, next action, done criteria).
 4. **Verify** against its "Done when". Run the checks; don't assume.
 5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
-   (the guard asks the user to confirm). Then check the shape of the tasks you touched (Working record).
+   (the guard asks the user, except for a task tagged `AI Agent 🤖` with no open subtasks, one
+   `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
 7. **Improve:** end the round report with the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user

@@ -14,7 +14,11 @@ restrictive decision wins (deny > ask).
     when the code names OmniFocus or System Events (UI scripting); python -c / node -e / … the
     same; and OmniFocus's omnijs-run URL, which runs arbitrary Omni Automation.
     Scripts inside this plugin (gtd-queries.js, manage_omnifocus.js bulk-create) stay allowed.
-- ofo complete, ofo drop                             -> ask
+- ofo drop, ofo delete                               -> ask
+- ofo complete                                       -> ask, unless a lookup shows one task (not a
+    project) that carries the agent tag, neither the review nor the waiting tag, and no open subtasks.
+    The ID must be literal, and only one completion per command qualifies. A failed or slow lookup asks. This prevents accidents; it is no hard lock,
+    since tags can be changed without a prompt.
 - ofo project update … --status dropped|done|completed -> ask
 - ofo folder move|rename                             -> ask
 - the same verbs after a shell variable in command position ("$OFO" complete, ${X} drop) -> ask:
@@ -36,7 +40,9 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -47,6 +53,9 @@ INTERPRETERS = re.compile(r"python3?(\.\d+)?|node|ruby|perl|deno|bun")
 TARGET = re.compile(r"omnifocus|system events", re.I)
 OSA_VALUE_OPTS = {"-l", "-s"}
 FINAL_STATUS = {"dropped", "done", "completed"}
+KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{"}  # a command can follow these
+OFO = PLUGIN / "skills" / "omnifocus-core" / "scripts" / "ofo"
+TASK_ID = re.compile(r"(?:omnifocus:///task/)?([A-Za-z0-9_-]+(?:\.\d+)*)")
 
 GAP = ("Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; if ofo can't do it, "
        "that is a gap: report what ofo is missing instead of scripting around it (\"When ofo can't do it\" in agents/attache.md).")
@@ -72,6 +81,9 @@ def segments(command: str) -> list[list[str]]:
 def unwrap(toks: list[str]) -> list[str]:
     while toks:
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]):
+            toks = toks[1:]
+            continue
+        if toks[0] in KEYWORDS:
             toks = toks[1:]
             continue
         if os.path.basename(toks[0]) not in WRAPPERS:
@@ -115,10 +127,55 @@ def check_osascript(args: list[str], command: str, cwd: Path) -> tuple[str, str]
     return ("deny", GAP) if mentions_target(script, cwd) else None
 
 
-def check_ofo(args: list[str]) -> tuple[str, str] | None:
+def ofo_json(*args: str) -> dict:
+    out = subprocess.run([str(OFO), *args], capture_output=True, text=True, timeout=6, check=True).stdout
+    return json.loads(out)
+
+
+def tag_names(nodes: list, found: dict) -> dict:
+    for n in nodes:
+        found[n["id"]] = n["name"]
+        tag_names(n.get("children") or [], found)
+    return found
+
+
+def without_redirects(args: list[str]) -> list[str]:
+    out, skip = [], False
+    for i, a in enumerate(args):
+        if skip:
+            skip = False
+        elif a[0:1] in ("<", ">"):
+            skip = True
+        elif not (a.isdigit() and args[i + 1:i + 2] and args[i + 1][0:1] in ("<", ">")):
+            out.append(a)
+    return out
+
+
+def is_agent_task(args: list[str]) -> bool:
+    """True only when a lookup proves the one target is an agent task with nothing open under it."""
+    args = without_redirects(args)
+    match = TASK_ID.fullmatch(args[0]) if len(args) == 1 else None
+    if not match:
+        return False
+    try:
+        with ThreadPoolExecutor(3) as pool:
+            info, tags, roles = pool.map(lambda a: ofo_json(*a),
+                                         [("info", match[1]), ("tags",), ("system-map", "--json")])
+        task = info["task"]  # a project answers with "project" instead: KeyError, so ask
+        names = tag_names(tags["tags"], {})
+        agent, review, waiting = (names[roles["conventions"][k]] for k in ("agentTag", "reviewTag", "waitingTag"))
+        open_steps = [c for c in task["children"] if c["taskStatus"] not in ("Completed", "Dropped")]
+        return agent in task["tags"] and not {review, waiting} & set(task["tags"]) and not open_steps
+    except Exception:  # noqa: BLE001 — anything unexpected means it isn't proven, so ask
+        return False
+
+
+def check_ofo(args: list[str], may_look_up: bool) -> tuple[str, str] | None:
     verb = args[0] if args else ""
     targets = " ".join(a for a in args[1:] if not a.startswith("-")) or "(no id given)"
     if verb == "complete":
+        if may_look_up and is_agent_task(args[1:]):
+            return None
         return "ask", f"ofo complete {targets}: completing a project completes every task in it. Confirm."
     if verb == "drop":
         extra = " --all also stops it repeating." if "--all" in args else ""
@@ -138,9 +195,11 @@ def check_ofo(args: list[str]) -> tuple[str, str] | None:
 RANK = {"ask": 1, "deny": 2}
 
 
-def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
+def check(command: str, cwd: Path, depth: int = 0, may_look_up: bool | None = None) -> tuple[str, str] | None:
     """The most restrictive decision across all segments (deny > ask), or None to defer."""
     worst = None
+    if may_look_up is None:  # one lookup per command: several could outlast the hook's timeout, which fails open
+        may_look_up = len(re.findall(r"\bcomplete\b", command)) == 1
     if re.search(r"omnifocus:/*[^ ]*omnijs-run", command, re.I):
         return "deny", "OmniFocus omnijs-run URLs run arbitrary Omni Automation. " + GAP
     for raw in segments(command):
@@ -149,7 +208,7 @@ def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
             continue
         prog = os.path.basename(toks[0])
         if prog in SHELLS and "-c" in toks[1:-1] and depth < 3:
-            decision = check(toks[toks.index("-c") + 1], cwd, depth + 1)
+            decision = check(toks[toks.index("-c") + 1], cwd, depth + 1, may_look_up)
         elif prog == "osascript":
             decision = check_osascript(toks[1:], command, cwd)
         elif INTERPRETERS.fullmatch(prog) and ({"-c", "-e"} & set(toks[1:])):
@@ -157,9 +216,9 @@ def check(command: str, cwd: Path, depth: int = 0) -> tuple[str, str] | None:
                 re.search(r"Application\(['\"]OmniFocus", command)
             decision = ("deny", GAP) if drives_of else None
         elif prog == "ofo" or toks[0].startswith("$"):   # "$OFO" complete: can't see the value, assume ofo
-            decision = check_ofo(toks[1:])
+            decision = check_ofo(toks[1:], may_look_up)
         elif prog == "node" and len(toks) > 1 and toks[1].endswith("ofo-cli.js"):
-            decision = check_ofo(toks[2:])
+            decision = check_ofo(toks[2:], may_look_up)
         else:
             decision = None
         if decision and (worst is None or RANK[decision[0]] > RANK[worst[0]]):

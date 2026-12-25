@@ -1,5 +1,6 @@
 """Tests for hooks/omnifocus_guard.py: inline OmniFocus automation and hard-to-undo ofo verbs."""
 
+import importlib.util
 import json
 import subprocess
 from pathlib import Path
@@ -10,13 +11,22 @@ PLUGIN = Path(__file__).resolve().parent.parent
 GUARD = PLUGIN / "hooks" / "omnifocus_guard.py"
 
 
+spec = importlib.util.spec_from_file_location("guard", GUARD)
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+
+@pytest.fixture(autouse=True)
+def no_omnifocus(monkeypatch):
+    """Tests never query the real OmniFocus: by default every lookup fails."""
+    def fail(*_args):
+        raise OSError("no OmniFocus in tests")
+    monkeypatch.setattr(guard, "ofo_json", fail)
+
+
 def decide(command, cwd=None):
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
-    if cwd:
-        payload["cwd"] = str(cwd)
-    p = subprocess.run(["python3", str(GUARD)], input=json.dumps(payload), capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] if p.stdout.strip() else None
+    decision = guard.check(command, Path(cwd) if cwd else Path.cwd())
+    return decision[0] if decision else None
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -51,6 +61,11 @@ def decide(command, cwd=None):
     ("ofo project update p1 --status=done", "ask"),
     ("ofo folder rename f1 --name New", "ask"),
     ("echo x && ofo drop abc", "ask"),
+    # inside shell keywords
+    ("for i in a b; do ofo complete $i; done", "ask"),
+    ("if true; then ofo drop abc; fi", "ask"),
+    ("{ ofo delete abc; }", "ask"),
+    ("! ofo drop abc", "ask"),
     ("ofo list inbox --json", None),
     ("ofo create --name 'Call Bob'", None),
     ("ofo update abc --flagged", None),
@@ -111,3 +126,76 @@ def test_crash_on_target_command_fails_closed(monkeypatch):
     monkeypatch.setattr(_sys, "stdin", io.StringIO(json.dumps({"tool_input": {"command": "ls -la"}})))
     monkeypatch.setattr(_sys, "stdout", out2)
     assert g.main() == 0 and out2.getvalue() == ""  # unrelated commands never reach check()
+
+
+ROLES = {"conventions": {"agentTag": "a1", "reviewTag": "r1", "waitingTag": "w1"}}
+TAGS = {"tags": [{"id": "s1", "name": "State", "children": [
+    {"id": "a1", "name": "Robot", "children": []}, {"id": "r1", "name": "Review", "children": []},
+    {"id": "w1", "name": "Waiting", "children": []}]}]}
+
+
+def fake_omnifocus(monkeypatch, info, roles=ROLES):
+    asked = []
+
+    def answer(*args):
+        asked.append(args)
+        return {"info": info, "tags": TAGS, "system-map": roles}[args[0]]
+    monkeypatch.setattr(guard, "ofo_json", answer)
+    return asked
+
+
+def task(tags, *child_statuses):
+    return {"task": {"tags": tags, "children": [{"taskStatus": s} for s in child_statuses]}}
+
+
+@pytest.mark.parametrize("info,expected", [
+    (task(["Robot"]), None),
+    (task(["Robot", "Home"], "Completed", "Dropped"), None),
+    (task(["Robot"], "Completed", "Available"), "ask"),
+    (task(["Robot"], "Blocked"), "ask"),
+    (task(["Robot", "Review"]), "ask"),
+    (task(["Robot", "Waiting"]), "ask"),
+    (task(["Review"]), "ask"),
+    (task([]), "ask"),
+    ({"project": {"tags": ["Robot"]}}, "ask"),
+    ({"success": False, "error": "Task not found"}, "ask"),
+])
+def test_complete_by_task(monkeypatch, info, expected):
+    fake_omnifocus(monkeypatch, info)
+    assert decide("ofo complete abc123") == expected
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("ofo complete omnifocus:///task/abc-1.4", None),
+    ("ofo complete abc 2>&1 | jq .success", None),
+    ("ofo complete abc 2>/dev/null", None),
+    ("ofo complete $ID", "ask"),
+    ("ofo complete `cat id`", "ask"),
+    ("ofo complete", "ask"),
+    ("ofo complete abc def", "ask"),
+    ("ofo complete abc --force", "ask"),
+    ("ofo complete omnifocus:///project/abc", "ask"),
+    ("for i in a; do ofo complete $i; done", "ask"),
+    ("ofo complete abc && ofo drop abc", "ask"),
+    ("ofo complete abc && ofo complete abd", "ask"),
+    ("bash -c 'ofo complete abc; ofo complete abd'", "ask"),
+    ("bash -c 'ofo complete abc'", None),
+    ("ofo drop abc", "ask"),
+    ("ofo delete abc", "ask"),
+    ("ofo complete abc; osascript -e 'tell application \"OmniFocus\" to quit'", "deny"),
+])
+def test_commands_on_an_agent_task(monkeypatch, command, expected):
+    fake_omnifocus(monkeypatch, task(["Robot"]))
+    assert decide(command) == expected
+
+
+def test_missing_role_asks(monkeypatch):
+    fake_omnifocus(monkeypatch, task(["Robot"]), roles={"conventions": {"agentTag": "a1", "reviewTag": None, "waitingTag": "w1"}})
+    assert decide("ofo complete abc") == "ask"
+
+
+def test_link_is_looked_up_by_bare_id(monkeypatch):
+    # `ofo info <task link>` reports a project's root as a task; the bare ID reports it as a project
+    asked = fake_omnifocus(monkeypatch, task(["Robot"]))
+    decide("ofo complete omnifocus:///task/abc")
+    assert ("info", "abc") in asked
