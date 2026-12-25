@@ -93,7 +93,7 @@ causes, security and anything whose failure would be silent stay on the hosted m
 
 Every brief is complete on its own (the worker doesn't share Attache's conversation) and carries:
 - the line "The shell tool is named Bash (capital B)", plus the top zsh pitfalls from terminal-guru `zsh-dev/references/zsh_agent_pitfalls.md` (scalars don't split, unmatched globs abort, cwd resets) (7 of 7 builders without it made one failed `bash` call);
-- for code edits, the editing rule from terminal-guru `editor-dev`: rename a code symbol with its LSP rename (`scripts/nvim-rename.lua`), change text only in strings, comments or one node kind with treesitter (`scripts/ts-sub.lua`), and keep `rg` plus `sed`/`perl` for literal text with no look-alikes; the builder loads the editor-dev skill first (sed renamed 10 of 15 call sites wrong in the spike, LSP rename 15 of 15);
+- for code edits, the editing rule from terminal-guru `editor-dev`: rename a code symbol with its LSP rename (`scripts/nvim-rename.lua`), change text only in strings, comments or one node kind with treesitter (`scripts/ts-sub.lua`), and keep `rg` plus `sed`/`perl` for literal text with no look-alikes; the builder loads the editor-dev skill first; tracked files are edited in place (git is the undo), never via a proposal copy, backup or file swap; a reviewed diff that already exists is applied with `git apply` (sed renamed 10 of 15 call sites wrong in the spike, LSP rename 15 of 15);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
 - provenance for any write: `user confirmed <what> via <how> on <date>`;
 - limits: no push/install, no `~/.claude` or `~/.config` edits, vault only through the archivist, tests in

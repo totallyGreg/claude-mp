@@ -29,6 +29,9 @@ The order reads from understanding to action. A project note uses the same secti
 
 ## Review tasks
 
+- **Review only when the change warrants it:** shell startup, auth, anything that could lock you out, or a decision only you can make. Other edits: the agent edits, runs the checks, and commits when you've asked for commits.
+- **A proposed change to a tracked file** is made in place in the working copy and shown side by side: `nvim -R -d` with the last committed version and the file, in a `review:<file>` pane. Approve = commit; reject = `git checkout <file>` (yadm: `yadm checkout`). Never a proposal copy, a backup or a file swap: git is the undo.
+- **Approving a pane review:** "apply" or "ok" in chat counts; Attache then ticks the task itself. An OmniFocus review task is for reviews that can wait.
 - **Next action** links what is to be reviewed: a `file:///` link named after the file, the PR, or the Rex review pane (`review:<file>`). A document reviewable now opens in a review pane first; the task exists only when it can wait.
 - **Response** says how to signal: "Complete this task to approve, after writing any corrections under Feedback. Drop it to stop." An approve-to-apply review names the change and the items: "Complete to apply <change> to <N items>. …", and a paired `AI Agent 🤖` apply task follows it (`working-rules.md`).
 
