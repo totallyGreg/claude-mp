@@ -103,6 +103,7 @@ or propose that thing; when it must change, change the source first, then everyt
 | Which OmniFocus tags exist and where they sit | the live tag tree (`ofo tags`): the user changes it by hand |
 | What tags mean, every tool (OmniFocus, vault, trackers) | [Tagsonomy](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FTagsonomy) and its OmniFocus/Obsidian children; it follows the live tree |
 | Colours (tags, perspectives, notes) | [Colors](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FColors%2FColors) |
+| Layout of templates, notes, canvases, diagrams and images | [Design Language](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FDesign%20Language): read it before making one, and run its checklist |
 | Note types and their lifecycle | Types of Notes → each collection's `.base` default view → its fileClass → templates |
 | Vault layout and write zones | `_vault-profile.md` |
 | Live OmniFocus tag usage | the Attache System Map (`ofo system-map`); on drift, the Tagsonomy is updated to match |
