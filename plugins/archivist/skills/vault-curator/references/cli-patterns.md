@@ -145,6 +145,10 @@ filters:
 obsidian vault="Notes" move path="Inbox/Note Title.md" to="New/Folder"
 ```
 
+**Obsidian updates links, not paths stored as plain text.** A `.base` filter, a script or a plugin setting that names the old path keeps it, with no error. After the move, search the `.base`, `.js` and `.json` files once for the old path, then fix or report what is left. Example: renaming `930 Field Templates/Colors.md` updated the embed that showed it, but not the `file.links.contains("…/Colors")` filter in `Color Wheel.base`.
+
+**Keep note names unique.** Two notes with the same name make `[[Name]]` ambiguous. Before creating or renaming a note, check the new name is free (`obsidian vault=… search query='file:"Name"'`; it also matches part of a name, so read the results).
+
 **`move` / `rename` can wait on a dialog** (per the upstream skill). When other notes link to the file and Settings → Files and links → *Automatically update internal links* is off, Obsidian asks in a dialog and the command blocks until someone answers. An agent with no one watching, or a Pi subagent, hangs. Check the setting is on (`"alwaysUpdateLinks": true` in the vault's `.obsidian/app.json`; Obsidian leaves the key out until it's switched on, so a missing key means off) before a batch of moves.
 
 ## Error Handling
