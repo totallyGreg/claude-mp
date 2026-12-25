@@ -4,6 +4,9 @@
     "omnifocus-agent": "attache agent (#167)",
     "pkm-manager": "archivist"
   },
+  "retired": [
+    "handoff"
+  ],
   "exempt": [
     "docs/lessons/",
     "docs/solutions/",

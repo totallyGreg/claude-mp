@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-07-03
+last_verified: 2026-12-24
 sources:
   - type: web
     url: "https://mise.jdx.dev/environments/"
@@ -26,9 +26,11 @@ LD_LIBRARY_PATH = "$MY_PROJ_LIB:$LD_LIBRARY_PATH"  # shell-style, resolved secon
 |---|---|
 | `$VAR` / `${VAR}` | Expands to `VAR`'s value (`${VAR}` when followed by alphanumerics, e.g. `${VAR}_suffix`) |
 | `${VAR:-default}` | Uses `default` if `VAR` is unset or empty |
+| `${VAR-default}` | Uses `default` only if `VAR` is unset |
+| `$$` | A literal `$` |
 | `${VAR:-}` | Empty string if unset, suppresses the undefined-variable warning |
 
-Undefined variables with no default are left unexpanded and warn. Controlled by a setting (`true`/unset = enabled, `false` = disabled) — was opt-in before 2026.7.0, now on by default.
+Undefined variables with no default are left unexpanded and warn. The `env_shell_expand` setting turns expansion off.
 
 **`{ default = "..." }` fallback shorthand (PR #10441).** Sets a value only if the variable is unset or empty — preserves a pre-existing non-empty value from the shell or an earlier config file:
 
@@ -40,6 +42,8 @@ NODE_ENV = { default = "development" }   # keeps existing NODE_ENV if already se
 **`required = true` / `required = "help text"`.** Marks a variable that must be set by the shell environment or a later-loaded config file (e.g. `mise.local.toml`); `mise env` fails with a clear error (optionally showing your help text) if it's missing, while shell activation (`hook-env`) only warns so it doesn't break `cd`.
 
 **sops-encrypted `.env.toml` files (PR #10201, experimental).** `env._.file` already supported sops-encrypted `.env.json`/`.env.yaml`; TOML is now supported too — but only via mise's built-in decryption (`sops.rops = true`, the default). The external `sops` CLI itself doesn't support TOML in/out, so setting `sops.rops = false` breaks encrypted `.env.toml` — use `.env.json`/`.env.yaml` if you need the external CLI path. Same age-key setup as JSON/YAML (`MISE_SOPS_AGE_KEY_FILE` / `SOPS_AGE_KEY_FILE`).
+
+**Secrets options** (all but sops and redaction are experimental): `mise set --age-encrypt --prompt KEY` stores an age-encrypted value in the config; `[secrets.fnox]` plus a task's `secrets = ["KEY"]` hands a secret to that task only. See https://mise.jdx.dev/environments/secrets/. `mise env --paths` lists the PATH entries mise adds, and `[vars]` with a `prompt` are answered once per machine (`mise vars prompt`).
 
 ## Multi-Tenant Credential Pattern
 

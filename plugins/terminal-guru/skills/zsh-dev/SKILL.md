@@ -4,7 +4,7 @@ description: This skill should be used when the user asks to "create a zsh funct
 license: MIT
 compatibility: claude-code, Requires uv for Python script execution
 metadata:
-  version: "3.2.1"
+  version: "3.3.0"
 ---
 
 # Zsh Development
@@ -109,3 +109,4 @@ Guards (override with `--force`): `set`/`import` refuse to drop a bundle's exist
 - **`zsh_function_patterns.md`** - Function generation patterns and templates
 - **`zsh_completion_guide.md`** - Completion implementation patterns
 - **`isolated_environments.md`** - ZDOTDIR isolation and testing workflows
+- **`zsh_agent_pitfalls.md`** - Failures agents hit when running commands in zsh (word splitting, unmatched globs, cwd resets, shims), with fixes

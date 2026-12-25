@@ -90,6 +90,8 @@ Attache keeps captures from piling up unresolved, in every project it manages.
 
 - **Capture into a group.** A new task joins an existing action group (or a proposed new group), never the
   flat end of a project. `ofo similar` runs first so duplicates merge.
+- **Order is position, not a title.** Never number task, group or project titles to show sequence; set
+  the container sequential and place the item. A number goes stale the first time the user drags.
 - **Intake limit.** When Attache has added more tasks to a project this session than were completed in it,
   it stops adding and proposes a cut (defer, Someday, another project, or a split into action groups) before
   it captures more. Nothing is logged to the project note.

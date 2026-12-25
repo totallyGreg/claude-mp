@@ -311,6 +311,13 @@ def test_removed_agent_without_replacement(repo):
     assert additions == {"helper": "removed agent"} and len(errs) == 1
 
 
+def test_retired_name_passes(repo):
+    write(repo, ".stale-names.json", json.dumps({"names": {}, "retired": ["alpha"], "baseline": 0}))
+    rename_skill(repo)
+    errs, additions = renames(repo)
+    assert errs == [] and additions == {}
+
+
 def test_renamed_plugin_in_marketplace(repo):
     add_registry(repo)
     mp = config(repo)

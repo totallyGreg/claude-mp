@@ -161,6 +161,8 @@ Load the user's terminal profile before routing. Check these locations in order 
 2. `${XDG_CONFIG_HOME:-~/.config}/terminal-guru/profile.md`
 3. `${CLAUDE_PLUGIN_ROOT}/.terminal-guru-profile.local.md` (legacy)
 
+The profile is YAML front matter over markdown notes; read a field with `yq --front-matter=extract '.preferences.default_task_runner' <profile>`.
+
 The profile records terminal tools, versions, preferences, workflow patterns, and tool frecency data. Use it to tailor advice (e.g., skip "install mise" if mise version is known; use the user's preferred task style). If no profile exists, suggest creating one from `.terminal-guru-profile.local.md.example`. When the profile has empty `versions:` fields, run `tool --version` commands and suggest updating. When discovering new workflow patterns or tool preferences during a session, suggest recording them in the profile.
 
 ## Composition Philosophy

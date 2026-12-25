@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""spawn-worker: start a Claude worker in a Rex pane beside the lead, and close it afterwards.
+"""spawn-worker: start a Claude worker in a Rex pane beside the lead, hand it work, and close it.
 
 spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
     Makes D/NAME/ (brief.md, an empty inbox.md, meta.json; removes an old report.txt), then splits a
@@ -7,6 +7,13 @@ spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
     login zsh. The brief is the worker's first prompt, read from the file: no typing into the pane, so
     no text/Enter race. Prints JSON with the block id, the report path, and `watch`: a command for the
     lead to run in the background, so the harness wakes it when report.txt appears (no polling).
+send (TARGET | --clipboard | --file PATH) [--payload F] [--from WHO] [--agents-dir D]
+    Delivers a handoff payload (--payload, else stdin). TARGET is a spawned worker's name (the payload
+    is appended to its inbox.md) or a Rex block id, label or id suffix (the payload goes to a new
+    mode-600 file). Only a one-line pointer is typed into the pane, then Enter as a separate call; the
+    pane is captured to confirm the pointer shows, with one resend. Rex can't tell what a pane runs:
+    check that TARGET is a Claude pane first. --clipboard and --file (mode 600) are for the user to
+    paste. Teammates and subagents get SendMessage instead, not this.
 close NAME [--agents-dir D]
     Sends /exit to the worker's pane, then runs transcript-errors on the worker's own transcript (spawn
     gives each worker a --session-id, so workers sharing a worktree are told apart) and prints JSON.
@@ -24,11 +31,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = os.path.expanduser("~/.claude/projects")
+CLIPBOARDS = (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"])
 
 
 def rex_bin():
@@ -53,7 +62,7 @@ def die(msg):
 
 
 def spawn_argv(name, cwd, brief, model, anchor, session):
-    inner = "cd {} && claude --model {} --session-id {} \"$(cat {})\"".format(
+    inner = "cd {} && ATTACHE_WORKER=1 claude --model {} --session-id {} \"$(cat {})\"".format(
         shlex.quote(cwd), shlex.quote(model), session, shlex.quote(brief))
     argv = [rex_bin(), "run", "--split", "right", "--focus=false", "--label", name, "--json"]
     if anchor:
@@ -104,6 +113,99 @@ def cmd_spawn(a):
     print(json.dumps(out))
 
 
+def write_private(path, text):
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.truncate()
+        f.write(text)
+
+
+def to_clipboard(text):
+    for argv in CLIPBOARDS:
+        if shutil.which(argv[0]):
+            if subprocess.run(argv, input=text, text=True).returncode != 0:
+                die(argv[0] + " failed")
+            return argv[0]
+    die("No clipboard tool (pbcopy, wl-copy, xclip): use --file PATH")
+
+
+def rex(*args):
+    return subprocess.run([rex_bin(), *args], capture_output=True, text=True)
+
+
+def at(block):
+    """-b resolves within the lead's session; a full block ID also works as -s, reaching any session."""
+    full = re.fullmatch(r"block:[0-9a-f-]{36}", block)
+    return (["-s", block] if full else []) + ["-b", block]
+
+
+def type_line(block, line):
+    """rex send adds no newline: the text and Enter are two calls."""
+    return (rex("send", *at(block), line).returncode == 0
+            and rex("send-key", *at(block), "enter").returncode == 0)
+
+
+def shows(block, token):
+    """Is token on the pane's screen? Whitespace is ignored, so a wrapped line still matches."""
+    time.sleep(float(os.environ.get("SPAWN_WORKER_WAIT", "1")))
+    r = rex("capture", *at(block), "--trim")
+    return r.returncode == 0 and token in "".join(r.stdout.split())
+
+
+def cmd_send(a):
+    if sum(map(bool, (a.target, a.clipboard, a.file))) != 1:
+        die("Give exactly one of TARGET, --clipboard or --file PATH")
+    try:
+        if a.payload:
+            with open(a.payload) as f:
+                text = f.read()
+        else:
+            text = sys.stdin.read()
+    except OSError as e:
+        die("Cannot read the payload: " + str(e))
+    if not text.strip():
+        die("Empty payload")
+    if a.clipboard:
+        print(json.dumps({"success": True, "clipboard": to_clipboard(text)}))
+        return
+    if a.file:
+        try:
+            write_private(a.file, text)
+        except OSError as e:
+            die("Cannot write the file: " + str(e))
+        print(json.dumps({"success": True, "file": os.path.abspath(a.file)}))
+        return
+
+    d = os.path.join(agents_dir(a.agents_dir), a.target)
+    try:
+        with open(os.path.join(d, "meta.json")) as f:
+            block = json.load(f).get("block")
+        worker = True
+    except OSError:
+        block, worker = a.target, False
+    if not block or rex("block", "inspect", *at(block)[:-2], block).returncode != 0:
+        die("No Rex block for " + a.target)
+    token = "handoff-" + uuid.uuid4().hex[:8]
+    if worker:
+        path = os.path.abspath(os.path.join(d, "inbox.md"))
+        with open(path, "a") as f:
+            f.write("\n## {} from {}\n\n{}\n".format(token, a.sender, text.rstrip()))
+        line = "[{} from {}] Read the section with that heading in {} and acknowledge.".format(
+            token, a.sender, path)
+    else:
+        path = os.path.join(tempfile.gettempdir(), token + ".md")
+        write_private(path, text)
+        line = "[{} from {}] Read {} and acknowledge.".format(token, a.sender, path)
+    for attempt in (1, 2):
+        if not type_line(block, line):
+            die("rex send failed for {}; the payload is in {}".format(a.target, path))
+        if shows(block, token):
+            print(json.dumps({"success": True, "target": a.target, "block": block, "file": path,
+                              "attempts": attempt}))
+            return
+    die("Pointer not seen in {} after 2 tries; the payload is in {}".format(a.target, path))
+
+
 def transcript(cwd, session, since):
     """The worker's own transcript (its --session-id); older meta without one: the newest since spawn."""
     if session:
@@ -149,11 +251,18 @@ def main():
     s.add_argument("--model", default="sonnet")
     s.add_argument("--agents-dir")
     s.add_argument("--dry-run", action="store_true", help="prepare the folder, print the rex command, run nothing")
+    m = sub.add_parser("send", help="hand a payload to a running agent, the clipboard or a file")
+    m.add_argument("target", nargs="?", help="worker name, or Rex block id/label/suffix")
+    m.add_argument("--clipboard", action="store_true")
+    m.add_argument("--file")
+    m.add_argument("--payload", help="payload file; default: stdin")
+    m.add_argument("--from", dest="sender", default="lead")
+    m.add_argument("--agents-dir")
     c = sub.add_parser("close", help="exit the worker and list its tool errors")
     c.add_argument("name")
     c.add_argument("--agents-dir")
     a = p.parse_args()
-    (cmd_spawn if a.cmd == "spawn" else cmd_close)(a)
+    {"spawn": cmd_spawn, "send": cmd_send, "close": cmd_close}[a.cmd](a)
 
 
 if __name__ == "__main__":

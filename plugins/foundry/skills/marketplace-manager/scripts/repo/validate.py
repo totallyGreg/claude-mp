@@ -319,7 +319,9 @@ def check_renames(config: dict, base_config: dict, snap: Snapshot) -> tuple[list
     if registry is None:
         return [], {}
     try:
-        known = set(json.loads(registry).get("names", {}))
+        data = json.loads(registry)
+        # "retired": names removed on purpose whose word stays in ordinary use; never counted as stale.
+        known = set(data.get("names", {})) | set(data.get("retired", []))
     except json.JSONDecodeError:
         return [f"{STALE_NAMES}: invalid JSON"], {}
 

@@ -66,11 +66,6 @@
       "category": "development"
     },
     {
-      "name": "handoff",
-      "source": "./plugins/handoff",
-      "category": "development"
-    },
-    {
       "name": "condo-steward",
       "source": "./plugins/condo-steward",
       "category": "productivity"
