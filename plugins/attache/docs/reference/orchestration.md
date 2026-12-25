@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-12-13
+last_verified: 2026-12-24
 status: draft
 ---
 
@@ -11,6 +11,38 @@ and reach it, and what must come back. Evidence for the channel order: local-inf
 terminal-guru `environment-composition/references/rex_composition.md` § Orchestrating agents in Rex panes;
 tmux and Pi in `commands/team-spawn.md` and `scripts/pi_team.sh`. Vault work also follows the archivist's
 storage policy (`plugins/archivist/docs/reference/agent-contracts.md`).
+
+## Quick card: how agents address each other
+
+Words and layout (terminal-guru `rex_composition.md` § Words and layout owns the commands):
+
+| App | Rex CLI | Holds | Named |
+|---|---|---|---|
+| session | `session` | one project | by the lead only, 2-4 hyphenated words |
+| tab | `window` | one view: the panes that cooperate, all visible | by the lead only: `main`, `servers` |
+| pane | `block` | one workstream (agent or process) | `role:topic`: `lead:attache`, `builder:editor-dev`, `review:plan.md`, `logs:api` |
+
+- **Names:** a worker's name is its pane label, its folder `<scratchpad>/agents/<role-topic>/` and its
+  spawn name. A worker labels only its own pane and never renames the session or a tab. `spawn-worker`
+  starts builders with `ATTACHE_WORKER=1`; the user's Rex session-start hook then drops its rename request.
+- **Channels, best first:**
+
+  | From → to | Channel |
+  |---|---|
+  | lead → subagent | SendMessage |
+  | lead → pane worker | append to its `inbox.md` (it rereads between jobs and before each commit); typing into its pane is the fallback |
+  | any → an already-running agent | `/handoff`: SendMessage, else a payload file and one pointer line, else clipboard |
+  | worker → lead | `report.txt` (the completion signal; a message is a bonus). Never type into the lead's pane |
+  | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
+  | lead → user | OmniFocus (`Your Review 👀` task) plus a review pane; chat for the round report |
+
+- **Review panes:** a document the user can review now opens in a `review:<file>` pane beside the work,
+  not a task: `mdd <file>` for prose markdown (reloads on save), `nvim -R <file>` for YAML, TOML or
+  front-matter-heavy files (mdd shows nested values empty). A `Your Review 👀` task only when the review can wait.
+- **Preferences:** the user's terminal-guru profile (`rex:` section, read with `yq --front-matter=extract '.rex'`)
+  overrides this convention. When the user corrects a Rex habit, update that section in the same round.
+- **Close:** `spawn-worker close <name>` for builders, then close any `review:` or `logs:` pane that is
+  done. At round end, list what still runs and why.
 
 ## Pick the worker
 
@@ -60,7 +92,7 @@ causes, security and anything whose failure would be silent stay on the hosted m
 ## The brief
 
 Every brief is complete on its own (the worker doesn't share Attache's conversation) and carries:
-- the line "The shell tool is named Bash (capital B)" (7 of 7 builders without it made one failed `bash` call);
+- the line "The shell tool is named Bash (capital B)", plus the top zsh pitfalls from terminal-guru `zsh-dev/references/zsh_agent_pitfalls.md` (scalars don't split, unmatched globs abort, cwd resets) (7 of 7 builders without it made one failed `bash` call);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
 - provenance for any write: `user confirmed <what> via <how> on <date>`;
 - limits: no push/install, no `~/.claude` or `~/.config` edits, vault only through the archivist, tests in
@@ -68,11 +100,33 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
 - for vault work, no shell inside the vault folder (no `cd`, no interpreter or `sed`/`cut` on its files, even
   read-only; the archivist guard asks the user to confirm each). Read with Read/Grep or a standalone
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
+- the naming rule: label only your own pane; never rename the session or a tab (Rex's session-start hook asks
+  every Claude to; a worker sits in the lead's session);
 - the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
   and before each commit, and the report contract below;
 - for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a
   screenshot or the live pane, not tests or text captures) before reporting done;
 - in a shared worktree: commit only your own paths (`git commit -- <paths>`; a new file needs `git add <file>` first, since `--` skips untracked files).
+
+### Brief to a running agent (handoff)
+
+The same brief, for an agent that already runs (`/handoff`), so it picks up without asking what is going on:
+
+| Section | Holds |
+|---|---|
+| Goal | one sentence: what the receiver does or continues |
+| Current state | 5-15 bullets: done, in flight, blocked |
+| Decisions made | the choice and each rejected alternative, with why |
+| Next steps | an ordered list, first action first |
+| Additional context (optional) | commands to inspect state, links, open questions |
+
+Section guidance: [`handoff-payload.md`](handoff-payload.md). Deliver by the first that applies:
+
+1. **Subagent or teammate:** SendMessage, the payload as the message.
+2. **Agent in a Rex pane:** `scripts/spawn-worker send TARGET`: the payload goes to its `inbox.md` (spawned
+   workers) or a mode-600 file, one pointer line is typed into the pane, and `rex capture -b <label> --trim`
+   confirms it (one resend, then report). Check first that the pane runs Claude.
+3. **Anything else:** `send --clipboard` or `send --file PATH`, for the user to paste. There is no tmux transport.
 
 ## The report contract
 

@@ -1,6 +1,6 @@
 {
-  "skill_name": "handoff",
-  "content_hash": "2d0609e3dde59a2dbb42df4930d9e327482c9ddfe2d5e7d97e775137c9be67ac",
+  "skill_name": "zsh-dev",
+  "content_hash": "27a31f344606c9de5f9a3657decba76cce4f63bc4259435c71c97401ed04cce6",
   "score": 98,
   "metrics": {
     "conciseness": 100,

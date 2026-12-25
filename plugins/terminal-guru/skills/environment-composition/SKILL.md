@@ -2,7 +2,7 @@
 name: environment-composition
 description: This skill should be used when the user asks to "compose tools", "automate this workflow", "make this repeatable", "what patterns do you see", "pipe through fzf", "what tools am I using", "configure sesh.toml", "create a dev environment", "build a session template", "set up a Rex workspace", "clean up worktrees", "resume my session", "should this be a function or a task", "bash or python for this", "make a droplet", "drag and drop script", "folder action", "run a script when files land in a folder", "Finder Quick Action", or needs help composing workflows from existing CLI tools. Also trigger on fzf composition, workflow discovery, pattern graduation, tool landscape, sesh wildcards, or wrapping a script (even one calling Apple's `fm`) in a Finder droplet or Folder Action. Do NOT use for tmux display or keybindings (use terminal-emulation). Do NOT use for worktree lifecycle (use chronicle). Do NOT use for signals or logging (use signals-monitoring). Do NOT use for mise config or tasks (use mise-tooling).
 metadata:
-  version: "2.7.0"
+  version: "2.8.0"
 ---
 
 # Environment Composition
@@ -142,7 +142,7 @@ Rex is a terminal app with a session server: emulator, multiplexer and session o
 - **`claude_cli_composition.md`** — Claude CLI features for environment composition: session management, project config, worktree integration
 - **`workflow_patterns.md`** — Environment lifecycle patterns: setup, worktree composition, teardown, decay detection
 - **`dotfile_managers.md`** — Detect yadm (or other dotfile manager) before editing under `$HOME`; `yadm add`/`yadm commit` flow, never `git` in `$HOME`
-- **`rex_composition.md`** — Rex as emulator + multiplexer + sessions: detect the live stack, tmux/sesh → Rex concept map, graduating a Rex layout; defers syntax to `rex skill show`
+- **`rex_composition.md`** — Rex glossary (session/tab/pane) and layout convention with recipes, then detect the live stack, tmux/sesh → Rex concept map, graduating a Rex layout; defers syntax to `rex skill show`
 - **`macos_finder_surfaces.md`** — Script → Finder droplet / Folder Action / Quick Action / launchd; core-script contract, generator usage, gotchas, `fm` receipt example
 
 ### scripts/

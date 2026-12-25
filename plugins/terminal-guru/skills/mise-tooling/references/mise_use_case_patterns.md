@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-07-03
+last_verified: 2026-12-24
 sources:
   - type: web
     url: "https://mise.jdx.dev/tasks/"
@@ -25,7 +25,7 @@ depends = ["cluster:nodes", "cluster:network"]
 
 [tasks."cluster:network"]
 description = "Gateway + cert-manager + HTTPS"
-depends = ["cluster:up"]
+depends = ["cluster:nodes"]
 
 [tasks."cluster:storage"]
 description = "NFS + iSCSI provisioners"
@@ -63,7 +63,7 @@ Protect destructive operations with `confirm`:
 ```toml
 [tasks."cluster:destroy"]
 description = "Full cluster teardown"
-confirm = "WARNING: This will destroy the entire cluster. Type YES to proceed:"
+confirm = { message = "Destroy the entire cluster?", yes = "Destroy", no = "Cancel", default = "no" }
 run = "./scripts/destroy.sh"
 
 [tasks."db:drop"]
@@ -72,13 +72,13 @@ confirm = "This will delete all data in {{vars.db_name}}. Continue?"
 run = "dropdb {{vars.db_name}}"
 ```
 
-The `confirm` field supports Tera templates — reference `{{vars.*}}` or env vars in the prompt. In CI, use `mise run --yes <task>` to auto-confirm.
+The `confirm` field supports Tera templates — reference `{{vars.*}}` or env vars in the prompt. The answer defaults to yes unless the table form sets `default = "no"`. `depends` run before the prompt. In CI, use `mise run --yes <task>` to auto-confirm.
 
 **When to use:** Any task that deletes data, tears down infrastructure, or has irreversible side effects.
 
 ## Post-Task Cleanup
 
-Use `depends_post` for cleanup that must run regardless of task success:
+Use `depends_post` for cleanup that must run whether the task passes or fails:
 
 ```toml
 [tasks.deploy]
@@ -93,7 +93,7 @@ hide = true
 run = "rm -rf dist/ .build-cache/"
 ```
 
-`depends_post` tasks run **after** the parent completes — even if the parent fails. The cleanup task is `hide = true` since it's not meant to be invoked directly.
+`depends_post` tasks run **after** the parent completes, even if it fails, but not if one of its `depends` failed first (the parent never started). The cleanup task is `hide = true` since it's not meant to be invoked directly.
 
 **When to use:** Temporary files, docker containers, test fixtures, or staging environments that must be cleaned up.
 
@@ -194,7 +194,14 @@ Common cases:
 
 ## Monorepo Affected Detection
 
-mise has **no native affected detection** — it can't tell which packages a git change touched. For small monorepos (< ~10 packages), a hidden git-diff task is enough:
+Use the built-in `mise run --affected` (2026.8+) first; no script needed:
+
+```bash
+mise run --affected '//...:test' --affected-base origin/main
+mise run --affected test --affected-explain    # why each task was picked
+```
+
+Under a monorepo root (`monorepo_root = true`) it selects the affected projects and follows `depends` and `sources`. Elsewhere it runs the matching tasks whose `sources` or config file changed, plus those with no `sources`. The git-diff task below is only a fallback for older mise:
 
 ```toml
 [tasks._changed-packages]
@@ -214,13 +221,12 @@ done
 '''
 ```
 
-**Limitation:** this is direct-change only — it does **not** follow transitive dependencies. If `shared-types` changes, packages that import it won't be tested unless they also changed. Once that gap bites (or you pass ~10 packages), graduate to a build tool with a real dependency graph:
+**Fallback limitation:** this is direct-change only — it does **not** follow transitive dependencies. If `shared-types` changes, packages that import it won't be tested unless they also changed. Once that gap bites (or you pass ~10 packages), graduate to a build tool with a real dependency graph:
 
-| Scale / shape | Tool | Why |
+| Shape | Tool | Why |
 |---|---|---|
-| < 10 packages | mise + git-diff task (above) | Minimal overhead |
-| 10–50, Python-heavy | Pants (`pants --changed-since=origin/main`) | Native affected + dependency inference; coexists with mise |
-| 50+ balanced polyglot | Bazel | Proven scale, remote execution |
+| Most monorepos | `mise run --affected` | Built in |
+| Needs dependency inference or remote execution | Pants / Bazel | Real build graph |
 | JS-only | Turborepo / Nx | Best JS tooling |
 
 Keep mise for runtime versions + env even after adopting one of these — mise owns `[tools]`, the build tool owns the graph.
@@ -247,7 +253,7 @@ workspace/.mise.toml          # defines auth:check, scan:all
 
 ### task_config.includes
 
-Pull task files from a specific location — a directory entry now loads every `.toml` file *and* file-based task script inside it (mise ≥ ~2026.6.0; older versions only picked up file tasks from a directory, never `.toml` files — list them explicitly on those versions):
+Pull task files from a specific location — a directory entry loads every `.toml` file *and* file-based task script inside it:
 
 ```toml
 [task_config]
@@ -259,7 +265,7 @@ includes = [
 
 **Use when:** Task files live in a separate repo or non-parent directory checked out locally.
 
-### git:: remote includes (new, experimental)
+### git:: remote includes (experimental; `oci::` and `zip::` also work)
 
 Pull tasks straight from a remote git repo, no local checkout needed:
 

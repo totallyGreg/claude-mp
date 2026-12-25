@@ -111,7 +111,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-08-06
+**Score: 98/100** (Excellent) — 2026-12-24
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -121,6 +121,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.9.0 | 2026-12-24 | - | References refreshed to mise 2026.12.16: new task keys (`tags`, `skip_if`, `lock`, `retry`), `mise run --affected`/`--report-file`, `tasks set/rm/history`, `include`, override files, `[[env]]`, trust, bootstrap settings; corrected stale claims (template inheritance, run flags, task settings, `[bootstrap.macos]`). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.7.0 | 2026-08-06 | - | **Compact-listing readability warning** for `description`. SKILL.md Authoring Conventions bullet now warns that long descriptions wrap/overlap in the compact `mise tasks` listing and shell completions — over-applying the density rule produced a real `cut -c1-94` workaround. New guidance: lead with a ≤72-char summary that stands alone in the compact listing; push arg-level detail to `#USAGE help=` and the task body; reserve full what/requires/produces/when for `mise tasks --extended`. `mise_task_patterns.md` description-property row updated to note the compact-listing constraint. | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.6.0 | 2026-07-23 | - | Four additions from comparison with terrylica `cc-skills` mise-tasks skill (`terrylica/cc-skills`). To `mise_use_case_patterns.md`: **release pipeline ordering** (build-before-publish DAG discipline — "manual step after X" is not enforcement; hidden guard-task pattern for selective re-run), **implicit tool dependencies** (tools whose flags silently need helpers, e.g. `maturin --zig` → `cargo-zigbuild`; declare all in `[tools]`), **monorepo affected detection** (mise has no native affected detection — git-diff fallback task with its transitive-dependency limitation flagged, plus a graduate-to Pants/Bazel/Turborepo scale table). To `mise_config_guide.md` + SKILL.md §5: **prefer runtime-native watch** (`bun --watch`/`node --watch`/`uvicorn --reload`, 0 overhead) over `mise watch`/`watchexec`. New Authoring Convention: **rich task `description`s** for agent discoverability via `mise tasks ls`. Skillsmith receipt-verified 98/100 (`--verify` exit 0; score corrected from an earlier 97 after fixing the skillsmith frontmatter-inflation bug — see foundry). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.5.0 | 2026-07-03 | - | Full mise-release refresh (last_verified 2026-05-03 → 2026-07-03, 89 upstream commits reviewed via `/ss-refresh` full audit). Corrected two now-wrong claims: directory paths in `task_config.includes` DO now work for TOML files (PR #10219 — was documented as silently failing, verified against a live sandbox); fixed a broken config-guide source URL (`docs/configuration/` → `docs/configuration.md`). Added: includes ordering (last entry wins, applies uniformly to directory/toml/`git::` includes), `git::` remote task includes, `auto_env` platform environments, monorepo `--monorepo` install + tri-state lockfile union, shell-style `$VAR`/`${VAR:-default}` env expansion (default-on since mise 2026.7.0), `{ default = "..." }` env fallback shorthand, sops `.env.toml` support. New reference file `mise_bootstrap_system.md` covering the experimental declarative `mise bootstrap` machine-provisioning feature (packages/repos/dotfiles/macOS defaults/systemd/login shell) as new Capability #6 in SKILL.md. | 100 | 90 | 100 | 100 | 100 | 98 |
@@ -138,6 +139,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 | Version | Changes |
 |---------|---------|
 | 5.28.0 | **New skill editor-dev 1.0.0**: neovim as a scripted editor for agents (`nvim-rename.lua` LSP rename across files, `ts-sub.lua` treesitter-scoped substitution, verification because `nvim --headless` exits 0 on failure) and how to change the user's LazyVim config. The agent routes renames and nvim config to it. |
+| 5.27.0 | environment-composition 2.8.0: `rex_composition.md` opens with the shared Rex words (session, tab, pane), `role:topic` pane labels, who names the session, and tested layout recipes; Rex as a shared review surface (`mdd` review panes, live diff pane, reading panes, `rex open`, `-S HOST`); handoff pointer now Attache's `/handoff`. zsh-dev 3.3.0: `zsh_agent_pitfalls.md`. mise-tooling 2.8.1: points to it. mise-tooling 2.9.0: references brought up to mise 2026.12.16, stale flags, settings and keys corrected. The terminal-guru profile is now valid YAML front matter (template adds terminal, rex multiplexer, editor, dotfile_manager and rex layout preferences); /workflow-discover validates it before writing. |
 | 5.26.0 | environment-composition 2.7.0: `rex_composition.md` shows the Rex worker pattern (split beside the lead without focus, brief as the first prompt from a file, report-file completion, `/exit` to close). |
 | 5.25.0 | **Choosing the form, mise-tooling v2.8.0, environment-composition v2.6.0**: one canonical decision table (in `mise-tooling/references/mise_task_patterns.md`) for which form automation takes: inline shell for one-off read-only looks, a mise file task by default for repeated/multi-step/state-changing work, a Python script (PEP 723, `uv run`) behind a mise task for real logic, Python or POSIX `sh` for plugin-shipped scripts, zsh as task glue; interactive or shell-state needs stay zsh functions. Adds the zsh array-vs-scalar gotcha and a permission-surface note (`Bash(mise run <ns>:*)`). The graduation pipeline links to it. Scores unchanged. |
 | 5.24.0 | **Rex awareness, environment-composition v2.5.0**: the agent recognises Rex (terminal app + session server, replacing Ghostty + tmux + sesh) next to tmux. It detects the live stack (`$REX_BLOCK` vs `$TMUX`), takes Rex syntax from `rex skill show` (the guide shipped with the installed rex) instead of keeping its own copy, and routes Rex sessions, panes, layouts and `init.lua` to it. New `environment-composition/references/rex_composition.md` maps tmux/sesh concepts to Rex, covers graduating a Rex layout, and adds **Orchestrating agents in Rex panes**: a lead model spawns labelled worker panes (`rex run --label`), briefs them with `rex send` + `send-key enter`, waits on a report file, and verifies before acting. It links to `/team-spawn`, local-inference and handoff, which now link back (local-inference 2.10.0, where `pi_team.sh` also runs in Rex; handoff 0.3.1). Scores unchanged: environment-composition 90, agent 100. |
@@ -174,7 +176,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 90/100** (Good) — 2026-12-05
+**Score: 90/100** (Good) — 2026-12-24
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -184,6 +186,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.8.0 | 2026-12-24 | - | Rex glossary, layout convention and recipes open `rex_composition.md`; Rex as a shared review surface; handoff pointer now Attache's `/handoff`. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.7.0 | 2026-12-24 | - | Rex worker pattern in `rex_composition.md`. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.5.0 | 2026-12-05 | - | Rex workspaces: new `references/rex_composition.md` (detect Rex vs tmux, tmux/sesh → Rex concept map, graduating a Rex layout to a zsh function, mise task or `init.lua` action); syntax deferred to `rex skill show`; SKILL.md section 8 and "set up a Rex workspace" trigger. | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.4.0 | 2026-12-04 | [#274](https://github.com/totallyGreg/claude-mp/issues/274) | Dotfile-manager detection: new `references/dotfile_managers.md` (detect yadm, `yadm add`/`commit` flow, not plain `git`, in `$HOME`); SKILL.md pointer. | 100 | 80 | 80 | 100 | 100 | 90 |
@@ -218,7 +221,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-03-27
+**Score: 98/100** (Excellent) — 2026-12-24
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -228,6 +231,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 3.3.0 | 2026-12-24 | - | New `references/zsh_agent_pitfalls.md`: word splitting, unmatched globs, cwd resets, the rtk hook, `ls-files` paths, mise shims. | 100 | 90 | 100 | 100 | 100 | 98 |
 | 3.2.0 | 2026-03-27 | - | Add frontmatter, negative trigger, reduce inline content to references | 100 | 90 | 100 | 100 | 100 | 98 |
 | 3.0.0 | 2026-02-09 | [#40](https://github.com/totallyGreg/claude-mp/issues/40) | Split from terminal-guru monolith into focused zsh-dev skill within plugin | 80 | 78 | 80 | 100 | - | 81 |
 | 2.1.0 | 2026-02-08 | #12 | Add zsh function patterns, completion guide, and Plugin Standard references | 33 | 66 | 80 | 100 | - | 69 |
