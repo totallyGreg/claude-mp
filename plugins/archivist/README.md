@@ -182,6 +182,7 @@ Overall score: **71%** ([#160](https://github.com/totallyGreg/claude-mp/issues/1
 
 | Version | Date | Issue | Summary |
 |---------|------|-------|---------|
+| 2.8.7 | 2026-12-25 | - | vault-curator 1.25.2: `cli-patterns.md` File Relocation says to search for the old path after a move (Obsidian updates links, not plain-text paths in Bases, scripts or plugin settings) and to keep note names unique. Score 92. |
 | 2.8.6 | 2026-12-24 | - | `vault-write` lint: errors for a callout or quote line indented 4+ spaces (or a tab) after `>`, unbalanced backticks (including a double-backtick span holding backtick-equals or the Templater opener) and the Templater opener outside `900 📐Templates/`; warning for inline code starting with `=` (a Dataview query) outside it. Findings the write adds only, as before. vault-curator 1.25.1: "Obsidian rendering traps" block. |
 | 2.8.5 | 2026-12-24 | - | vault-architect 1.19.1: new section "Clipper and tool-note templates: read first" points to the vault's clipper reference, checklist, 912 clipping notes, Tool Note Sections library and Tool Capture workflow (source of truth, nothing copied); archivist-architect points to it. |
 | 2.8.4 | 2026-12-22 | - | archivist-architect: no shell inside the vault folder, even to read (no `cd` + Python/`sed`/`cut`; the guard asks the user to confirm each as a direct write). Read with Read/Grep/Glob or a standalone `obsidian` call; write with Write/Edit or `vault-write`. |
