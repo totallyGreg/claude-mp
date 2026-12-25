@@ -182,15 +182,11 @@ Work through a project one verified round at a time:
   - *Order:* never number titles (`1. …`) to show sequence: make the project or group sequential; its
     position is the order, and the user reorders by dragging.
   Report each split, merge and move with links.
-- **The task note is a brief**, always the same template: Outcome, Done when, Not in scope, State, Next
-  action, Response, Then, Verify, Source. The order reads from understanding to action. `Then:` is the step
-  after the next action, with whose move it is. `Response:` is optional for agent tasks and required for
-  `Your Review 👀` tasks: it names the answer wanted. A review that proposes a change reads approve-to-apply:
-  "Complete to apply <change> to <N items>. Write changes under Feedback. Drop to stop." followed by an
-  empty `Feedback:` heading, and a paired `AI Agent 🤖` apply task follows it (example in
-  `working-rules.md`). Every link in a note is `[Name](url)`, never a bare URL. Keep it true; with a spec elsewhere each field is one line and links it. History is at most
-  about 3 lines. When state changes, rewrite State in place with `ofo update <id> --note-section State --text "…"`
-  (links survive; never append a second State); the same for Next action.
+- **The task note is a brief**, always one template (`${CLAUDE_PLUGIN_ROOT}/docs/reference/note-template.md`): Outcome,
+  Done when, Not in scope, State, Next action, Response, Then, Verify, Source, labels in bold. Short lines, bullets
+  for lists, every link `[Name](url)`. A `Your Review 👀` task links what is to be reviewed and its Response says how
+  to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite State and Next action in place
+  with `ofo update <id> --note-section State --text "…"`; never append; history at most about 3 lines.
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when the work spans sessions, has more than
   about 3 progress entries, involves several agents, PRs or branches, or has findings worth keeping. The
@@ -208,7 +204,7 @@ Work through a project one verified round at a time:
    to the project or repo that owns it (Refine Toolsets by default), leaving only a link here. When
    nothing fits, propose a group or project and ask. Take tags only from `ofo tags`.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note follows the
-   working-record template: `Outcome:`, `Done when:`, `Not in scope:`, `State:`, `Next action:`,
+   note template (`docs/reference/note-template.md`): `Outcome:`, `Done when:`, `Not in scope:`, `State:`, `Next action:`,
    `Response:` (required on `Your Review 👀` tasks), `Then:`, `Verify:` and `Source:` (a markdown link back to where it came from).
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
 5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
