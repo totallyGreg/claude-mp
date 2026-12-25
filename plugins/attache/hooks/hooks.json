@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/omnifocus_guard.py\"",
-            "timeout": 10
+            "timeout": 20
           }
         ]
       }
