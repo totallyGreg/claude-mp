@@ -3,7 +3,7 @@ name: editor-dev
 description: >-
   Load BEFORE renaming a code symbol (function, method, variable) across files, or before replacing text only inside string literals or comments: sed gets both wrong. This skill should be used when the user asks to "rename a function across the repo", "use the language server to rename this symbol", "replace only inside strings, not docstrings", "do a treesitter edit", "script neovim headless", "use vim for this edit", "add a LazyVim plugin", "change a keymap in nvim", or "set up a Mason language server". Covers neovim as a scripted editor for agents (LSP rename, treesitter substitution, headless flags, verification) and the user's LazyVim config. Do NOT use for shell functions or completions (use zsh-dev), TUI app theming such as lazygit or fzf (use tui-experience), tmux (use tmux-dev), terminal colors (use terminal-emulation), or Obsidian notes (use archivist).
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 compatibility: Requires Neovim 0.11+ (tested on 0.13.0) and rg; LSP rename needs a language server enabled in the user's nvim config
 license: MIT
 ---
@@ -21,6 +21,7 @@ user's neovim config the way their distribution expects.
 | Text only in strings, comments or one node kind | treesitter: `scripts/ts-sub.lua` | A regex cannot tell a docstring from code |
 | A code symbol (function, variable, method) | LSP rename: `scripts/nvim-rename.lua` | Leaves same-named keys, attributes and strings alone |
 | Formatting, import order | the formatter's CLI (`ruff`, `stylua`, `prettier`) | Same output as the LSP route, simpler |
+| A change already reviewed as a diff | `git apply` (yadm: `yadm apply`) after `--check` | Lands exactly the reviewed lines; refuses if the file drifted |
 
 Before a text substitution, run `rg -w NAME` and read the hits. If NAME also appears as an
 attribute, key, message or comment, it has look-alikes: use one of the two helpers. A tested

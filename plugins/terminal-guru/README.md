@@ -11,6 +11,7 @@ Terminal and shell expert that diagnoses problems, composes tools into workflows
 
 | Version | Date | Trigger | Prompt | Coherence | Overall |
 |---------|------|---------|--------|-----------|---------|
+| 5.29.0 | editor-dev 1.1.0: the decision table adds "a change already reviewed as a diff → `git apply` after `--check`"; tracked files are edited in place, never via a copy or backup. |
 | 5.28.0 | 2026-12-24 | 100 | 100 | 100 | **100** |
 | 5.25.0 | 2026-12-12 | 100 | 100 | 100 | **100** |
 | 5.24.0 | 2026-12-05 | 100 | 100 | 100 | **100** |
