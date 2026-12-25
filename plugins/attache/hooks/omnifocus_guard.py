@@ -42,7 +42,6 @@ import re
 import shlex
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
@@ -128,15 +127,8 @@ def check_osascript(args: list[str], command: str, cwd: Path) -> tuple[str, str]
 
 
 def ofo_json(*args: str) -> dict:
-    out = subprocess.run([str(OFO), *args], capture_output=True, text=True, timeout=6, check=True).stdout
+    out = subprocess.run([str(OFO), *args], capture_output=True, text=True, timeout=8, check=True).stdout
     return json.loads(out)
-
-
-def tag_names(nodes: list, found: dict) -> dict:
-    for n in nodes:
-        found[n["id"]] = n["name"]
-        tag_names(n.get("children") or [], found)
-    return found
 
 
 def without_redirects(args: list[str]) -> list[str]:
@@ -158,12 +150,11 @@ def is_agent_task(args: list[str]) -> bool:
     if not match:
         return False
     try:
-        with ThreadPoolExecutor(3) as pool:
-            info, tags, roles = pool.map(lambda a: ofo_json(*a),
-                                         [("info", match[1]), ("tags",), ("system-map", "--json")])
-        task = info["task"]  # a project answers with "project" instead: KeyError, so ask
-        names = tag_names(tags["tags"], {})
-        agent, review, waiting = (names[roles["conventions"][k]] for k in ("agentTag", "reviewTag", "waitingTag"))
+        task = ofo_json("info", match[1])["task"]  # a project answers with "project" instead: KeyError, so ask
+        roles = ofo_json("system-map", "--roles")
+        agent, review, waiting = roles["agentTag"], roles["reviewTag"], roles["waitingTag"]
+        if not (agent and review and waiting):
+            return False
         open_steps = [c for c in task["children"] if c["taskStatus"] not in ("Completed", "Dropped")]
         return agent in task["tags"] and not {review, waiting} & set(task["tags"]) and not open_steps
     except Exception:  # noqa: BLE001 — anything unexpected means it isn't proven, so ask

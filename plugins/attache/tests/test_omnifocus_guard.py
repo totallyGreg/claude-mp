@@ -128,10 +128,7 @@ def test_crash_on_target_command_fails_closed(monkeypatch):
     assert g.main() == 0 and out2.getvalue() == ""  # unrelated commands never reach check()
 
 
-ROLES = {"conventions": {"agentTag": "a1", "reviewTag": "r1", "waitingTag": "w1"}}
-TAGS = {"tags": [{"id": "s1", "name": "State", "children": [
-    {"id": "a1", "name": "Robot", "children": []}, {"id": "r1", "name": "Review", "children": []},
-    {"id": "w1", "name": "Waiting", "children": []}]}]}
+ROLES = {"agentTag": "Robot", "reviewTag": "Review", "waitingTag": "Waiting"}
 
 
 def fake_omnifocus(monkeypatch, info, roles=ROLES):
@@ -139,7 +136,7 @@ def fake_omnifocus(monkeypatch, info, roles=ROLES):
 
     def answer(*args):
         asked.append(args)
-        return {"info": info, "tags": TAGS, "system-map": roles}[args[0]]
+        return {"info": info, "system-map": roles}[args[0]]
     monkeypatch.setattr(guard, "ofo_json", answer)
     return asked
 
@@ -190,7 +187,7 @@ def test_commands_on_an_agent_task(monkeypatch, command, expected):
 
 
 def test_missing_role_asks(monkeypatch):
-    fake_omnifocus(monkeypatch, task(["Robot"]), roles={"conventions": {"agentTag": "a1", "reviewTag": None, "waitingTag": "w1"}})
+    fake_omnifocus(monkeypatch, task(["Robot"]), roles={**ROLES, "reviewTag": None})
     assert decide("ofo complete abc") == "ask"
 
 
