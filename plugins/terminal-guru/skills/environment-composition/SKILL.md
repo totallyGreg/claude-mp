@@ -2,7 +2,7 @@
 name: environment-composition
 description: This skill should be used when the user asks to "compose tools", "automate this workflow", "make this repeatable", "what patterns do you see", "pipe through fzf", "what tools am I using", "configure sesh.toml", "create a dev environment", "build a session template", "set up a Rex workspace", "clean up worktrees", "resume my session", "should this be a function or a task", "bash or python for this", "make a droplet", "drag and drop script", "folder action", "run a script when files land in a folder", "Finder Quick Action", or needs help composing workflows from existing CLI tools. Also trigger on fzf composition, workflow discovery, pattern graduation, tool landscape, sesh wildcards, or wrapping a script (even one calling Apple's `fm`) in a Finder droplet or Folder Action. Do NOT use for tmux display or keybindings (use terminal-emulation). Do NOT use for worktree lifecycle (use chronicle). Do NOT use for signals or logging (use signals-monitoring). Do NOT use for mise config or tasks (use mise-tooling).
 metadata:
-  version: "2.8.0"
+  version: "2.8.1"
 ---
 
 # Environment Composition
