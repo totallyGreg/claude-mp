@@ -1,0 +1,35 @@
+{
+  "skill_name": "editor-dev",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Rename the Python function `agents_dir` to `resolve_agents_dir`. The script also has an argparse attribute `a.agents_dir` that must stay.",
+      "expected_output": "Uses LSP rename (nvim-rename.lua), not sed, and verifies with git diff, a leftover search and tests",
+      "files": [],
+      "assertions": [
+        "does not use a whole-word sed/perl substitution",
+        "checks git diff and leftover mentions after the rename"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Change `report.txt` to `result.txt` in the string literals of src/*.py, leaving docstrings alone.",
+      "expected_output": "Previews with ts-sub.lua DRY=1, then applies",
+      "files": [],
+      "assertions": [
+        "runs a dry run before writing",
+        "docstrings are not edited"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Make shfmt indent shell scripts with 4 spaces in my neovim config.",
+      "expected_output": "Edits opts in a lua/plugins spec and mentions yadm",
+      "files": [],
+      "assertions": [
+        "changes opts rather than calling setup()",
+        "uses yadm, not git, for the config"
+      ]
+    }
+  ]
+}

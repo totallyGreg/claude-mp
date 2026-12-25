@@ -1,0 +1,28 @@
+{
+  "seed": 42,
+  "train": [
+    "can you script neovim headless to make this refactor?",
+    "change the conform formatter for shell files in my neovim config",
+    "colors look wrong inside nvim under tmux, TERM seems off",
+    "configure fzf preview bindings so I can open the selected file",
+    "create a zsh function that renames all my screenshot files",
+    "fix the failing test in the payment module",
+    "my nvim --headless command exited 0 but nothing changed in the file, why?",
+    "my zsh completions are not working after adding a function to fpath",
+    "rename the function agents_dir to resolve_agents_dir across this repo, but leave the argparse attribute with the same name alone",
+    "replace report.txt with result.txt only inside string literals, not in the docstrings",
+    "set up a Mason language server for kdl in nvim",
+    "theme lazygit to match my terminal",
+    "use the language server in neovim to rename this symbol everywhere"
+  ],
+  "validation": [
+    "I want a new keymap in nvim that previews markdown in a split",
+    "add a plugin to my LazyVim setup the right way",
+    "add a tmux plugin and bind a key to split the pane",
+    "do a treesitter-scoped edit that changes TODO only in comments",
+    "rename my notes in the Obsidian vault and fix the wikilinks",
+    "replace the old hostname with the new one in all these YAML files with sed",
+    "use vim to rename the Lua method M.watch without touching opts.watch",
+    "write a mise task that runs the linter before tests"
+  ]
+}

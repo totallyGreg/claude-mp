@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "kind": "trigger",
+  "skill": "editor-dev",
+  "accepted_names": [
+    "editor-dev"
+  ],
+  "model": "default",
+  "launcher": "claude",
+  "runs_per_query": 3,
+  "concurrency": 4,
+  "threshold": 0.5,
+  "date": "2026-12-24",
+  "train": {
+    "pass_rate": 0.8462,
+    "passed": 11,
+    "total": 13
+  },
+  "validation": {
+    "pass_rate": 1.0,
+    "passed": 8,
+    "total": 8
+  },
+  "precision": 1.0,
+  "recall": 0.8182,
+  "false_positive_rate": 0.0,
+  "queries": [
+    {
+      "query": "rename the function agents_dir to resolve_agents_dir across this repo, but leave the argparse attribute with the same name alone",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "(none)": 3
+      }
+    },
+    {
+      "query": "use the language server in neovim to rename this symbol everywhere",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "replace report.txt with result.txt only inside string literals, not in the docstrings",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "fail",
+      "invoked": {
+        "(none)": 3
+      }
+    },
+    {
+      "query": "do a treesitter-scoped edit that changes TODO only in comments",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "can you script neovim headless to make this refactor?",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "use vim to rename the Lua method M.watch without touching opts.watch",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "my nvim --headless command exited 0 but nothing changed in the file, why?",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "add a plugin to my LazyVim setup the right way",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "change the conform formatter for shell files in my neovim config",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "set up a Mason language server for kdl in nvim",
+      "should_trigger": true,
+      "split": "train",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "I want a new keymap in nvim that previews markdown in a split",
+      "should_trigger": true,
+      "split": "validation",
+      "triggers": 3,
+      "runs": 3,
+      "rate": 1.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:editor-dev": 3
+      }
+    },
+    {
+      "query": "create a zsh function that renames all my screenshot files",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:zsh-dev": 3
+      }
+    },
+    {
+      "query": "my zsh completions are not working after adding a function to fpath",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:zsh-dev": 3
+      }
+    },
+    {
+      "query": "theme lazygit to match my terminal",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:tui-experience": 3
+      }
+    },
+    {
+      "query": "configure fzf preview bindings so I can open the selected file",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:tui-experience": 3
+      }
+    },
+    {
+      "query": "colors look wrong inside nvim under tmux, TERM seems off",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:terminal-emulation": 3
+      }
+    },
+    {
+      "query": "add a tmux plugin and bind a key to split the pane",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:tmux-dev": 3
+      }
+    },
+    {
+      "query": "rename my notes in the Obsidian vault and fix the wikilinks",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "archivist:vault-curator": 3
+      }
+    },
+    {
+      "query": "write a mise task that runs the linter before tests",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "terminal-guru:mise-tooling": 3
+      }
+    },
+    {
+      "query": "replace the old hostname with the new one in all these YAML files with sed",
+      "should_trigger": false,
+      "split": "validation",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "(none)": 3
+      }
+    },
+    {
+      "query": "fix the failing test in the payment module",
+      "should_trigger": false,
+      "split": "train",
+      "triggers": 0,
+      "runs": 3,
+      "rate": 0.0,
+      "result": "pass",
+      "invoked": {
+        "(none)": 3
+      }
+    }
+  ]
+}

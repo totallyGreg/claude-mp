@@ -1,7 +1,7 @@
 {
   "name": "terminal-guru",
-  "version": "5.27.0",
-  "description": "Terminal diagnostics and tooling for macOS/Unix: terminal emulation, zsh, tmux, TUI apps, signals and logging, mise, and tool composition, with an orchestrator agent and multi-Claude tmux teams.",
+  "version": "5.28.0",
+  "description": "Terminal diagnostics and tooling for macOS/Unix: terminal emulation, zsh, tmux, TUI apps, neovim editing, signals, logging, mise and tool composition, with an agent and multi-Claude tmux teams.",
   "author": {
     "name": "J. Greg Williams",
     "email": "283704+totallyGreg@users.noreply.github.com"
@@ -39,6 +39,10 @@
     "task-runner",
     "version-manager",
     "workflow-discovery",
-    "tool-composition"
+    "tool-composition",
+    "neovim",
+    "lazyvim",
+    "lsp",
+    "treesitter"
   ]
 }

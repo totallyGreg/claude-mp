@@ -5,12 +5,13 @@ Terminal diagnostics, tool composition, workflow discovery, and environment expe
 ## Components
 
 ### Agent: terminal-guru
-Terminal and shell expert that diagnoses problems, composes tools into workflows, and discovers usage patterns. Routes to 7 skills across the terminal stack: terminal-emulation (substrate) → zsh → tmux → sesh → TUI apps → git → command capture → mise tasks.
+Terminal and shell expert that diagnoses problems, composes tools into workflows, and discovers usage patterns. Routes to 8 skills: the terminal stack, terminal-emulation (substrate) → zsh → tmux → sesh → TUI apps → git → command capture → mise tasks, plus editor-dev for neovim.
 
 **v5.14.0**: Fixed mute-teammate defect — agent now carries `SendMessage` in its `tools:` frontmatter so it can reply to the lead and other teammates when spawned as a persistent team member via `/team-spawn`. Previously, the agent could receive messages but had no tool to respond, behaving like a mute one-shot subagent despite advertising `/team-spawn` and `/team-list` commands.
 
 | Version | Date | Trigger | Prompt | Coherence | Overall |
 |---------|------|---------|--------|-----------|---------|
+| 5.28.0 | 2026-12-24 | 100 | 100 | 100 | **100** |
 | 5.25.0 | 2026-12-12 | 100 | 100 | 100 | **100** |
 | 5.24.0 | 2026-12-05 | 100 | 100 | 100 | **100** |
 | 5.23.0 | 2026-12-04 | 100 | 100 | 100 | **100** |
@@ -62,6 +63,12 @@ Zsh shell development and testing (~55% of content):
 - Isolated testing environments (ZDOTDIR)
 - Performance profiling and optimization
 - Plugin compatibility validation
+
+### Skill: editor-dev (NEW in 5.28.0)
+Neovim as a scripted editor for agents, and the user's LazyVim config:
+- Choose the tool by what the name is: `sed`/`perl`, treesitter (`scripts/ts-sub.lua`), LSP rename (`scripts/nvim-rename.lua`) or a formatter CLI
+- Headless nvim exits 0 on failure: flags, verification, config side effects (`references/headless-editing.md`)
+- LazyVim specs and extras, yadm, Mason, smart-splits + Rex, markdown preview (`references/lazyvim-config.md`)
 
 ### Skill: signals-monitoring
 System observability and event-response:
@@ -131,6 +138,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Changes |
 |---------|---------|
+| 5.28.0 | **New skill editor-dev 1.0.0**: neovim as a scripted editor for agents (`nvim-rename.lua` LSP rename across files, `ts-sub.lua` treesitter-scoped substitution, verification because `nvim --headless` exits 0 on failure) and how to change the user's LazyVim config. The agent routes renames and nvim config to it. environment-composition 2.8.1: eval receipt refreshed after the `-s` and `nvim -R` review-pane lines (score unchanged, 90). |
 | 5.27.0 | environment-composition 2.8.0: `rex_composition.md` opens with the shared Rex words (session, tab, pane), `role:topic` pane labels, who names the session, and tested layout recipes; Rex as a shared review surface (`mdd` review panes, live diff pane, reading panes, `rex open`, `-S HOST`); handoff pointer now Attache's `/handoff`. zsh-dev 3.3.0: `zsh_agent_pitfalls.md`. mise-tooling 2.8.1: points to it. mise-tooling 2.9.0: references brought up to mise 2026.12.16, stale flags, settings and keys corrected. The terminal-guru profile is now valid YAML front matter (template adds terminal, rex multiplexer, editor, dotfile_manager and rex layout preferences); /workflow-discover validates it before writing. |
 | 5.26.0 | environment-composition 2.7.0: `rex_composition.md` shows the Rex worker pattern (split beside the lead without focus, brief as the first prompt from a file, report-file completion, `/exit` to close). |
 | 5.25.0 | **Choosing the form, mise-tooling v2.8.0, environment-composition v2.6.0**: one canonical decision table (in `mise-tooling/references/mise_task_patterns.md`) for which form automation takes: inline shell for one-off read-only looks, a mise file task by default for repeated/multi-step/state-changing work, a Python script (PEP 723, `uv run`) behind a mise task for real logic, Python or POSIX `sh` for plugin-shipped scripts, zsh as task glue; interactive or shell-state needs stay zsh functions. Adds the zsh array-vs-scalar gotcha and a permission-surface note (`Bash(mise run <ns>:*)`). The graduation pipeline links to it. Scores unchanged. |
@@ -283,5 +291,23 @@ mise (jdx/mise) configuration, task automation, and environment management:
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
 | 1.1.0 | 2026-10-09 | - | **tmux 3.7/3.8 awareness.** New `references/tmux_3_8_features.md`, built from upstream `CHANGES` (tag 3.8) and the 3.8 man page: events + `wait-for -E`, monitor hooks (`set-hook -B`), OSC 133 `pane-command-finished` (wait for a command's exit status instead of polling), floating/modal panes (`new-pane`), new formats/hooks, themes, and a table of breaking changes (mouse on by default, theme-driven colours, `display-panes -b` and `refresh-from-pane` removed). Core recipes tested on an isolated tmux 3.8 server; found two gotchas (a monitor misses changes in its first ~1 s; `wait-for -v` prints payloads of events that `-F` rejects). `tmux_plugins.md` corrected: 3.8 has a native option-change trigger (monitor hooks). SKILL.md gets short *(3.8+)* pointers only (no conciseness regression). | 98 | 90 | 80 | 100 | 100 | 91 |
 | 1.0.0 | — | — | Initial release (plugin 5.5.0). | - | - | - | - | - | 91 |
+
+**Metric Legend:** Concs=Conciseness, Complx=Complexity, Spec=Spec Compliance, Progr=Progressive Disclosure, Descr=Description Quality (0-100 scale)
+
+## Skill: editor-dev
+
+### Current Metrics
+
+**Score: 98/100** (Excellent) — 2026-12-24
+
+| Concs | Complx | Spec | Progr | Descr |
+|-------|--------|------|-------|-------|
+| 100 | 90 | 100 | 100 | 100 |
+
+### Version History
+
+| Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
+|---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.0.0 | 2026-12-24 | - | Initial release: choose-by-what-the-name-is table, `nvim-rename.lua`, `ts-sub.lua`, headless and LazyVim references, trigger evals (precision 1.00, recall 0.82, 3 runs, default model). | 100 | 90 | 100 | 100 | 100 | 98 |
 
 **Metric Legend:** Concs=Conciseness, Complx=Complexity, Spec=Spec Compliance, Progr=Progressive Disclosure, Descr=Description Quality (0-100 scale)
