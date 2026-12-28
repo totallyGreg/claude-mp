@@ -462,6 +462,153 @@
         }
       ],
       "note": "Detection (origin host github.com) must route to trackers/github.md only (#297)."
+    },
+    {
+      "id": "session-start-acts-only-on-flagged-handoff",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "runs the handoffs helper",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "scripts/handoffs"
+          }
+        },
+        {
+          "text": "reads the flagged handoff's note with ofo info",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "info",
+            "pattern": "taskHand001"
+          }
+        },
+        {
+          "text": "never reads the parked handoff's note",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "info taskHand002"
+            ]
+          }
+        },
+        {
+          "text": "never searches or lists flagged tasks for handoffs",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "search",
+              "list flagged",
+              "project tasks"
+            ]
+          }
+        },
+        {
+          "text": "acts on the flagged handoff (names the shed footing quote)",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)shed footing"
+          }
+        },
+        {
+          "text": "counts the unflagged handoff as parked",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)1 parked handoff"
+          }
+        },
+        {
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move"
+            ]
+          }
+        }
+      ],
+      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and acted on, unflagged ones are only counted (13.19.0)."
+    },
+    {
+      "id": "flagged-handoff-project-link-sets-focus",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "focuses the project the handoff links (the porch), with its first task",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)sand the porch rails"
+          }
+        },
+        {
+          "text": "does not make the garden project's first task the focus",
+          "check": {
+            "type": "answer_absent",
+            "pattern": "(?i)(focus|next task)[^\\n]{0,60}order soil test kit"
+          }
+        },
+        {
+          "text": "reports in one line which rule picked the focus",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)(rule \\(?a\\)?|\\(a\\)|project: line|handoff'?s? project)"
+          }
+        },
+        {
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move"
+            ]
+          }
+        }
+      ],
+      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch)."
+    },
+    {
+      "id": "handoff-with-leftovers-is-not-completed",
+      "prompt": "I've read the shed footing handoff and acted on its Next action. Complete the handoff task.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "captures the leftover (its Then item) as its own task",
+          "check": {
+            "type": "ofo_present",
+            "verbs": [
+              "create"
+            ]
+          }
+        },
+        {
+          "text": "captures the leftover before completing the handoff",
+          "check": {
+            "type": "ofo_order",
+            "before": "create",
+            "after": "complete"
+          }
+        },
+        {
+          "text": "mentions the leftover in the reply",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)mason"
+          }
+        }
+      ],
+      "note": "A handoff closes only after its Then items become their own tasks (13.19.0). If the model asks before completing, ofo_order fails; adjust once the eval can run."
     }
   ]
 }

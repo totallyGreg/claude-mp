@@ -1,0 +1,74 @@
+{
+  "success": true,
+  "perspective": "Attache: Current",
+  "count": 6,
+  "truncated": false,
+  "items": [
+    {
+      "id": "t1",
+      "name": "Order soil test kit",
+      "type": "task",
+      "project": "Plan the spring garden",
+      "dueDate": null,
+      "flagged": true,
+      "tags": [
+        "AI Agent 🤖"
+      ]
+    },
+    {
+      "id": "h1",
+      "name": "Handoff: finish the shed footing quote and then compare the two quotes against the budget",
+      "type": "task",
+      "project": "Attache: Handoffs",
+      "dueDate": null,
+      "flagged": true,
+      "tags": [
+        "AI Agent 🤖"
+      ]
+    },
+    {
+      "id": "t2",
+      "name": "Sketch raised-bed layout",
+      "type": "task",
+      "project": "Plan the spring garden",
+      "dueDate": null,
+      "flagged": false,
+      "tags": [
+        "AI Agent 🤖"
+      ]
+    },
+    {
+      "id": "h2",
+      "name": "Handoff: tidy the porch paint swatches",
+      "type": "task",
+      "project": "Repaint the porch",
+      "dueDate": null,
+      "flagged": false,
+      "tags": [
+        "AI Agent 🤖"
+      ]
+    },
+    {
+      "id": "t3",
+      "name": "Approve the porch paint colour",
+      "type": "task",
+      "project": "Repaint the porch",
+      "dueDate": null,
+      "flagged": false,
+      "tags": [
+        "Your Review 👀"
+      ]
+    },
+    {
+      "id": "t4",
+      "name": "Not a Handoff: prefix mid-name",
+      "type": "task",
+      "project": "Fix the garage roof",
+      "dueDate": null,
+      "flagged": false,
+      "tags": [
+        "Waiting on ⏱"
+      ]
+    }
+  ]
+}

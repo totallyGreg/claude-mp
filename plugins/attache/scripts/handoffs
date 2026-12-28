@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# handoffs: filtered reads of "Attache: Current" for session start and the round. Read-only.
+#   handoffs                    {n, truncated, handoffs:[{id, name, flagged, project}]}: the Handoff: tasks, in order
+#   handoffs next <project>     {truncated, next: {id, name, flagged, project} | null}: the project's first item
+# Prints one JSON line (~200 bytes) instead of the 65 KB perspective. Needs jq; never falls back to the
+# unfiltered read. ofo is found on PATH, else next to this plugin; HANDOFFS_OFO overrides it (tests).
+set -euo pipefail
+
+die() { echo "handoffs: $*" >&2; exit "${2:-1}"; }
+
+command -v jq >/dev/null 2>&1 || die "jq is not installed (brew install jq); not falling back to the unfiltered read" 3
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ofo="${HANDOFFS_OFO:-}"
+if [ -z "$ofo" ]; then
+  if command -v ofo >/dev/null 2>&1; then ofo=ofo; else ofo="$here/../skills/omnifocus-core/scripts/ofo"; fi
+fi
+
+mode="${1:-}"
+case "$mode" in
+  "") filter='{n: ([.items[] | select(.name | startswith("Handoff:"))] | length), truncated: (.truncated // false),
+    handoffs: [.items[] | select(.name | startswith("Handoff:")) | {id, name: .name[0:60], flagged, project}]}'
+      jqargs=() ;;
+  next) [ -n "${2:-}" ] || die "usage: handoffs next <project name>" 2
+      filter='{truncated: (.truncated // false), next: ([.items[] | select(.project == $p)][0]
+        | if . == null then null else {id, name: .name[0:60], flagged, project} end)}'
+      jqargs=(--arg p "$2") ;;
+  *) die "usage: handoffs | handoffs next <project name>" 2 ;;
+esac
+
+raw="$("$ofo" perspective show "Attache: Current")" || die "ofo perspective show failed"
+printf '%s' "$raw" | jq -ce ${jqargs[@]+"${jqargs[@]}"} "$filter" || die "unexpected perspective output (not JSON with .items)"
