@@ -806,6 +806,9 @@ Machine: Apple M5 Pro, 64 GB unified memory.
     | Splash 1.9.3, round 2 | 3,340 / 3,141 | 157.3 / 145.7 | |
     | Splash 1.8.0 (derivation 20) | 2,789 / 2,393 | 151 / 131 | 23 GB |
 
+    Other apps were open and not listed, so don't read 23 → 25 GB as a
+    regression without a rerun on a quiet Mac.
+
     Prefill is 20–35% up. Decode at 11K is inside the spread of single runs
     (131–169); at 30K it is ~10% up. oMLX started Splash with
     `--kv-format int8 --activations bf16`: oMLX pins bf16, so the INT8 prefill
@@ -931,7 +934,11 @@ add an explicit verification step and tell the user what you checked.
    `scripts/eval_decide.py` for decide, `scripts/eval_refactor.sh` for an agent
    tier (the sandboxed Pi refactor, scored with hidden tests; run each model
    twice). Enable MTP on the new model and bench
-   again. Record both in "How the choices were derived". Use a real file of
+   again. Record both in "How the choices were derived".
+   **Quiet the Mac before any memory figure:** list what is using memory, ask
+   the user which apps to quit (never quit theirs unasked), then record free
+   memory, swap and the large apps still open next to the result.
+   Use a real file of
    ~30K tokens for `fast`/`code`: an agent's prompt is long and is re-read on
    every cache miss, so **prefill, not decode, decides those tiers**. A dense
    27B took 35.6 s to its first token at 32K, against 6.6 s for a 3B-active
