@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.7.1 | skillsmith 6.16.1: remote skill URLs no longer hard-code a GitLab host. github.com still uses `gh`; any other host is GitLab only when `glab auth status --hostname <host>` succeeds, otherwise the error says to run `glab auth login --hostname <host>`. |
 | 2.7.0 | **marketplace-manager 5.4.0:** `.stale-names.json` accepts a `retired` list: names removed on purpose whose word stays in ordinary use (e.g. `handoff`). They pass the gone-name check and are never counted as stale mentions. |
 | 2.6.0 | wtf 1.2.0: friction reports go to OmniFocus as `Feedback🔊` tasks with labelled notes (Subject `owner · component` resolved from the installed plugins and linked to its GitHub source), filed into the project whose note says `Feedback: <owner>` (or `Feedback: *`), else the Inbox; local files only as a fallback, and `import-reports.sh` moves them in. ofo is found in the installed attache plugin when it isn't on PATH. ss-wtf, ss-improve and as-improve read friction from OmniFocus. [#319](https://github.com/totallyGreg/claude-mp/issues/319). The tag is the System Map's `@feedback` role (attache 13.13.0), never a fixed ID; an unset role keeps the local-file fallback and names the fix. |
 | 2.5.1 | marketplace-manager 5.3.1: removes the 2.5.0 main-session `ToolSearch` check. Its premise was wrong: an agent `tools:` allowlist doesn't turn tool search off (the attache 446 came from `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`). |
@@ -112,7 +113,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 ### Current Metrics
 
-**Score: 95/100** (Excellent) — 2026-12-04
+**Score: 100/100** (Excellent) — 2026-12-28
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|

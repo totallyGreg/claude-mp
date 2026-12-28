@@ -3,7 +3,7 @@ name: skillsmith
 description: Creates, evaluates, validates and improves agent skills (SKILL.md folders). Wraps the host's skill creator when one exists, otherwise scaffolds with a portable script, then always adds evals and a first quality score. This skill should be used when users ask to "create a skill", "init a new skill", "validate a skill for quality", "evaluate my skill", "improve my skill", "measure how well my skill triggers", "write evals for a skill", or "check skill compliance". Do NOT use for plugins, mods, themes, panels, status lines, slash commands or hooks (use plugin-authoring), for agents or agent evaluation (use agentsmith), or for marketplace versioning and plugin scaffolding (use marketplace-manager).
 metadata:
   author: J. Greg Williams
-  version: "6.16.0"
+  version: "6.16.1"
 compatibility: Requires python3 and uv for script execution and validation
 license: Complete terms in LICENSE.txt
 ---
