@@ -76,6 +76,20 @@ Attache asks the user before running `capture` or `complete` without `--dry-run`
 
 Template problems are reported, never fixed silently: see the next section.
 
+## Template feedback
+
+While filling a template, watch for two faults:
+
+- **A section that is routinely empty or not applicable** (you wrote "n/a" for it on the last few items
+  of that kind, or the repo's closed items leave it blank).
+- **A section the repo's own docs require that the template lacks** (for example docs ask for "Done when"
+  and the template has none).
+
+Say so in the same reply, in one line each: the template, the section, the evidence. Propose the change
+as an issue or MR in that repo, with the exact wording. **Ask first**: others can see it, and a template
+shapes everyone's issues. Never edit a template silently, not even in a checkout you own, and never
+file the proposal without the user's yes.
+
 ## Output
 
 One compact JSON object on stdout.
