@@ -47,6 +47,7 @@
     const fmUtils = this.plugIn.library('foundationModelsUtils')
     const useModel = fmUtils.isAvailable()
     const seen = {}
+    this.plugIn.library('selectionEdits').save(selection)
 
     try {
       let project = pickSelectedProject(selection) || nextDueProject(ofoCore, seen)

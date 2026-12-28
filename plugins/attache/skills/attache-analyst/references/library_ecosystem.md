@@ -9,7 +9,8 @@ Attache.omnifocusjs (com.totallytools.omnifocus.attache)
 ├── Core Layer
 │   ├── ofoCore       ← CRUD, dispatch, normalizeTask, computeStats
 │   ├── taskMetrics   ← single-pass collector, WAITING_PATTERNS
-│   └── exportUtils   ← format conversion, clipboard/file export
+│   ├── exportUtils   ← format conversion, clipboard/file export
+│   └── selectionEdits ← save half-typed text before an action reads the selection
 ├── Analytics Layer
 │   ├── taskParser         ← task clarity scoring
 │   ├── projectParser      ← stalled project detection

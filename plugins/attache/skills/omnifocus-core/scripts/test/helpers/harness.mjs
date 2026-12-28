@@ -14,7 +14,7 @@ export function loadCore(globals = {}) {
   const src = readFileSync(join(root, 'src', 'ofo-core.ts'), 'utf-8');
   const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   const names = Object.keys(globals);
-  return new Function('app', ...names, js + '\nreturn { dispatch };')({}, ...names.map((n) => globals[n]));
+  return new Function('app', ...names, js + '\nreturn { dispatch, noteFields };')({}, ...names.map((n) => globals[n]));
 }
 
 export function runCli(args, answer = { success: true }) {

@@ -55,7 +55,7 @@ function load(name, os, dbTags) {
     flattenedTasks: [], flattenedProjects: [], inbox: [task('buy milk')], tags: dbTags, folders: [],
     flattenedTags: { byName: (n) => dbTags.find((t) => t.name === n) || null },
   };
-  Object.assign(libs, { foundationModelsUtils: loadLib('foundationModelsUtils', os), aiSchemas: loadLib('aiSchemas', os), preferencesManager: { hasPreferences: () => false }, hierarchicalBatcher: { folderSpec: () => ({}), projectSpec: () => ({}), taskSpec: () => ({}) }, systemDiscovery: { discoverySpec: () => ({}) } });
+  Object.assign(libs, { foundationModelsUtils: loadLib('foundationModelsUtils', os), aiSchemas: loadLib('aiSchemas', os), preferencesManager: { hasPreferences: () => false }, selectionEdits: { save: () => false }, hierarchicalBatcher: { folderSpec: () => ({}), projectSpec: () => ({}), taskSpec: () => ({}) }, systemDiscovery: { discoverySpec: () => ({}) } });
   const src = readFileSync(join(analyst, 'assets', 'Attache.omnifocusjs', 'Resources', name + '.js'), 'utf-8');
   const names = Object.keys(world);
   const action = new Function(...names, 'const __a = ' + src.replace(/^;\(/m, '(') + '\n;return __a')(...names.map((k) => world[k]));
@@ -64,7 +64,7 @@ function load(name, os, dbTags) {
 
 // a bare emoji is about one token per character, but JS length counts it as 2
 const weight = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) > 0xffff ? 2.4 : 1), 0);
-const ACTIONS = [['processInbox', 'coaching', () => ({ inbox: true })], ['analyzeSelected', 'analysis', () => ({ tasks: [task('write report')] })]];
+const ACTIONS = [['processInbox', 'coaching', () => ({ inbox: true })]];
 
 for (const [name, kind, selection] of ACTIONS) {
   for (const os of ['26.0', '27.2.1']) {

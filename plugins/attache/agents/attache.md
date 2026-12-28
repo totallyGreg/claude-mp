@@ -142,11 +142,7 @@ the `Handoff:` tasks of `Attache: Current` in the user's drag order (it needs jq
 tell the user and don't fall back to reading the whole perspective for handoffs). `truncated: true` is a
 problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:` task is parked,
 never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note with
-`ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
-
-Handoffs live where they belong: at the top of the owning project (`ofo move --top`, name `Handoff:`) for
-long-running work, or in the OmniFocus project "Attache: Handoffs" (id mNuO3sS-IbF) for next-session or
-no-project work.
+`ofo info <id>`: that is the one large read; close it as Working record says. If none is flagged, say so and go on.
 
 **Focus rule.** The focused project is (a) the project named by a `Project:` line (an
 `omnifocus:///project/<id>` link) in the flagged handoff's note header, else (b) the handoff's own `project`
@@ -179,12 +175,10 @@ Work through a project one verified round at a time:
    the old one, after the user confirms.
 3. **Do or delegate** the task, following its note (outcome, next action, done criteria).
 4. **Verify** against its "Done when". Run the checks; don't assume.
-5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
+5. **Close**: rewrite the task note's Now section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user, except for a task tagged `AI Agent 🤖` with no open subtasks, one
    `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
-   A handoff closes only after everything in it was read and acted on, its Then and Waiting-on items
-   included: each leftover first becomes its own task in its owning project (Capturing a follow-up), then
-   `ofo complete` the handoff. The user flags the next parked one.
+   A handoff closes differently (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
 7. **Improve:** end the round report with the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
@@ -206,20 +200,30 @@ Work through a project one verified round at a time:
   - *Order:* never number titles (`1. …`) to show sequence: make the project or group sequential; its
     position is the order, and the user reorders by dragging.
   Report each split, merge and move with links.
-- **The task note is a brief**, always one template (`${CLAUDE_PLUGIN_ROOT}/docs/reference/note-template.md`): Outcome,
-  Done when, Not in scope, State, Next action, Response, Then, Verify, Source, labels in bold. Short lines, bullets
+- **The task note is a brief**, one template except for handoffs (`${CLAUDE_PLUGIN_ROOT}/docs/reference/note-template.md`): Outcome,
+  Why, Done when, Not in scope, Now, Next, Response, Then, Source, labels in bold. Short lines, bullets
   for lists, every link `[Name](url)`. A `Your Review 👀` task links what is to be reviewed and its Response says how
-  to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite State and Next action in place
-  with `ofo update <id> --note-section State --text "…"`; never append; history at most about 3 lines.
-- **A handoff is a task** named `Handoff: <outcome>` with exactly one whose-move tag (normally `AI Agent 🤖`),
+  to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite Now and Next in place
+  with `ofo update <id> --note-section Now --text "…"`; never append; history at most about 3 lines.
+- **A handoff is a task** of one of two kinds, told apart by a `Reply to:` line: a *resume* (no such line) preps
+  the next session for work defined in its own task or issue (none yet: create that first); a *request* (has
+  one) asks another agent or machine for a result, and is itself the definition of that work. Named `Handoff: <outcome>`, exactly one whose-move tag (normally `AI Agent 🤖`),
   at the top of its owning project (`ofo move --top`) or in "Attache: Handoffs" (id mNuO3sS-IbF; parallel,
   unflagged) for next-session or no-project work. The task flag marks the one to resume next. Its note
-  opens with a header, then the brief template with the first step linked: `Agent:` (who picks it up),
-  `Project:` (an `omnifocus:///project/<id>` link to the project to focus), `Directory:` (working directory
-  plus branch or worktree), `Machine:` (only when it matters), `Source:` (the session or link it came from).
+  opens with `Agent:` (who picks it up), `Project:` (an `omnifocus:///project/<id>` link to the project to focus),
+  `Directory:` (working directory plus branch or worktree), `Machine:` (only when it matters), `Source:` (the
+  session or link it came from). Then a resume has only `Task:` (link to the task or issue that defines the
+  work), `Context:` (what isn't written there yet) and `First step:`: no Outcome, Done when or Verify. A request
+  has `Reply to:` (where the result goes: a PR comment, a task's Now), `Outcome:`, `Done when:`,
+  `Not in scope:`, `Context:` and `First step:`; the sender's own task links it and is tagged `@waiting`.
+- **Close a resume in the round that reads it:** set every piece in motion, then `ofo complete` it. In motion
+  means each piece, including anything waiting on someone, has its own task, a running worker or a recorded
+  result; the work need not be finished. Nothing may live only in the handoff. **Close a request** only once the
+  result, or what blocks it, is at its `Reply to:`; until then it stays open, however far along the work is. The
+  user flags the next one.
 - **Write the handoff before the session ends**: when the user says restart, hand off or end the session,
-  or context runs low, create it (or move an existing friction task there; never duplicate) and say where it
-  is. Flag it only when it is the next thing to resume, and always when the user says restart; otherwise
+  or context runs low, create it (or rewrite the open handoff for the same work; never a second one) and say
+  where it is. Flag it only when it is the next thing to resume, and always when the user says restart; otherwise
   write it unflagged (parked).
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when the work spans sessions, has more than
@@ -238,10 +242,10 @@ Work through a project one verified round at a time:
    to the project or repo that owns it (Refine Toolsets by default), leaving only a link here. When
    nothing fits, propose a group or project and ask. Take tags only from `ofo tags`.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note follows the
-   note template (`docs/reference/note-template.md`): `Outcome:`, `Done when:`, `Not in scope:`, `State:`, `Next action:`,
-   `Response:` (required on `Your Review 👀` tasks), `Then:`, `Verify:` and `Source:` (a markdown link back to where it came from).
+   note template (`docs/reference/note-template.md`): `Outcome:`, `Done when:`, `Not in scope:`, `Now:`, `Next:`,
+   `Response:` (required on `Your Review 👀` tasks), `Then:` and `Source:` (a markdown link back to where it came from).
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
-5. **Whose move it is** lives in one State tag, never in the title: `AI Agent 🤖` (an agent does the next
+5. **Whose move it is** lives in one Turn tag, never in the title: `AI Agent 🤖` (an agent does the next
    action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
    on hold). Swap them with `ofo update <id> --add-tag @review --remove-tag @agent` (roles `@agent`, `@review`,
    `@waiting`, `@feedback`: the System Map maps each to its tag's ID, so a rename breaks nothing) whenever the

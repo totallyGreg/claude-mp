@@ -61,9 +61,11 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.normalizeTask = normalizeTask;
   lib.getTask = getTask;
   lib.completeTask = completeTask;
+  lib.completeAndWait = completeAndWait;
   lib.dropTask = dropTask;
   lib.createTask = createTask;
   lib.updateTask = updateTask;
+lib.noteFields = noteFields;
   lib.searchTasks = searchTasks;
   lib.listTasks = listTasks;
   lib.getPerspective = getPerspective;
@@ -90,6 +92,7 @@ cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
   lib.markProjectReviewed = markProjectReviewed;
   lib.listFolders = listFolders;
   lib.createProject = createProject;
+  lib.projectFromTemplate = projectFromTemplate;
   lib.updateProject = updateProject;
   // Folder mutation
   lib.createFolder = createFolder;
@@ -108,7 +111,7 @@ $TSC --project "${OFOCORE_SRC_DIR}/tsconfig.attache-libs.json" --outDir "${INTER
 ATTACHE_LIBS=(
   taskMetrics exportUtils foundationModelsUtils folderParser
   projectParser taskParser hierarchicalBatcher insightPatterns
-  systemDiscovery preferencesManager applyForm hierarchyAnalysis aiSchemas returnUrl
+  systemDiscovery preferencesManager applyForm hierarchyAnalysis aiSchemas returnUrl selectionEdits
 )
 for lib in "${ATTACHE_LIBS[@]}"; do
   COMPILED_LIB="${INTERMEDIATE_DIR}/attache/${lib}.js"
@@ -147,11 +150,11 @@ BUILT_JS="${BUNDLE_DIR}/Resources/ofoCore.js"
 # listFolders, createProject, updateProject (+ deriveDurationModel,
 # resolveConventions as helpers if added).
 EXPECTED_FNS=(
-  normalizeTask getTask completeTask dropTask createTask updateTask searchTasks listTasks
+  normalizeTask getTask completeTask completeAndWait dropTask createTask updateTask searchTasks listTasks
   getPerspective configurePerspective tagTask getTags getTaggedTasks findSimilar createBatch
   getPerspectiveRules dumpDatabase getStats assessClarity stalledProjects getHealth
   listWaitingFor listSomedayMaybe listNeglectedProjects listRecentlyCompleted
-  listProjectsForReview markProjectReviewed listFolders createProject updateProject
+  listProjectsForReview markProjectReviewed listFolders createProject projectFromTemplate updateProject
   createFolder renameFolder moveFolder aiCheck
   dispatch
 )

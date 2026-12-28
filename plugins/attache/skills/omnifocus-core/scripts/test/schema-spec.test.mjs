@@ -74,7 +74,7 @@ test('every action schema (aiSchemas.specs) has no faults, and there is one per 
   const specs = libs.aiSchemas.specs();
   for (const [name, spec] of Object.entries(specs)) assert.deepEqual(faults(spec), [], name);
   assert.deepEqual(Object.keys(specs).sort(), ['analyzeSelected', 'dailyReview', 'hierarchyFolder', 'hierarchyProject', 'hierarchyTask', 'horizonsReview',
-    'monthlyReview', 'processInbox', 'reviewAssist', 'systemDiscovery', 'weeklyReviewPriorities', 'weeklyReviewWaiting']);
+    'monthlyReview', 'processInbox', 'reviewAssist', 'systemDiscovery', 'taskSteps', 'weeklyReviewPriorities', 'weeklyReviewWaiting']);
 });
 
 test('no action script builds a schema inline: all go through aiSchemas, where ai-check --schemas can reach them', () => {

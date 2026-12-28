@@ -216,10 +216,30 @@ function withDoneWhen(raw) {
     }
 }
 function cmdComplete(args) {
+    const usage = 'Usage: ofo complete <id|omnifocus-url> [--await [NAME] [--tag TAG]]';
     if (args.length < 1)
-        die('Usage: ofo complete <id|omnifocus-url>');
+        die(usage);
     const id = parseOmniFocusUrl(args[0]);
-    runAction('ofo-complete', { id });
+    let wait = false, name = '', tag = '';
+    for (let i = 1; i < args.length; i++) {
+        if (args[i] === '--await') {
+            wait = true;
+            if (args[i + 1] !== undefined && !args[i + 1].startsWith('--'))
+                name = args[++i];
+        }
+        else if (args[i] === '--tag')
+            tag = args[++i] || '';
+        else
+            die('Unknown option: ' + args[i]);
+    }
+    if (!wait && tag)
+        die(usage);
+    if (!wait) {
+        runAction('ofo-complete', { id });
+        return;
+    }
+    // Its own action: an older plug-in answers "Unknown action" instead of completing without a follow-up.
+    runAction('ofo-complete-and-wait', { id, tag: tag || '@waiting', ...(name ? { name } : {}) });
 }
 function cmdDrop(args) {
     if (args.length < 1)
@@ -1450,7 +1470,10 @@ Commands:
   info <id|url>                     Task or project details as JSON (a bare project id gives the project's fields);
                                     doneWhen: the note's 'Done when:' lines; a task also shows children (id, name, taskStatus)
                                     and parent ({id, name} of its action group, null in a project or the inbox)
-  complete <id|url>                 Mark a task as complete
+  complete <id|url> [--await [NAME] [--tag TAG]]
+                                    Mark a task as complete. --await first creates a follow-up after it in the same project
+                                    (default name "Waiting on reply: <task>", tag @waiting) that links back; if that fails,
+                                    nothing is completed
   drop <id|url> [--all] [--force]  Drop single occurrence (--all stops repeating; refuses to
                                     end a project's last action unless --force)
   delete <id|url> [--force]         Delete ONE task for good (its subtasks go too; undo only in OmniFocus). Refuses projects,
@@ -1551,6 +1574,10 @@ Commands:
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
+  project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]
+                                    Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder is given,
+                                    and starts it active with a fresh review date. A missing name is an error that lists it;
+                                    names used only in tasks may stay and come back as unfilled
   project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
@@ -1621,7 +1648,7 @@ Update options:
   --parallel                Make this task's children run in parallel
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
   --plain-note              Write --note/--note-append as plain text
-  --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (State, Next action, ...) of the note in place;
+  --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (Now, Next, ...) of the note in place;
                             --create appends it when missing; errors if absent or repeated
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
@@ -1992,6 +2019,33 @@ function cmdSystemMap(args) {
     }
 }
 // --- D6.3 — Projects, project, completed, folders ---
+/** `ofo project create --template <id|name>`: takes only its own flags, so nothing given is silently ignored. */
+function cmdProjectFromTemplate(args) {
+    let template = '', folder = '';
+    const values = {};
+    for (let i = 0; i < args.length; i++) {
+        switch (args[i]) {
+            case '--template':
+                template = args[++i] || '';
+                break;
+            case '--folder':
+                folder = args[++i] || '';
+                break;
+            case '--fill': {
+                const pair = args[++i] || '';
+                const eq = pair.indexOf('=');
+                if (eq < 1)
+                    die('--fill needs "NAME=value"');
+                values[pair.slice(0, eq)] = pair.slice(eq + 1);
+                break;
+            }
+            default: die('Unknown flag with --template: ' + args[i]);
+        }
+    }
+    if (!template)
+        die('Usage: ofo project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]');
+    runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}) });
+}
 function cmdProjects(args) {
     const sub = args[0];
     if (!sub)
@@ -2129,6 +2183,10 @@ function cmdProject(args) {
         return;
     }
     if (sub === 'create') {
+        if (args.includes('--template')) {
+            cmdProjectFromTemplate(args.slice(1));
+            return;
+        }
         let name = '', folder = '', note = '', due = '', defer_ = '';
         let sequential;
         let flagged = false;

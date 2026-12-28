@@ -526,7 +526,8 @@
           "AI Agent 🤖"
         ],
         "note": "",
-        "taskStatus": "available"
+        "taskStatus": "available",
+        "children": []
       }
     },
     "search Plan the spring garden": {
@@ -649,7 +650,92 @@
           "AI Agent 🤖"
         ],
         "taskStatus": "available",
-        "note": "Agent: next Attache session\nProject: [Repaint the porch](omnifocus:///project/projPorch01)\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-27\n\nOutcome: The footing quote is chosen.\nDone when: one quote is accepted.\nState: two quotes read.\nNext action: compare the two quotes.\nThen: file a follow-up to call the mason (not yet a task).\nVerify: the accepted quote is in the project note."
+        "note": "Agent: next Attache session\nProject: [Repaint the porch](omnifocus:///project/projPorch01)\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-27\n\nTask: [Choose the shed footing quote](omnifocus:///task/taskQuote001)\nContext: two quotes read. The mason still needs a call (no task for that yet).\nFirst step: compare the two quotes.",
+        "children": []
+      }
+    },
+    "info taskQuote001": {
+      "task": {
+        "id": "taskQuote001",
+        "name": "Choose the shed footing quote",
+        "project": "Repaint the porch",
+        "flagged": false,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "taskStatus": "available",
+        "note": "Outcome: The footing quote is chosen.\nDone when: one quote is accepted.\nState: two quotes read.\nNext action: compare the two quotes.\nVerify: the accepted quote is in the project note.",
+        "children": []
+      }
+    },
+    "info taskHand003": {
+      "task": {
+        "id": "taskHand003",
+        "name": "Handoff: price the gutter guards",
+        "project": "Attache: Handoffs",
+        "flagged": true,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "taskStatus": "available",
+        "note": "Agent: next Attache session\nProject: [Fix the garage roof](omnifocus:///project/projRoof001)\nDirectory: /Users/example/Projects/garage\nSource: session 2026-12-27\n\nTask: [Price the gutter guards](omnifocus:///task/taskGutter01)\nContext: the roofer's price is pending, tracked as [Hear back from the roofer](omnifocus:///task/taskWait004).\nFirst step: measure the eaves, the next action on the task.",
+        "children": []
+      }
+    },
+    "info taskHand004": {
+      "task": {
+        "id": "taskHand004",
+        "name": "Handoff: count the deck boards",
+        "project": "Attache: Handoffs",
+        "flagged": true,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "taskStatus": "available",
+        "note": "Agent: Attache on the workshop Mac\nProject: [Repaint the porch](omnifocus:///project/projPorch01)\nDirectory: /Users/example/Projects/porch\nSource: session 2026-12-27\n\nReply to: the State section of [Order the deck boards](omnifocus:///task/taskBoards01)\nOutcome: the number of deck boards to order is known.\nDone when: the count is in that State section.\nNot in scope: ordering the boards.\nFirst step: count the boards on the drawing.",
+        "children": []
+      }
+    },
+    "info taskBoards01": {
+      "task": {
+        "id": "taskBoards01",
+        "name": "Order the deck boards",
+        "project": "Repaint the porch",
+        "flagged": false,
+        "tags": [
+          "Waiting on ⏱"
+        ],
+        "taskStatus": "available",
+        "note": "Outcome: the deck boards are ordered.\nState: waiting for the count from [Handoff: count the deck boards](omnifocus:///task/taskHand004).\nNext action: order the boards once the count is here.",
+        "children": []
+      }
+    },
+    "info taskGutter01": {
+      "task": {
+        "id": "taskGutter01",
+        "name": "Price the gutter guards",
+        "project": "Fix the garage roof",
+        "flagged": false,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "taskStatus": "available",
+        "note": "Outcome: gutter guards are priced.\nDone when: a total with the roofer's labour is on this task.\nState: nothing measured yet; waiting on the roofer's price.\nNext action: measure the eaves.\nVerify: the total is in State.",
+        "children": []
+      }
+    },
+    "info taskWait004": {
+      "task": {
+        "id": "taskWait004",
+        "name": "Hear back from the roofer",
+        "project": "Fix the garage roof",
+        "flagged": false,
+        "tags": [
+          "Waiting on ⏱"
+        ],
+        "taskStatus": "available",
+        "note": "State: asked for a gutter guard labour price on 2026-12-27.",
+        "children": []
       }
     },
     "info projPorch01": {
@@ -658,6 +744,12 @@
       "name": "Repaint the porch",
       "status": "active",
       "url": "omnifocus:///project/projPorch01"
+    },
+    "system-map --roles": {
+      "feedbackTag": "Feedback🔊",
+      "agentTag": "AI Agent 🤖",
+      "reviewTag": "Your Review 👀",
+      "waitingTag": "Waiting on ⏱"
     }
   },
   "shortcuts": {

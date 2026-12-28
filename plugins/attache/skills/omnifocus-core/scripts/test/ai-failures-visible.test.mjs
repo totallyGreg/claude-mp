@@ -58,13 +58,14 @@ libs.systemDiscovery = Object.assign(loadLib('systemDiscovery'), {   // the real
 libs.preferencesManager = { hasPreferences: () => false, read: () => null, write: () => {} };
 libs.taskMetrics = { WAITING_PATTERNS: [], collectAllMetrics: () => ({ completedToday: [{ name: 'done', project: 'P' }], today: [{ name: 'due', project: 'P', flagged: true }], overdue: [], flagged: [], deferredToday: [], inbox: [] }) };
 libs.exportUtils = {};
+libs.selectionEdits = { save: () => false };
 libs.applyForm = {};
 libs.ofoCore = {
   listWaitingFor: () => ({ success: true, count: 1, tasks: [{ id: 'w', name: 'Parcel', project: 'P', note: '', modified: new Date(Date.now() - 30 * 86400000).toISOString() }] }),
   listProjectsForReview: () => ({ success: true, projects: [] }),
   listRecentlyCompleted: () => ({ success: true, count: 0, tasks: [] }),
   findDuplicates: () => ({ success: true, groups: [] }), findSimilar: () => ({ success: true, tasks: [] }),
-  completeTask: () => ({ success: true }), updateTask: () => ({ success: true }),
+  completeTask: () => ({ success: true }), updateTask: () => ({ success: true }), noteFields: () => ({}),
 };
 
 const task = (name, extra = {}) => ({ name, note: '', completed: false, dropped: false, taskStatus: 1, tags: [], flagged: false, project: null, containsSingletonActions: false, hasChildren: false, children: [], id: { primaryKey: name }, ...extra });
@@ -93,13 +94,13 @@ async function run(name, selection = {}) {
   return out.join('\n=====\n');
 }
 const BAD = new Error('boom');
-const ERR = { 'daily-review-schema': BAD, 'area-coaching': BAD, 'reflection-prompt': BAD, 'inbox-clarify': BAD, 'task-analysis-schema': BAD, 'review-assist-schema': BAD, 'waiting-insight-schema': BAD, 'weekly-priorities-schema': BAD, discovery: BAD };
+const ERR = { 'daily-review-schema': BAD, 'area-coaching': BAD, 'reflection-prompt': BAD, 'inbox-clarify': BAD, 'task-fields-schema': BAD, 'review-assist-schema': BAD, 'waiting-insight-schema': BAD, 'weekly-priorities-schema': BAD, discovery: BAD };
 const GOOD = {
   'daily-review-schema': { completedCelebration: 'nice', topNextActions: [{ task: 'due', reason: 'now' }], systemHealth: 'manageable', workloadNote: 'ok' },
   'area-coaching': { health: 'healthy', observation: 'steady', recommendation: 'keep going' },
   'reflection-prompt': { question: 'Is this still true?' },
   'inbox-clarify': { action: 'drop', tags: [], reasoning: 'not actionable' },
-  'task-analysis-schema': { clarity: '7', priority: 'high', suggestedTags: [], improvements: ['name a verb'] },
+  'task-fields-schema': { outcome: 'The report is with the board', doneWhen: 'Ann confirms she has it', next: 'Open the draft report' },
   'review-assist-schema': { summary: 'moving', structure: 'keep', suggestions: [] },
   'waiting-insight-schema': { summary: 'two stale', notWaiting: [], chase: [0] },
   'weekly-priorities-schema': { priorities: ['Clear the inbox'] },
@@ -119,7 +120,7 @@ const CASES = [
   ['monthlyReview', async () => run('monthlyReview'), /Work/, /keep going/],
   ['horizonsReview', async () => run('horizonsReview'), /Purpose|Goals|Vision/, /Is this still true/],
   ['processInbox', async () => run('processInbox'), /buy milk/, /not actionable/],
-  ['analyzeSelected', async () => run('analyzeSelected', { tasks: [task('write report')] }), null, null],
+  ['analyzeSelected', async () => run('analyzeSelected', { tasks: [task('write report', { note: 'The board wants the roof report before its January meeting.' })] }), null, null],
   ['reviewAssist', async () => run('reviewAssist', { projects: [project] }), /1 remaining/, /moving/],
   ['discoverSystem', async () => { formResult.value = { values: { depth: 'quick', useAI: true, output: 'alert' } }; try { return await run('discoverSystem'); } finally { formResult.value = null; } }, /GTD Health Score: 6\/10/, null],
   ['systemSetup', async () => { formResult.value = { values: { depth: 'quick', useAI: true, refresh: true } }; try { return await run('systemSetup'); } finally { formResult.value = null; } }, /GTD Health Score: 6\/10/, null],

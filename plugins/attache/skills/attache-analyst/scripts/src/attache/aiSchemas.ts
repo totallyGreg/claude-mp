@@ -28,50 +28,26 @@
     // Spec builders for the action scripts. The hierarchy and discovery specs live next to their
     // prompts (hierarchicalBatcher, systemDiscovery); specs() gathers them all.
     const own = {
+        // Clarify Tasks' drafts for the fields a task's note is missing
         analyzeSelected: () => ({
-          name: 'task-analysis-schema',
-          properties: [
-            {
-              name: 'clarity',
-              description: 'How clear and actionable the task is (1-10)',
-            },
-            {
-              name: 'suggestedName',
-              description: 'Improved task name if current one could be clearer',
-              isOptional: true,
-            },
-            {
-              name: 'suggestedTags',
-              description: '2-3 relevant tags chosen ONLY from the user\'s existing tag list (provided in the prompt). Do not invent new tags.',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'priority',
-              description: 'Suggested priority level (high, medium, or low)',
-            },
-            {
-              // schema: { type: 'integer' } restored per AGENTS.md G1 correction
-              // (commit 4a5e353) — `integer` IS documented in omni-automation.com
-              // schema spec; only `number` is unsupported. coerceEstimateMinutes
-              // (G6) remains as runtime defence in depth because FM doesn't
-              // always honor schema type hints under load.
-              name: 'estimatedMinutes',
-              description: 'Estimated time to complete in minutes (whole number, e.g. 15, 30, 60, 90). ALWAYS propose a value when the task currently has no estimate — better to suggest something the user can adjust than to leave it blank.',
-              isOptional: true,
-              schema: { type: 'integer' },
-            },
-            {
-              name: 'improvements',
-              description: 'Specific suggestions for improving the task',
-              schema: { arrayOf: { type: 'string' } },
-            },
-            {
-              name: 'missingInfo',
-              description: 'Information that would help complete this task',
-              isOptional: true,
-              schema: { arrayOf: { type: 'string' } },
-            },
-          ],
+            name: "task-fields-schema",
+            properties: [
+                { name: "outcome", description: "The result once this is done, as a short statement of how things then are. Example: for 'Book dentist' write 'A dentist appointment is booked'" },
+                { name: "doneWhen", description: "How the owner can tell it worked: one thing to look at or try, different from the outcome. Example: 'The appointment is in the calendar'" },
+                { name: "next", description: "The first small physical step to start, smaller than the whole task, starting with a verb. Example: 'Call the dental office and ask for a morning slot'" }
+            ]
+        }),
+
+        // Clarify Tasks' "Suggest Steps…": sub-tasks the user picks from
+        taskSteps: () => ({
+            name: "task-steps-schema",
+            properties: [
+                {
+                    name: "steps",
+                    description: "Sub-tasks in the order to do them. Each is a full phrase of 4 to 12 words: a verb and exactly what it acts on",
+                    schema: { arrayOf: { type: "string" }, maximumElements: 7 }
+                }
+            ]
         }),
 
         dailyReview: () => ({
