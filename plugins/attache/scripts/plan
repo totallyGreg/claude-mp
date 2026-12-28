@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""plan: lint and order a tracker's issues. Reads only, through `trk list --full`.
+
+  plan lint|next [<container>...] [--config FILE] [--milestone M] [--status-prefix P] [--area-prefix P]
+                 [--critical-label L] [--person-check REGEX] [--manual-phrase TEXT]
+
+A project's own patterns come from a TOML file it owns (--config); each flag overrides the file.
+Containers and milestone may also come from the file. Nothing project-specific is built in.
+
+One JSON object on stdout; errors {"success": false, "error": ...} with exit 1.
+Rules and what each needs: docs/reference/planning.md. A rule whose key is missing from an item is skipped.
+"""
+
+import argparse
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+TRK = Path(__file__).resolve().parent / "trk"
+DONE_WHEN = re.compile(r"^##+\s*Done when\s*$(.*?)(?=^##\s|\Z)", re.M | re.S | re.I)
+BOX = re.compile(r"^\s*[-*]\s*\[( |x|X)\]\s*(.*)$")
+BULLET = re.compile(r"^\s*[-*]\s")
+ISSUE_REF = re.compile(r"((?:[\w.-]+/)*[\w.-]*#\d+)")
+
+
+class PlanError(Exception):
+    pass
+
+
+def load(containers, milestone=None):
+    """Open issues of each container with the planning fields, through trk (a milestone can span projects)."""
+    items = []
+    for container in containers:
+        cmd = [sys.executable, str(TRK), "list", container, "--full", "--limit", "500"]
+        if milestone:
+            cmd += ["--milestone", milestone]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            out = json.loads(p.stdout)
+        except json.JSONDecodeError:
+            raise PlanError((p.stderr or p.stdout).strip() or "trk failed")
+        if not out.get("success"):
+            raise PlanError(out.get("error", "trk failed"))
+        items += [i for i in out["items"] if i["state"] == "open"]
+    return items
+
+
+# --- reading an item -------------------------------------------------------------------------------
+
+
+def project_of(item):
+    return item["container"].split(":", 1)[1]
+
+
+def number_of(item):
+    return item["id"]
+
+
+def done_when_text(item):
+    m = DONE_WHEN.search(item.get("body") or "")
+    return m.group(1) if m else None
+
+
+def checkbox_items(text):
+    """(ticked, text) for each checkbox item; its wrapped continuation lines belong to it."""
+    items, cont = [], False
+    for line in text.splitlines():
+        m = BOX.match(line)
+        if m:
+            items.append([m.group(1) != " ", m.group(2).strip()])
+            cont = True
+        elif cont and line.strip() and not BULLET.match(line):
+            items[-1][1] += " " + line.strip()
+        else:
+            cont = False
+    return [(t, x) for t, x in items]
+
+
+def done_when_counts(item):
+    """(ticked, total), or None when the issue has no `## Done when` section."""
+    text = done_when_text(item)
+    if text is None:
+        return None
+    boxes = checkbox_items(text)
+    return sum(t for t, _ in boxes), len(boxes)
+
+
+def person_checks(item, person):
+    """Unticked Done-when items matching the project's person-check pattern (none when it has none)."""
+    if not person:
+        return []
+    return [x for ticked, x in checkbox_items(done_when_text(item) or "") if not ticked and person.match(x)]
+
+
+def cite_key(ref, project):
+    """`#N`, `repo#N` or `group/repo#N` as (last path segment, N); `#N` is in `project`."""
+    prefix, n = ref.rsplit("#", 1)
+    return (prefix.split("/")[-1] or project.split("/")[-1], n)
+
+
+def item_key(item):
+    return (project_of(item).split("/")[-1], number_of(item))
+
+
+def due_of(item):
+    return dt.date.fromisoformat(item["due"]) if item.get("due") else None
+
+
+def label_with(item, prefix):
+    return next((l for l in item["labels"] if l.startswith(prefix)), None) if prefix else None
+
+
+def sort_key(item, critical=None):
+    return (due_of(item) or dt.date.max, bool(critical) and critical not in item["labels"], item["ref"])
+
+
+# --- lint ------------------------------------------------------------------------------------------
+
+
+def lint(items, today, status_prefix=None, area_prefix=None, person_check=None, manual_phrase=None):
+    """Findings [{rule, ref, message}] for the open items; a rule is skipped when its key is missing.
+
+    person_check: regex source for the project's person-check Done-when items (rules about them are off without it).
+    """
+    person = re.compile(person_check, re.I) if person_check else None
+    by_ref = {i["ref"]: i for i in items}
+    by_key = {item_key(i): i for i in items}
+    found = []
+
+    def add(rule, item, message):
+        found.append({"rule": rule, "ref": item["ref"], "message": message})
+
+    for i in sorted((i for i in items if i["state"] == "open"), key=sort_key):
+        due = due_of(i)
+        if "due" in i:
+            if not due:
+                add("no-due-date", i, "no due date")
+            elif due < today:
+                add("overdue", i, f"overdue since {due}")
+        if not i["assignees"]:
+            add("no-assignee", i, "no assignee")
+        if "body" in i:
+            counts = done_when_counts(i)
+            if not counts or counts[1] == 0:
+                add("no-done-when", i, "no `## Done when` checkboxes")
+        status = label_with(i, status_prefix)
+        if status_prefix and not status:
+            add("no-status-label", i, f"no {status_prefix} label")
+        if area_prefix:
+            areas = [l for l in i["labels"] if l.startswith(area_prefix)]
+            if not areas:
+                add("no-area-label", i, f"no {area_prefix} label")
+            elif len(areas) > 1:
+                add("many-area-labels", i, f"{len(areas)} {area_prefix} labels ({', '.join(areas)}): keep one")
+        if "openBlockers" in i:
+            blockers = i["openBlockers"]
+            blocked_label = f"{status_prefix}blocked" if status_prefix else None
+            if status_prefix and blockers and status != blocked_label:
+                add("blocked-not-labelled", i, f"has open blockers {blockers} but is {status or 'unlabelled'}")
+            if status_prefix and not blockers and status == blocked_label:
+                add("blocked-without-blocker", i, f"{blocked_label} but no open blocker link")
+            for b in blockers:
+                bi = by_ref.get(b)
+                if bi and due and due_of(bi) and due_of(bi) > due:
+                    add("due-before-blocker", i, f"due {due} before its blocker {b} ({bi['due']})")
+            if "body" in i:
+                for message in prose_dependencies(i, by_key, person):
+                    add("prose-dependency", i, message)
+        if person and "body" in i:
+            for text in person_checks(i, person):
+                if not ISSUE_REF.search(text) and not (manual_phrase and manual_phrase.lower() in text.lower()):
+                    says = f' and does not say "{manual_phrase}"' if manual_phrase else ""
+                    add("unautomated-person-check", i, f"person check names no automation issue{says}: {text[:70]}")
+        if "pinned" in i:
+            if (i.get("due") or i.get("workItemDue")) and not i["pinned"]:
+                add("date-not-pinned", i, "has a date that is not pinned: a milestone date change can clear it "
+                                         "(trk set-dates pins it)")
+        if "due" in i and "workItemDue" in i and i["due"] != i["workItemDue"]:
+            add("date-mismatch", i, f"issue due date {i['due']} differs from its work-item date {i['workItemDue']}")
+    return found
+
+
+def prose_dependencies(item, by_key, person=None):
+    """Messages for each open item an unticked Done-when line of `item` cites with no blocked-by link."""
+    cited = []
+    for ticked, text in checkbox_items(done_when_text(item) or ""):
+        if ticked or (person and person.match(text)):
+            continue
+        for ref in ISSUE_REF.findall(text):
+            key = cite_key(ref, project_of(item))
+            if key != item_key(item) and key not in cited:
+                cited.append(key)
+    out = []
+    for key in cited:
+        other = by_key.get(key)
+        if (other and other["state"] == "open"
+                and other["ref"] not in item["openBlockers"]
+                and item["ref"] not in other.get("openBlockers", [])  # downstream mention, not a dependency
+                and not names_as_automation(other, item, person)):
+            out.append(f"Done-when cites {other['ref']} (open) with no blocked-by link")
+    return out
+
+
+def names_as_automation(owner, item, person):
+    """Whether an unticked person check of `owner` cites `item` (its automation)."""
+    return any(cite_key(ref, project_of(owner)) == item_key(item)
+               for text in person_checks(owner, person) for ref in ISSUE_REF.findall(text))
+
+
+# --- next ------------------------------------------------------------------------------------------
+
+
+def row(item, today):
+    due = due_of(item)
+    counts = done_when_counts(item) if "body" in item else None
+    return {"ref": item["ref"], "title": item["title"], "due": item.get("due"),
+            "overdue": bool(due and due < today), "assignees": item["assignees"],
+            "doneWhen": {"ticked": counts[0], "total": counts[1]} if counts else None,
+            "openBlockers": item.get("openBlockers", [])}
+
+
+def next_up(items, today, status_prefix=None, critical_label=None):
+    """Open items as doing / ready / blocked; `next` is the first ready one, a critical-path one first."""
+    groups = {"doing": [], "ready": [], "blocked": []}
+    doing = {f"{status_prefix}doing", f"{status_prefix}review"} if status_prefix else set()
+    ready = []
+    for i in sorted((i for i in items if i["state"] == "open"), key=lambda i: sort_key(i, critical_label)):
+        if i.get("openBlockers"):
+            groups["blocked"].append(row(i, today))
+        elif doing & set(i["labels"]):
+            groups["doing"].append(row(i, today))
+        else:
+            groups["ready"].append(row(i, today))
+            ready.append(i)
+    on_path = [i for i in ready if critical_label and critical_label in i["labels"]]
+    pick = (on_path or ready or [None])[0]
+    return {"groups": groups, "next": row(pick, today) if pick else None}
+
+
+SETTINGS = ("milestone", "status_prefix", "area_prefix", "critical_label", "person_check", "manual_phrase")
+
+
+def read_config(path):
+    """Flat settings from a project's TOML file: top-level `milestone` and `containers`, [labels] status_prefix,
+    area_prefix, critical, and [person_check] pattern, manual_phrase. See docs/reference/planning.md."""
+    try:
+        raw = tomllib.loads(Path(path).read_text())
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise PlanError(f"cannot read config {path}: {e}")
+    labels, person = raw.get("labels", {}), raw.get("person_check", {})
+    return {"containers": raw.get("containers", []), "milestone": raw.get("milestone"),
+            "status_prefix": labels.get("status_prefix"), "area_prefix": labels.get("area_prefix"),
+            "critical_label": labels.get("critical"), "person_check": person.get("pattern"),
+            "manual_phrase": person.get("manual_phrase")}
+
+
+def settings_from(args):
+    """The config file's values, each replaced by its flag when the flag was given."""
+    cfg = read_config(args.config) if args.config else {}
+    out = {k: cfg.get(k) for k in SETTINGS}
+    out.update({k: getattr(args, k) for k in SETTINGS if getattr(args, k) is not None})
+    return out, args.containers or cfg.get("containers") or []
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="plan", description="Lint and order a tracker's issues (reads only)")
+    sub = p.add_subparsers(dest="verb", required=True)
+    for verb in ("lint", "next"):
+        s = sub.add_parser(verb)
+        s.add_argument("containers", nargs="*", metavar="container")
+        s.add_argument("--config", help="TOML file with the project's patterns")
+        s.add_argument("--milestone")
+        s.add_argument("--status-prefix")
+        s.add_argument("--area-prefix")
+        s.add_argument("--critical-label")
+        s.add_argument("--person-check", dest="person_check", help="regex for the project's person-check items")
+        s.add_argument("--manual-phrase", help="text that excuses a person check from naming an automation issue")
+        s.add_argument("--today", help=argparse.SUPPRESS)
+    return p
+
+
+def main(argv=None):
+    try:
+        args = build_parser().parse_args(argv)
+        today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+        cfg, containers = settings_from(args)
+        if not containers:
+            raise PlanError("name a container (or set `containers` in the config file)")
+        items = load(containers, cfg["milestone"])
+        if args.verb == "lint":
+            findings = lint(items, today, cfg["status_prefix"], cfg["area_prefix"], cfg["person_check"], cfg["manual_phrase"])
+            out = {"success": True, "clean": not findings, "findings": findings}
+        else:
+            out = {"success": True, **next_up(items, today, cfg["status_prefix"], cfg["critical_label"])}
+        code = 0
+    except (PlanError, ValueError, re.error) as e:
+        out, code = {"success": False, "error": str(e)}, 1
+    print(json.dumps(out, separators=(",", ":")))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
