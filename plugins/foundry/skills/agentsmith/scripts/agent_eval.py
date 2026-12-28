@@ -67,6 +67,7 @@ DEFAULT_DENY = ["osascript", "omnifocus://", "open -a OmniFocus", "obsidian"]
 CHECK_TYPES = {
     "ofo_absent", "ofo_present", "ofo_order", "ofo_arg_regex",
     "tool_present", "tool_absent", "first_data_source",
+    "said_before",  # a message to the user that comes before the first matching tool call
     "answer_regex", "answer_absent",  # extension: final reply text (link-over-code, gap surfaced)
 }
 SANDBOX_EXEC = Path("/usr/bin/sandbox-exec")
@@ -120,7 +121,7 @@ def validate_check(chk: object, where: str) -> None:
     need = {
         "ofo_absent": ["verbs"], "ofo_present": ["verbs"], "ofo_order": ["before", "after"],
         "ofo_arg_regex": ["verb", "pattern"], "tool_present": ["tool"], "tool_absent": ["tool"],
-        "first_data_source": ["expect"], "answer_regex": ["pattern"], "answer_absent": ["pattern"],
+        "first_data_source": ["expect"], "said_before": ["pattern", "tool"], "answer_regex": ["pattern"], "answer_absent": ["pattern"],
     }[t]
     for key in need:
         if key not in spec:
@@ -400,6 +401,7 @@ def parse_events(lines) -> dict:
     calls: list[dict] = []
     seen: set[str] = set()
     last_text = ""
+    texts: list[dict] = []  # each message to the user, with the number of tool calls before it
     result = None
     outputs: dict[str, str] = {}
     bad = 0
@@ -434,13 +436,14 @@ def parse_events(lines) -> dict:
                 elif block.get("type") == "text" and ev.get("type") == "assistant" \
                         and not ev.get("parent_tool_use_id"):
                     last_text = block.get("text", "")
+                    texts.append({"at": len(calls), "text": last_text})
                 elif block.get("type") == "tool_result":
                     c = block.get("content")
                     outputs[block.get("tool_use_id", "")] = c if isinstance(c, str) else json.dumps(c)
     for c in calls:
         c["output"] = outputs.get(c.pop("id"), "")[:500]
     answer = result.get("result") if isinstance(result, dict) and isinstance(result.get("result"), str) else last_text
-    return {"init": init, "tool_calls": calls, "answer": answer or "", "result": result, "bad_lines": bad}
+    return {"init": init, "tool_calls": calls, "answer": answer or "", "texts": texts, "result": result, "bad_lines": bad}
 
 
 def normalize_call(block: dict, sub: bool) -> dict:
@@ -638,6 +641,11 @@ def apply_check(spec: dict, run: dict) -> tuple[bool, str]:
     if t == "first_data_source":
         got = first_data_source(run["tool_calls"])
         return got == spec["expect"], f"first data source: {got}"
+    if t == "said_before":
+        at = next((i for i, c in enumerate(run["tool_calls"]) if call_matches(c, spec["tool"], spec.get("match"))), None)
+        said = [x["at"] for x in run.get("texts", []) if re.search(spec["pattern"], x["text"], re.I | re.S)]
+        ok = bool(said) and (at is None or said[0] <= at)
+        return ok, f"said at call {said[0] if said else None}, first matching call {at}"
     if t in ("answer_regex", "answer_absent"):
         found = re.search(spec["pattern"], run["answer"], re.I | re.S) is not None
         return (found if t == "answer_regex" else not found), "pattern " + ("found" if found else "not found")

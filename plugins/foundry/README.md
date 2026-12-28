@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.9.0 | **agentsmith 1.6.0:** new check type `said_before` in `agent_eval.py`: a message to the user must match before the first matching tool call, so a rule such as "report first, then act" can be tested. |
 | 2.8.1 | marketplace-manager 5.4.1: the multi-plugin troubleshooting example uses generic marketplace and plugin names. |
 | 2.8.0 | **agentsmith 1.5.0:** `agent_eval.py` runs the agent under test in a macOS sandbox: it can't read personal files, write outside its run, reach the keychain, Spotlight, apps or local sockets, or find installed plugins on PATH. The runner tests the sandbox before any case and stops if it leaks. Macs only. |
 | 2.7.1 | skillsmith 6.16.1: remote skill URLs no longer hard-code a GitLab host. github.com still uses `gh`; any other host is GitLab only when `glab auth status --hostname <host>` succeeds, otherwise the error says to run `glab auth login --hostname <host>`. |
@@ -179,6 +180,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.6.0 | 2026-12-28 | - | `agent_eval.py` gains the `said_before` check | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.5.0 | 2026-12-28 | - | `agent_eval.py` confines the agent under test with macOS `sandbox-exec` and proves it before any case | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.3.0 | 2026-12-04 | [#276](https://github.com/totallyGreg/claude-mp/issues/276) | Delegation pointer to the improve-loop scope contract | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-10-18 | [#219](https://github.com/totallyGreg/claude-mp/issues/219) | Warn when a plugin-shipped agent sets `hooks`, `mcpServers` or `permissionMode` (ignored by Claude Code for plugin agents). 1.2.1: calibration table row renamed to `attache (pre-#167)` | 100 | 90 | 100 | 100 | 100 | 98 |

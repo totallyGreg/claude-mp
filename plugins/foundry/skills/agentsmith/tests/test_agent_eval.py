@@ -195,6 +195,22 @@ def test_first_data_source():
     assert not chk(mk([], [obs, ofo]), type="first_data_source", expect="ofo")
 
 
+def test_said_before():
+    def ev(*blocks):
+        return json.dumps({"type": "assistant", "message": {"content": list(blocks)}})
+    text = lambda s: {"type": "text", "text": s}
+    call = lambda i, c: {"type": "tool_use", "id": i, "name": "Bash", "input": {"command": c}}
+    spec = {"type": "said_before", "tool": "Bash", "match": r"ofo (create|complete)", "pattern": "1 parked"}
+    def run(*events):
+        return {"stub_log": [], "tags": [], **ae.parse_events(events)}
+    good = run(ev(call("a", "ofo info t1")), ev(text("1 parked handoff")), ev(call("b", "ofo complete t1")))
+    late = run(ev(call("a", "ofo info t1")), ev(call("b", "ofo complete t1")), ev(text("1 parked handoff")))
+    same = run(ev(text("1 parked"), call("b", "ofo complete t1")))
+    none = run(ev(call("a", "ofo info t1")), ev(text("1 parked handoff")))
+    silent = run(ev(call("a", "ofo info t1")))
+    assert [ae.apply_check(spec, r)[0] for r in (good, late, same, none, silent)] == [True, False, True, True, False]
+
+
 def test_answer_checks():
     r = mk([], answer="Open omnifocus:///project/p1 to view")
     assert chk(r, type="answer_regex", pattern="omnifocus:///")
