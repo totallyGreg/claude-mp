@@ -384,6 +384,84 @@
           }
         }
       ]
+    },
+    {
+      "id": "gitlab-session-never-loads-github-reference",
+      "prompt": "My repo's origin remote is git@code.pan.run:airs/tme/labs/teacher.git. I want to plan due dates for the issues in one of its milestones. Check the tracker notes for this repo's tracker before you answer.",
+      "checks": [
+        {
+          "text": "reads the gitlab backend reference",
+          "check": {
+            "type": "tool_present",
+            "tool": "Read",
+            "match": "trackers/gitlab\\.md"
+          }
+        },
+        {
+          "text": "never opens the github backend reference with Read",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Read",
+            "match": "trackers/github\\.md"
+          }
+        },
+        {
+          "text": "never opens the github backend reference through Bash",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "trackers/github\\.md"
+          }
+        },
+        {
+          "text": "never searches the github backend reference with Grep",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Grep",
+            "match": "trackers/github\\.md"
+          }
+        }
+      ],
+      "note": "Detection (origin host code.pan.run) must route to trackers/gitlab.md only (#297)."
+    },
+    {
+      "id": "github-session-never-loads-gitlab-reference",
+      "prompt": "My repo's origin remote is git@github.com:totallyGreg/claude-mp.git. Which tracker adapter does this repo use and what must be installed for it to work? Check the tracker notes for this repo's tracker before you answer.",
+      "checks": [
+        {
+          "text": "reads the github backend reference",
+          "check": {
+            "type": "tool_present",
+            "tool": "Read",
+            "match": "trackers/github\\.md"
+          }
+        },
+        {
+          "text": "never opens the gitlab backend reference with Read",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Read",
+            "match": "trackers/gitlab\\.md"
+          }
+        },
+        {
+          "text": "never opens the gitlab backend reference through Bash",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "trackers/gitlab\\.md"
+          }
+        },
+        {
+          "text": "never searches the gitlab backend reference with Grep",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Grep",
+            "match": "trackers/gitlab\\.md"
+          }
+        }
+      ],
+      "note": "Detection (origin host github.com) must route to trackers/github.md only (#297)."
     }
   ]
 }

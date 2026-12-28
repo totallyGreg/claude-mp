@@ -17,7 +17,6 @@ Attache does that with `ofo update --note-append`.
 
 - Container: `github:owner/repo`
 - Item: `github:owner/repo#123`
-- A GitHub issue or PR URL is also accepted and normalized.
 - Prefixes: `github`, `gitlab`, `asana`.
 - No prefix: `owner/repo#123`, `owner/repo` or `#123` takes its tracker from the repo you are in (below);
   `#123` also takes the container from the `origin` remote.
@@ -67,13 +66,16 @@ An OmniFocus project names its tracker with a note line: `Tracker: github:owner/
 it to pick the container for `trk list`/`capture`. A task links its item with the `noteLine` from
 `trk link`.
 
-## Adapter status
+## Backend references
 
-| Tracker | Status | Needs |
+Read **only** the file for the repo's tracker (`trk detect`, or the ref's prefix). A session for one
+backend never needs the other's file.
+
+| Tracker | Reference | Status |
 |---|---|---|
-| github | working | `gh` authenticated (`gh auth status`) |
-| gitlab | stub (`gitlab adapter not implemented yet`) | `glab` installed and authenticated |
-| asana | stub (`asana adapter not implemented yet`) | `$ASANA_TOKEN`; REST calls need the sandbox-off curl path described in `cross-tool.md` |
+| github | [`trackers/github.md`](trackers/github.md) | working |
+| gitlab | [`trackers/gitlab.md`](trackers/gitlab.md) | stub until #302 |
+| asana | none yet; REST calls need the sandbox-off curl path in `cross-tool.md` | stub (`asana adapter not implemented yet`); needs `$ASANA_TOKEN` |
 
 ## Adding an adapter
 
@@ -82,4 +84,4 @@ it to pick the container for `trk list`/`capture`. A task links its item with th
    command for `--dry-run`).
 2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
 3. Call external tools with `subprocess` and an argument list, never `shell=True`.
-4. Add tests to `tests/test_trk.py` (mock `run`), update the status table, then bump the plugin version.
+4. Add tests to `tests/test_trk.py` (mock `run`), add `trackers/<tracker>.md` and its row in the table above, then bump the plugin version.

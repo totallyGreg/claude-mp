@@ -244,7 +244,7 @@ The user's standing patterns (`${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rule
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; at round end say for each whether to keep, merge or abandon it |
 | Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
-| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md`; capture/complete are visible to others: ask first |
+| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk detect` names the repo's tracker; read the contract `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` and then **only** `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers/<tracker>.md` for that tracker (never the other backend's); capture/complete are visible to others: ask first |
 | Asana (until its trk adapter ships) | asana-workspace-manager | `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md`, `trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference picks the tier; `fm` first for small structured output |
 
