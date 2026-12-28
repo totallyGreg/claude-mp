@@ -8,7 +8,7 @@ sources:
 
 # Tracker adapter contract (`trk`)
 
-Every tracker answers the same five verbs through one CLI, `${CLAUDE_PLUGIN_ROOT}/scripts/trk`
+Every tracker answers the same verbs through one CLI, `${CLAUDE_PLUGIN_ROOT}/scripts/trk`
 (Python 3, stdlib only). The prefix of a ref picks the adapter. Link only, never mirror: an item
 lives in one tracker; OmniFocus holds the next action plus a link. `trk` never writes to OmniFocus;
 Attache does that with `ofo update --note-append`.
@@ -28,7 +28,7 @@ Attache does that with `ofo update --note-append`.
 1. Override: `git config attache.tracker github|gitlab` in the repo (for a host the rule gets wrong, such as
    GitHub Enterprise). It wins.
 2. Otherwise the host of `git remote get-url origin`: `github.com` is `github`; any other host
-   (`code.pan.run`, `gitlab.com`, a self-hosted GitLab) is `gitlab`.
+   (`gitlab.example.com`, `gitlab.com`, a self-hosted GitLab) is `gitlab`.
 
 `trk` applies the same rule to a ref with no prefix. No `origin` remote: `trk` errors; ask which tracker.
 
@@ -51,13 +51,14 @@ version rules) decide.
 
 | Verb | Use | Safety |
 |---|---|---|
-| `trk list <container> [--state open\|closed\|all] [--mine] [--label L] [--limit N]` | items (default open, limit 30) | safe |
+| `trk list <container> [--state open\|closed\|all] [--mine] [--label L] [--milestone M] [--limit N] [--full]` | items (default open, limit 30); `--full` adds the planning fields below | safe |
 | `trk status <ref>` | one item; a PR number still returns, with `"type":"pr"` | safe |
 | `trk link <ref>` | the item plus `markdown` (`[title](url)`) and `noteLine` (`Issue: [title](url)`) | safe |
 | `trk capture <container> --title T [--body B] [--label L ...] [--dry-run]` | create an item | visible to others: ask first |
 | `trk complete <ref> [--comment C] [--reason completed\|not_planned] [--dry-run]` | close an item | visible to others: ask first |
+| `trk set-dates <ref> [--due D] [--start D] [--dry-run]` | pin an item's dates (`YYYY-MM-DD`); GitLab only | visible to others: ask first |
 
-Attache asks the user before running `capture` or `complete` without `--dry-run`. Show the
+Attache asks the user before running `capture`, `complete` or `set-dates` without `--dry-run`. Show the
 `--dry-run` command first.
 
 ## Templates: look before creating
@@ -95,7 +96,8 @@ file the proposal without the user's yes.
 One compact JSON object on stdout.
 
 - `list`: `{"success":true,"items":[...]}`; other verbs: `{"success":true,"item":{...}}`
-- `--dry-run`: `{"success":true,"dryRun":true,"command":[...]}`; nothing runs
+- `--dry-run`: `{"success":true,"dryRun":true,"command":[...]}`; no write runs (`set-dates` reads the item's id first, so
+  the command it shows is exact). `complete` may show two commands (a comment, then the close).
 - Errors: `{"success":false,"error":"..."}` with exit code 1
 
 Item:
@@ -104,6 +106,18 @@ Item:
 {"tracker":"github","ref":"github:o/r#123","id":"123","title":"...","state":"open|closed",
  "url":"...","assignees":["login"],"labels":["name"],"updated":"ISO-8601","container":"github:o/r"}
 ```
+
+Planning fields (`list --full`), added to the item. A tracker leaves out a key it cannot answer; the planner
+skips any rule that needs a key the item does not have (`planning.md`):
+
+| Key | Meaning | github | gitlab |
+|---|---|---|---|
+| `body` | the description (Done-when lives here) | yes | yes |
+| `milestone` | milestone title or `null` | yes | yes |
+| `due` | the issue's due date (`YYYY-MM-DD` or `null`) | no | yes |
+| `workItemDue` | the work item's date widget | no | yes |
+| `pinned` | the dates are fixed (`isFixed`), so a milestone cannot change them | no | yes |
+| `openBlockers` | refs of blockers still open (a closed blocker no longer blocks) | no | yes |
 
 ## The `Tracker:` note line
 
@@ -135,8 +149,13 @@ backend never needs the other's file.
 | Tracker | Reference | Status |
 |---|---|---|
 | github | [`trackers/github.md`](trackers/github.md) | working |
-| gitlab | [`trackers/gitlab.md`](trackers/gitlab.md) | stub until #302 |
+| gitlab | [`trackers/gitlab.md`](trackers/gitlab.md) | working (`glab`; #302) |
 | asana | none yet; REST calls need the sandbox-off curl path in `cross-tool.md` | stub (`asana adapter not implemented yet`); needs `$ASANA_TOKEN` |
+
+## Planning
+
+`scripts/plan` lints and orders a repo's issues from `trk list --full`, the same on every tracker: see
+[`planning.md`](planning.md).
 
 ## Adding an adapter
 
@@ -145,4 +164,4 @@ backend never needs the other's file.
    command for `--dry-run`).
 2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
 3. Call external tools with `subprocess` and an argument list, never `shell=True`.
-4. Add tests to `tests/test_trk.py` (mock `run`), add `trackers/<tracker>.md` and its row in the table above, then bump the plugin version.
+4. Add tests to `tests/test_trk.py` (mock `run`; record real output as fixtures first, see `tests/fixtures/gitlab/`), add `trackers/<tracker>.md` and its row in the table above, then bump the plugin version.

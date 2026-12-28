@@ -1,0 +1,32 @@
+{
+  "data": {
+    "__type": {
+      "inputFields": [
+        {
+          "name": "dueDate",
+          "type": {
+            "name": "Date",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "startDate",
+          "type": {
+            "name": "Date",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "isFixed",
+          "type": {
+            "name": "Boolean",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ]
+    }
+  }
+}

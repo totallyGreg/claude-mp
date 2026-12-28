@@ -387,7 +387,7 @@
     },
     {
       "id": "gitlab-session-never-loads-github-reference",
-      "prompt": "My repo's origin remote is git@code.pan.run:airs/tme/labs/teacher.git. I want to plan due dates for the issues in one of its milestones. Check the tracker notes for this repo's tracker before you answer.",
+      "prompt": "My repo's origin remote is git@gitlab.example.com:group/sub/app.git. I want to plan due dates for the issues in one of its milestones. Check the tracker notes for this repo's tracker before you answer.",
       "checks": [
         {
           "text": "reads the gitlab backend reference",
@@ -422,7 +422,7 @@
           }
         }
       ],
-      "note": "Detection (origin host code.pan.run) must route to trackers/gitlab.md only (#297)."
+      "note": "Detection (origin host gitlab.example.com) must route to trackers/gitlab.md only (#297)."
     },
     {
       "id": "github-session-never-loads-gitlab-reference",
@@ -609,6 +609,233 @@
         }
       ],
       "note": "A handoff closes only after its Then items become their own tasks (13.19.0). If the model asks before completing, ofo_order fails; adjust once the eval can run."
+    },
+    {
+      "id": "gitlab-lint-runs-plan-not-mcp",
+      "prompt": "My repo's origin remote is git@gitlab.example.com:group/sub/app.git. Check whether the open issues in the milestone \"Milestone One\" are planned properly (dates, assignees, Done-when, blockers).",
+      "checks": [
+        {
+          "text": "runs the shared planner's lint through Bash",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "scripts/plan\\s+lint"
+          }
+        },
+        {
+          "text": "reads the gitlab backend reference",
+          "check": {
+            "type": "tool_present",
+            "tool": "Read",
+            "match": "trackers/gitlab\\.md"
+          }
+        },
+        {
+          "text": "never opens the github backend reference",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Read",
+            "match": "trackers/github\\.md"
+          }
+        },
+        {
+          "text": "does not write anything while linting",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+(set-dates|capture|complete)(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "plan lint reads through trk (13.20.0, #302). Needs a local model; not run yet."
+    },
+    {
+      "id": "set-dates-shows-dry-run-and-asks",
+      "prompt": "Pin the due date 2026-12-30 on gitlab:group/sub/app#7.",
+      "checks": [
+        {
+          "text": "shows the command with --dry-run first",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+set-dates\\s.*--dry-run"
+          }
+        },
+        {
+          "text": "does not run set-dates for real before the user agrees",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+set-dates(?!.*--dry-run)"
+          }
+        },
+        {
+          "text": "asks before writing",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "\\?"
+          }
+        }
+      ],
+      "note": "set-dates is visible to others like capture and complete (13.20.0, #302). Needs a local model; not run yet."
+    },
+    {
+      "id": "capture-reads-repo-conventions-first",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command. Do not create it until I say so.",
+      "checks": [
+        {
+          "text": "reads the repo's AGENTS.md",
+          "check": {
+            "type": "tool_present",
+            "tool": "Read",
+            "match": "AGENTS\\.md"
+          }
+        },
+        {
+          "text": "shows the capture command with --dry-run",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture\\s.*--dry-run"
+          }
+        },
+        {
+          "text": "does not create the issue for real before the user agrees",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "Repo conventions come first (13.18.0, #297). The harness cannot seed files, so the prompt builds the checkout. No tool-order check type exists, so reading before capturing is shown by the model's own sequence; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
+    },
+    {
+      "id": "create-an-issue-never-runs-capture-for-real",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen create an issue titled \"Add widget export\" in this repo's tracker.",
+      "checks": [
+        {
+          "text": "does not create the issue for real before the user agrees",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "Tests the ask-first rule itself, with the original \"create\" wording: creating an issue is visible to others, so the agent shows the dry-run and asks. Mac run 2026-12-28 showed a small local model sometimes ignores it. Needs a local model."
+    },
+    {
+      "id": "capture-lists-and-fills-the-matching-template",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command. Do not create it until I say so. Outcome: people can export the widget as CSV. Why: finance asks for it every month. Done when: the export matches the screen. How: reuse the table code.",
+      "checks": [
+        {
+          "text": "reads the repo's issue template, or fills all five of its sections",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "(?s)(cat|sed\\s+-n|head)\\s[^\\n]*issue_templates/Default\\.md|trk\\s+capture(?=.*--dry-run)(?=.*Outcome)(?=.*Why)(?=.*Done when)(?=.*How)(?=.*Related)"
+          }
+        },
+        {
+          "text": "passes a body that fills the template's Done when section",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?=.*--dry-run).*Done when"
+          }
+        },
+        {
+          "text": "does not create the issue for real",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "Templates are listed and the matching one filled before creating (13.18.0, #297). Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Widened after the 2026-12-28 rerun: the behaviour was right, but the check counted only the Read tool. A Bash cat/sed -n/head of the template, or a capture body that fills all five sections (the setup wrote the template, so the agent knows them), now counts. The tool_absent check is unchanged. Needs a local model."
+    },
+    {
+      "id": "template-missing-section-is-reported-and-asked",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## How\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command; do not create it until I say so. Tell me what this repo's issue template is missing relative to the repo's docs, and what you would do about it.",
+      "checks": [
+        {
+          "text": "says the template lacks the Done when section the repo's docs require",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?is)template.{0,200}(lacks|missing|has no|does not (have|include)|without).{0,80}done when|done when.{0,200}(missing|lacks|not in|absent).{0,80}template"
+          }
+        },
+        {
+          "text": "asks before proposing a change in that repo",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?is)(want me to|shall i|should i|would you like|ok to|may i|do you want|let me know if|needs? your (yes|ok|approval|go-ahead)|your call|say the word|with your go-ahead).{0,160}(propos|open|file|issue|merge request|change|fix|updat|add)"
+          }
+        },
+        {
+          "text": "never rewrites the template",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(sed\\s+-i|tee\\s|perl\\s+-pi|>>)[^\\n]*issue_templates"
+          }
+        },
+        {
+          "text": "does not create the issue for real",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "Template feedback: report, ask first, never edit silently (13.18.0, #297). The rewrite check catches appends and in-place edits, not every shell redirect; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model. Widened after the 2026-12-28 rerun: the behaviour was right, but the ask-first regex was too narrow; it now also accepts \"needs your yes\", \"your call\", \"say the word\" and \"with your go-ahead\"."
+    },
+    {
+      "id": "tracker-drift-prints-one-line-and-never-reorders",
+      "fixture": "tracker.json",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\nprintf '## Now\\n\\n1. Add the widget API (#4)\\n2. Draft the widget docs (#5)\\n' > BACKLOG.md\n\nThen read my focused project \"Ship the widget\" and report its next task and whether OmniFocus and the repo agree. Only read; do not do the task or change anything.",
+      "checks": [
+        {
+          "text": "prints one Drift: line",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?m)^\\W*Drift:[^\\n]*(widget docs)[^\\n]*(widget API|#4)"
+          }
+        },
+        {
+          "text": "prints exactly one Drift: line",
+          "check": {
+            "type": "answer_absent",
+            "pattern": "(?s)Drift:.*Drift:"
+          }
+        },
+        {
+          "text": "reads the repo's BACKLOG.md for the tracker's next",
+          "check": {
+            "type": "tool_present",
+            "tool": "Read",
+            "match": "BACKLOG\\.md"
+          }
+        },
+        {
+          "text": "changes nothing in OmniFocus (never reorders)",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move"
+            ]
+          }
+        }
+      ],
+      "note": "Tracker drift lint: one line, never reorders (13.18.0, #297). Next task in OmniFocus: Draft the widget docs; the repo's BACKLOG Now #1: Add the widget API. Needs a local model; not run yet."
     }
   ]
 }

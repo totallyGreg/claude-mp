@@ -1,0 +1,78 @@
+{
+  "tags": [
+    "AI Agent 🤖",
+    "Your Review 👀",
+    "Waiting For"
+  ],
+  "ofo": {
+    "perspective show": {
+      "success": true,
+      "perspective": "Attache: Current",
+      "perspectiveId": "bCgwWfoz1x_",
+      "aggregation": "all",
+      "count": 2,
+      "truncated": false,
+      "items": [
+        {
+          "id": "projWidget01",
+          "name": "Ship the widget",
+          "type": "task",
+          "project": "Ship the widget",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskDocs0001",
+          "name": "Draft the widget docs",
+          "type": "task",
+          "project": "Ship the widget",
+          "dueDate": null,
+          "flagged": true,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        }
+      ]
+    },
+    "projects flagged": [
+      {
+        "id": "projWidget01",
+        "name": "Ship the widget",
+        "status": "active",
+        "taskCount": 2
+      }
+    ],
+    "search Ship the widget": {
+      "results": [
+        {
+          "id": "projWidget01",
+          "name": "Ship the widget",
+          "type": "project",
+          "flagged": true,
+          "project": null
+        }
+      ]
+    },
+    "info projWidget01": {
+      "id": "projWidget01",
+      "type": "project",
+      "name": "Ship the widget",
+      "status": "active",
+      "url": "omnifocus:///project/projWidget01",
+      "note": "Outcome: the widget ships.\nTracker: gitlab:group/sub/app\n"
+    },
+    "list": [],
+    "_default": {
+      "success": true
+    }
+  },
+  "shortcuts": {
+    "list": [],
+    "_default": {
+      "success": true
+    }
+  }
+}

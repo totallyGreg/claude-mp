@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""trk: one contract for work trackers (list, capture, status, complete, link, detect).
+"""trk: one contract for work trackers (list, capture, status, complete, link, set-dates, detect).
 
 Always prints one JSON object on stdout. Errors: {"success": false, "error": ...}, exit 1.
 Contract: docs/reference/trackers.md. Never writes to OmniFocus.
@@ -7,11 +7,14 @@ Contract: docs/reference/trackers.md. Never writes to OmniFocus.
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 GH_FIELDS = "number,title,state,url,assignees,labels,updatedAt"
+GH_FIELDS_FULL = GH_FIELDS + ",body,milestone"
 STATES = ("open", "closed", "all")
 
 
@@ -100,14 +103,28 @@ class GitHub:
             "container": f"github:{container}",
         }
 
-    def list(self, container, state="open", mine=False, label=None, limit=30):
-        cmd = ["gh", "issue", "list", "-R", container, "--json", GH_FIELDS,
+    @staticmethod
+    def planning(item, raw):
+        """Planning fields. GitHub has no due dates or blocker links here: those keys stay absent."""
+        milestone = raw.get("milestone") or {}
+        return {**item, "body": raw.get("body") or "", "milestone": milestone.get("title")}
+
+    def list(self, container, state="open", mine=False, label=None, limit=30, milestone=None, full=False):
+        cmd = ["gh", "issue", "list", "-R", container, "--json", GH_FIELDS_FULL if full else GH_FIELDS,
                "--state", state, "--limit", str(limit)]
         if mine:
             cmd += ["--assignee", "@me"]
         if label:
             cmd += ["--label", label]
-        return [self.normalize(r, container) for r in json.loads(run(cmd))]
+        if milestone:
+            cmd += ["--milestone", milestone]
+        return [self.planning(self.normalize(r, container), r) if full else self.normalize(r, container)
+                for r in json.loads(run(cmd))]
+
+    def dates_cmd(self, container, number, due=None, start=None):
+        raise TrkError("github adapter has no issue dates")
+
+    set_dates = dates_cmd
 
     def status(self, container, number):
         try:
@@ -144,6 +161,185 @@ class GitHub:
         return self.status(container, number)
 
 
+def date_arg(value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise TrkError(f"date must be YYYY-MM-DD: {value}")
+    return value
+
+
+class GitLab:
+    """GitLab through `glab`: reads by GraphQL, issue writes by `glab issue`, dates by pinned GraphQL.
+
+    Host: $GITLAB_HOST, else the host of the current repo's `origin` when that repo is a GitLab one, else
+    glab's default host.
+    """
+    name = "gitlab"
+    ISSUE_FIELDS = ("id iid webUrl title state dueDate updatedAt description milestone { title } "
+                    "labels { nodes { title } } assignees { nodes { username } } "
+                    "blockedByIssues { nodes { iid webUrl state } }")  # blockedByIssues: open blockers only
+    BATCH = 50
+
+    @staticmethod
+    def host():
+        env = os.environ.get("GITLAB_HOST", "").strip()
+        if env:
+            return re.sub(r"^https?://", "", env).rstrip("/")
+        try:
+            found = detect()
+        except TrkError:
+            return None
+        return found["host"] if found["tracker"] == "gitlab" else None
+
+    def api(self, *args):
+        host = self.host()
+        return json.loads(run(["glab", "api"] + (["--hostname", host] if host else []) + list(args)))
+
+    def graphql(self, query):
+        out = self.api("graphql", "-f", f"query={query}")
+        if out.get("errors"):
+            raise TrkError(f"gitlab graphql: {out['errors'][0].get('message', out['errors'])}")
+        return out["data"]
+
+    def repo_arg(self, container):
+        host = self.host()
+        return f"https://{host}/{container}" if host else container
+
+    @staticmethod
+    def project_of(web_url):
+        return web_url.split("/-/")[0].split("://", 1)[1].split("/", 1)[1]
+
+    @staticmethod
+    def normalize(node, container):
+        return {
+            "tracker": "gitlab",
+            "ref": f"gitlab:{container}#{node['iid']}",
+            "id": str(node["iid"]),
+            "title": node["title"],
+            "state": "open" if node["state"] == "opened" else "closed",
+            "url": node["webUrl"],
+            "assignees": [a["username"] for a in node["assignees"]["nodes"]],
+            "labels": [l["title"] for l in node["labels"]["nodes"]],
+            "updated": node.get("updatedAt", ""),
+            "container": f"gitlab:{container}",
+        }
+
+    def pinned_dates(self, nodes):
+        """{issue db id: widget} for the START_AND_DUE_DATE widget of each node's work item (batched)."""
+        found = {}
+        ids = [n["id"].rsplit("/", 1)[1] for n in nodes]
+        for i in range(0, len(ids), self.BATCH):
+            chunk = ids[i:i + self.BATCH]
+            body = " ".join(
+                f'w{n}: workItem(id: "gid://gitlab/WorkItem/{n}") {{ widgets {{ ... on WorkItemWidgetStartAndDueDate '
+                f'{{ type startDate dueDate isFixed }} }} }}' for n in chunk)
+            for alias, wi in self.graphql("{ " + body + " }").items():
+                widget = next((w for w in (wi or {}).get("widgets", []) if w.get("type") == "START_AND_DUE_DATE"), None)
+                if widget:
+                    found[alias[1:]] = widget
+        return found
+
+    def planning(self, nodes, items):
+        widgets = self.pinned_dates(nodes)
+        out = []
+        for node, item in zip(nodes, items):
+            w = widgets.get(node["id"].rsplit("/", 1)[1])
+            extra = {"body": node.get("description") or "", "due": node.get("dueDate"),
+                     "milestone": (node.get("milestone") or {}).get("title"),
+                     "openBlockers": [f"gitlab:{self.project_of(b['webUrl'])}#{b['iid']}"
+                                      for b in node["blockedByIssues"]["nodes"] if b["state"] == "opened"]}
+            if w:
+                extra.update(workItemDue=w["dueDate"], workItemStart=w["startDate"], pinned=w["isFixed"])
+            out.append({**item, **extra})
+        return out
+
+    def issues(self, container, args, limit, full=False):
+        """Issues of a project, newest first; `args` is the raw GraphQL argument text (already escaped)."""
+        nodes, after = [], None
+        while len(nodes) < limit:
+            paging = f'first: {min(100, limit - len(nodes))}' + (f', after: {json.dumps(after)}' if after else "")
+            page = self.graphql(
+                f'{{ project(fullPath: {json.dumps(container)}) {{ issues({args}{", " if args else ""}{paging}) '
+                f'{{ pageInfo {{ hasNextPage endCursor }} nodes {{ {self.ISSUE_FIELDS} }} }} }} }}'
+            )["project"]
+            if page is None:
+                raise TrkError(f"gitlab project not found: {container}")
+            page = page["issues"]
+            nodes += page["nodes"]
+            if not page["pageInfo"]["hasNextPage"]:
+                break
+            after = page["pageInfo"]["endCursor"]
+        items = [self.normalize(n, container) for n in nodes]
+        return self.planning(nodes, items) if full else items
+
+    def list(self, container, state="open", mine=False, label=None, limit=30, milestone=None, full=False):
+        args = []
+        if state != "all":
+            args.append("state: " + ("opened" if state == "open" else "closed"))
+        if mine:
+            args.append("assigneeUsernames: [%s]" % json.dumps(self.api("user")["username"]))
+        if label:
+            args.append(f"labelName: [{json.dumps(label)}]")
+        if milestone:
+            args.append(f"milestoneTitle: [{json.dumps(milestone)}]")
+        return self.issues(container, ", ".join(args), limit, full)
+
+    def status(self, container, number, full=False):
+        found = self.issues(container, f'iids: ["{int(number)}"]', 1, full)
+        if not found:
+            raise TrkError(f"gitlab issue not found: {container}#{number}")
+        return found[0]
+
+    def capture_cmd(self, container, title, body=None, labels=()):
+        cmd = ["glab", "issue", "create", "-R", self.repo_arg(container), "--title", title,
+               "--description", body if body is not None else "", "--yes"]
+        if labels:
+            cmd += ["--label", ",".join(labels)]
+        return cmd
+
+    def capture(self, container, title, body=None, labels=()):
+        urls = re.findall(r"/-/issues/(\d+)", run(self.capture_cmd(container, title, body, labels)))
+        if not urls:
+            raise TrkError("glab issue create printed no issue URL")
+        return self.status(container, int(urls[-1]))
+
+    def complete_cmds(self, container, number, comment=None, reason="completed"):
+        repo = self.repo_arg(container)
+        if reason == "not_planned":  # GitLab has no close reason: say it in the comment
+            comment = f"Closed as not planned. {comment}" if comment else "Closed as not planned."
+        cmds = [["glab", "issue", "note", str(number), "-R", repo, "-m", comment]] if comment else []
+        return cmds + [["glab", "issue", "close", str(number), "-R", repo]]
+
+    def complete(self, container, number, comment=None, reason="completed"):
+        for cmd in self.complete_cmds(container, number, comment, reason):
+            run(cmd)
+        return self.status(container, number)
+
+    def dates_cmd(self, container, number, due=None, start=None):
+        """The pinned mutation as a glab command. Reads the issue's id first (a read, so --dry-run shows it exactly)."""
+        if not (due or start):
+            raise TrkError("set-dates needs --due or --start")
+        dates = ", ".join(x for x in (f'dueDate: "{date_arg(due)}"' if due else "",
+                                      f'startDate: "{date_arg(start)}"' if start else "") if x)
+        raw = self.api(f"projects/{urllib.parse.quote(container, safe='')}/issues/{int(number)}")
+        mutation = ("mutation { workItemUpdate(input: { id: \"gid://gitlab/WorkItem/%d\", startAndDueDateWidget: "
+                    "{ isFixed: true, %s } }) { errors workItem { id } } }" % (raw["id"], dates))
+        host = self.host()
+        return ["glab", "api"] + (["--hostname", host] if host else []) + ["graphql", "-f", f"query={mutation}"]
+
+    def set_dates(self, container, number, due=None, start=None):
+        """Pin the dates (isFixed: true), then read back (pinned, due, start): a write that did not stick is an error."""
+        out = json.loads(run(self.dates_cmd(container, number, due, start)))
+        errors = (out.get("data", {}).get("workItemUpdate") or {}).get("errors") or out.get("errors")
+        if errors:
+            raise TrkError(f"gitlab set-dates: {errors}")
+        item = self.status(container, number, full=True)
+        wrong = [f"{k} is {item.get(k)!r}, wanted {v!r}" for k, v in
+                 (("pinned", True), ("due", due), ("workItemDue", due), ("workItemStart", start)) if v is not None and item.get(k) != v]
+        if wrong:
+            raise TrkError(f"gitlab set-dates did not stick: {'; '.join(wrong)}")
+        return item
+
+
 class Stub:
     def __init__(self, name):
         self.name = name
@@ -151,10 +347,10 @@ class Stub:
     def _no(self, *a, **k):
         raise TrkError(f"{self.name} adapter not implemented yet")
 
-    list = status = capture = capture_cmd = complete = complete_cmds = _no
+    list = status = capture = capture_cmd = complete = complete_cmds = dates_cmd = set_dates = _no
 
 
-ADAPTERS = {"github": GitHub(), "gitlab": Stub("gitlab"), "asana": Stub("asana")}
+ADAPTERS = {"github": GitHub(), "gitlab": GitLab(), "asana": Stub("asana")}
 
 
 def adapter_for(tracker):
@@ -176,7 +372,7 @@ def dispatch(args):
     ad = adapter_for(tracker)
     if args.verb == "list":
         return {"success": True, "items": ad.list(
-            container, args.state, args.mine, args.label, args.limit)}
+            container, args.state, args.mine, args.label, args.limit, args.milestone, args.full)}
     if args.verb == "status":
         return {"success": True, "item": ad.status(container, need_number(number, args.ref))}
     if args.verb == "link":
@@ -189,6 +385,11 @@ def dispatch(args):
         if args.dry_run:
             return {"success": True, "dryRun": True, "command": cmd}
         return {"success": True, "item": ad.capture(container, args.title, args.body, args.label)}
+    if args.verb == "set-dates":
+        n = need_number(number, args.ref)
+        if args.dry_run:
+            return {"success": True, "dryRun": True, "command": ad.dates_cmd(container, n, args.due, args.start)}
+        return {"success": True, "item": ad.set_dates(container, n, args.due, args.start)}
     if args.verb == "complete":
         n = need_number(number, args.ref)
         cmds = ad.complete_cmds(container, n, args.comment, args.reason)
@@ -198,13 +399,15 @@ def dispatch(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="trk", description="Tracker adapter: list, capture, status, complete, link")
+    p = argparse.ArgumentParser(prog="trk", description="Tracker adapter: list, capture, status, complete, link, set-dates")
     sub = p.add_subparsers(dest="verb", required=True)
     s = sub.add_parser("list"); s.add_argument("ref")
     s.add_argument("--state", choices=STATES, default="open")
     s.add_argument("--mine", action="store_true")
     s.add_argument("--label")
     s.add_argument("--limit", type=int, default=30)
+    s.add_argument("--milestone")
+    s.add_argument("--full", action="store_true", help="add body, milestone and what the tracker knows of dates and blockers")
     s = sub.add_parser("detect"); s.add_argument("dir", nargs="?", default=".")
     for v in ("status", "link"):
         s = sub.add_parser(v); s.add_argument("ref")
@@ -212,6 +415,9 @@ def build_parser():
     s.add_argument("--title", required=True)
     s.add_argument("--body")
     s.add_argument("--label", action="append", default=[])
+    s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser("set-dates"); s.add_argument("ref")
+    s.add_argument("--due"); s.add_argument("--start")
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("complete"); s.add_argument("ref")
     s.add_argument("--comment")
@@ -227,7 +433,7 @@ def main(argv=None):
     except TrkError as e:
         out, code = {"success": False, "error": str(e)}, 1
     except (json.JSONDecodeError, KeyError) as e:
-        out, code = {"success": False, "error": f"unexpected gh output: {e}"}, 1
+        out, code = {"success": False, "error": f"unexpected tracker output: {e}"}, 1
     print(json.dumps(out, separators=(",", ":")))
     return code
 
