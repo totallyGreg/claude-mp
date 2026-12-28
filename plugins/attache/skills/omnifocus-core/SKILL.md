@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.12.0
+  version: 11.14.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -35,6 +35,7 @@ The `ofo` CLI executes Omni Automation scripts directly inside OmniFocus via scr
 ```bash
 scripts/ofo info <id-or-omnifocus-url>       # Task/project details
 scripts/ofo complete <id-or-omnifocus-url>   # Mark task complete
+scripts/ofo complete <id> --await ["NAME"]     # Complete it and leave a linked follow-up tagged @waiting in the same project
 scripts/ofo drop <id-or-omnifocus-url>       # Drop single occurrence (recurrence continues)
 scripts/ofo drop <id-or-omnifocus-url> --all # Drop all occurrences (stops repeating)
 # drop refuses to end the last action of a project that completes with its last action; --force overrides
@@ -46,7 +47,7 @@ scripts/ofo update <id> --sequential                 # Make children run sequent
 scripts/ofo update <id> --parallel                   # Make children run in parallel
 scripts/ofo update <id> --note "text"                # Replace task note entirely
 scripts/ofo update <id> --note-append "text"         # Append text to existing note
-                                             # Notes in the task template (Outcome:, State:, …) are written as rich text:
+                                             # Notes in the task template (Outcome:, Now:, …) are written as rich text:
                                              # bold labels, a blank line between fields, URLs as links (needs plug-in 2.43.0+,
                                              # OmniFocus 4.8.11+). --plain-note opts out (create, update, project update).
 scripts/ofo update <id> --project "Project Name"     # Move task to a project

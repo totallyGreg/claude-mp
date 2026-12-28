@@ -26,7 +26,7 @@ This file is the **design-principles + gotchas** layer those don't cover.
 | `monthlyReview` | Horizon 2 (Areas of Focus) — per-area coaching | Yes | Hard (needs `inferredType === 'area'` folders) |
 | `horizonsReview` | Horizons 3-5 (Goals / Vision / Purpose) — quarterly reflection | Optional | No |
 | `processInbox` | Clarify-phase per-item walk (drop / complete / defer / project / clarify) | No | No |
-| `analyzeSelected` (Clarify Tasks) | Per-task AI rewrite suggestions with apply-path | Yes | **Should but doesn't** — see #186 tag-categorization bullet |
+| `analyzeSelected` (Clarify Tasks) | Asks for the shared fields a task's note is missing (`docs/reference/note-template.md`), with drafts to edit; can add steps | Optional (drafts and steps only) | Optional (role tags to leave off new steps) |
 | `analyzeHierarchy` (Project Health) | Folder/project insights with bottleneck-flag apply-path | Yes | No |
 | `quickOrganize` | Per-item bucket picker (Skip / Active / Waiting / Someday / Drop) | No | Hard (waitingTag / somedayTag / contexts) |
 | `completedSummary` (Wins Report) | Period completions + capture follow-up tasks | No | No |
@@ -50,9 +50,7 @@ Automated actions that suggest or apply tags, categories, or contexts MUST sourc
 - AI prompts: include the user's tag list verbatim with explicit instruction to choose from it. Set `isOptional: true` on the schema field so the model can return an empty list when nothing fits, rather than confabulating.
 - Dispatch layer: post-filter against `flattenedTags.byName(...)` and silently drop any tags that don't resolve — the user never sees an "Add tags: invented-thing" prompt.
 - User-typed free-text fields (like `processInbox`'s tags input) are exempt — the constraint is on AI-generated suggestions, not on direct user input.
-- Canonical implementation: `analyzeSelected.js` (`collectExistingTagNames` + `constrainTagsToExisting`, shipped in v2.6.1 / commit `37fd08a`).
-
-**Open gap:** the constraint today is *existence* not *semantic role*. AI sees a flat list, not category info from `sm.tags.categories.*`. Tracked as an open bullet under `analyzeSelected` in #186.
+- Implementation: `processInbox.js`. Clarify Tasks no longer suggests tags (bundle 2.65.0).
 
 ### 2. System Map for ALL conventions — never hardcode
 
@@ -87,6 +85,8 @@ const decision = await applyForm.confirmApply({
 if (decision.cancelled || !applyForm.anyAccepted(decision)) continue
 // caller dispatches via ofoCore.* using decision.apply[key] booleans
 ```
+
+An action that reads selected items calls `this.plugIn.library('selectionEdits').save(selection)` first: text the user is still typing isn't in the database until the selection is cleared.
 
 **Caller composes self-describing labels and owns dispatch.** The helper deliberately does NOT know about ofoCore — that keeps it reusable across different ofoCore methods (`updateTask`, `tagTask`, `updateProject`, `dropTask`).
 
@@ -203,15 +203,9 @@ The wrong form may work in some cases but trips the D8.3 antipattern check (`Plu
 
 When an FM response has fields that need shape-correction (numeric coercion, taxonomy filtering, enum normalization), do it ONCE right after `JSON.parse(response)`. Then every downstream consumer (display, comparison, dispatch) sees the corrected value with no special handling.
 
-Examples in `analyzeSelected.js`:
+Example in `analyzeSelected.js`: `usefulDrafts` turns the parsed answer into the drafts worth showing (non-empty strings that don't just repeat the task's name), before any form sees them.
 
-```js
-const analysis = JSON.parse(response)
-analysis.suggestedTags = constrainTagsToExisting(analysis.suggestedTags, existingTagsByName)  // G6 + design principle 1
-analysis.estimatedMinutes = coerceEstimateMinutes(analysis.estimatedMinutes)                  // G6 + gotcha G2
-```
-
-Symptom of doing it WRONG: comparison like `analysis.estimatedMinutes !== task.estimatedMinutes` is always `true` (string vs number), surfacing the apply prompt for items where the value actually matches; OR a hallucinated tag reaches the apply form because the post-filter ran at the wrong layer.
+Symptom of doing it WRONG: comparing a number the model returned as a string with `task.estimatedMinutes` is always `true`, or a hallucinated tag reaches a form because the post-filter ran at the wrong layer.
 
 ### G7. `LanguageModel.Schema.fromJSON(...)` — factory, not constructor
 

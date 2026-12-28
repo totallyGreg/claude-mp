@@ -40,7 +40,7 @@ libs.systemDiscovery = { discoverySpec: noSpec };
 libs.ofoCore = {};
 libs.taskMetrics = { WAITING_PATTERNS: [], collectAllMetrics: () => ({ completedToday: [{ name: 'done', project: 'P' }], today: [{ name: 'due', project: 'P', flagged: true }], overdue: [], flagged: [], deferredToday: [], inbox: [] }) };
 
-const task = (name) => ({ name, note: '', completed: false, dropped: false, taskStatus: 1, tags: [], flagged: false, project: null, containsSingletonActions: false });
+const task = (name) => ({ name, children: [], note: '', completed: false, dropped: false, taskStatus: 1, tags: [], flagged: false, project: null, containsSingletonActions: false });
 const world = {
   PlugIn, Version: FakeVersion, Device: { current: { operatingSystemVersion: new FakeVersion('27') } }, LanguageModel,
   console, Alert: class {}, Form: class {}, Pasteboard: {}, Preferences: class { readString() { return null; } write() {} },
@@ -61,18 +61,20 @@ const GOOD = {
   'area-coaching': { health: 'healthy', observation: 'steady', recommendation: 'keep going' },
   'reflection-prompt': { question: 'Is this still true?' },
   'inbox-clarify': { action: 'drop', tags: [], reasoning: 'not actionable' },
-  'task-analysis-schema': { clarity: '7', priority: 'high', suggestedTags: [], improvements: ['name a verb'] },
+  'task-fields-schema': { outcome: 'The report is with the board', doneWhen: 'Ann confirms she has it', next: 'Open the draft report' },
+  'task-steps-schema': { steps: ['Find the number', 'Call'] },
   'waiting-insight-schema': { summary: 'two stale', notWaiting: [], chase: [0] },
   'weekly-priorities-schema': { priorities: ['Clear the inbox'] },
   'review-assist-schema': { summary: 'moving', structure: 'keep', suggestions: [] },
 };
+libs.ofoCore = { noteFields: () => ({}) };
 const CASES = [
   { action: 'dailyReview', args: {}, schemas: ['daily-review-schema'] },
   { action: 'monthlyReview', args: {}, schemas: ['area-coaching'] },
   { action: 'horizonsReview', args: {}, schemas: ['reflection-prompt'] },
   { action: 'processInbox', args: {}, schemas: ['inbox-clarify'] },
-  { action: 'analyzeSelected', args: { project: 'p1' }, schemas: ['task-analysis-schema'] },
-  { action: 'analyzeSelected', args: {}, schemas: ['task-analysis-schema'], label: 'no project: the inbox' },
+  { action: 'analyzeSelected', args: { project: 'p1' }, schemas: ['task-fields-schema', 'task-steps-schema'] },
+  { action: 'analyzeSelected', args: {}, schemas: ['task-fields-schema', 'task-steps-schema'], label: 'no project: the inbox' },
 ];
 
 for (const c of CASES) {

@@ -38,6 +38,7 @@
 
     const action = new PlugIn.Action(async function(selection, sender) {
         try {
+            this.plugIn.library("selectionEdits").save(selection);
             const ofoCore = this.plugIn.library("ofoCore");
 
             // === System Map pre-flight ===

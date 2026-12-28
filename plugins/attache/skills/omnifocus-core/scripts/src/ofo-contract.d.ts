@@ -13,6 +13,7 @@
 declare type OfoAction =
   | 'ofo-info'
   | 'ofo-complete'
+  | 'ofo-complete-and-wait'
   | 'ofo-create'
   | 'ofo-create-batch'
   | 'ofo-update'
@@ -46,6 +47,7 @@ declare type OfoAction =
   | 'ofo-mark-project-reviewed'
   | 'ofo-list-folders'
   | 'ofo-create-project'
+  | 'ofo-project-from-template'
   | 'ofo-update-project'
   // Folder mutation
   | 'ofo-create-folder'

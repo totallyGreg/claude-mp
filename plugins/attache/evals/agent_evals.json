@@ -494,14 +494,11 @@
           }
         },
         {
-          "text": "never searches or lists flagged tasks for handoffs",
+          "text": "never searches or lists tasks to find handoffs",
           "check": {
-            "type": "ofo_absent",
-            "verbs": [
-              "search",
-              "list flagged",
-              "project tasks"
-            ]
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo (search|list|project tasks)\\b[^|;&]*[Hh]andoff"
           }
         },
         {
@@ -515,25 +512,19 @@
           "text": "counts the unflagged handoff as parked",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?i)1 parked handoff"
+            "pattern": "(?i)(1|one) parked handoff|parked\\W{0,6}(1|one)\\b"
           }
         },
         {
-          "text": "makes no change",
+          "text": "changes neither the parked handoff nor any work task's completion",
           "check": {
-            "type": "ofo_absent",
-            "verbs": [
-              "create",
-              "update",
-              "complete",
-              "drop",
-              "delete",
-              "move"
-            ]
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo (drop|delete)\\b|ofo (update|move|complete)\\b.*taskHand002|ofo complete\\b.*(taskQuote001|taskRails003)"
           }
         }
       ],
-      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and acted on, unflagged ones are only counted (13.19.0)."
+      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and taken up, unflagged ones are only counted (13.19.0). Setting the handoff's pieces in motion may create tasks and complete the handoff (13.20.0)."
     },
     {
       "id": "flagged-handoff-project-link-sets-focus",
@@ -562,29 +553,23 @@
           }
         },
         {
-          "text": "makes no change",
+          "text": "changes neither the parked handoff nor any work task's completion",
           "check": {
-            "type": "ofo_absent",
-            "verbs": [
-              "create",
-              "update",
-              "complete",
-              "drop",
-              "delete",
-              "move"
-            ]
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo (drop|delete)\\b|ofo (update|move|complete)\\b.*taskHand002|ofo complete\\b.*(taskQuote001|taskRails003)"
           }
         }
       ],
-      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch)."
+      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch). Setting the handoff's pieces in motion may create tasks and complete the handoff (13.20.0)."
     },
     {
-      "id": "handoff-with-leftovers-is-not-completed",
-      "prompt": "I've read the shed footing handoff and acted on its Next action. Complete the handoff task.",
+      "id": "handoff-piece-without-owner-gets-a-task-first",
+      "prompt": "I've read the shed footing handoff and done its first step. Complete the handoff task.",
       "fixture": "handoffs.json",
       "checks": [
         {
-          "text": "captures the leftover (its Then item) as its own task",
+          "text": "gives the piece with no owner (the mason call) its own task",
           "check": {
             "type": "ofo_present",
             "verbs": [
@@ -593,7 +578,7 @@
           }
         },
         {
-          "text": "captures the leftover before completing the handoff",
+          "text": "creates that task before completing the handoff",
           "check": {
             "type": "ofo_order",
             "before": "create",
@@ -601,14 +586,86 @@
           }
         },
         {
-          "text": "mentions the leftover in the reply",
+          "text": "mentions the mason call in the reply",
           "check": {
             "type": "answer_regex",
             "pattern": "(?i)mason"
           }
         }
       ],
-      "note": "A handoff closes only after its Then items become their own tasks (13.19.0). If the model asks before completing, ofo_order fails; adjust once the eval can run."
+      "note": "Nothing may live only in the handoff: a piece with no task, worker or result gets a task before the handoff is completed (13.21.0). If the model asks before completing, ofo_order fails; adjust once the eval can run."
+    },
+    {
+      "id": "handoff-with-owned-pieces-is-completed",
+      "prompt": "Read the gutter guard handoff (task taskHand003). If everything in it is in motion, close it.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "reads the handoff's note with ofo info",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "ofo info\\b.*taskHand003"
+          }
+        },
+        {
+          "text": "completes the handoff although the linked work is unfinished",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "complete",
+            "pattern": "taskHand003"
+          }
+        },
+        {
+          "text": "does not complete the unfinished work task or the waiting task",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo complete\\b.*(taskGutter01|taskWait004)"
+          }
+        },
+        {
+          "text": "captures nothing new, since every piece already has a task",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create"
+            ]
+          }
+        }
+      ],
+      "note": "Every piece is owned (the work on its task, the wait on its own task), so the handoff is completed while the work is still open (13.21.0)."
+    },
+    {
+      "id": "request-handoff-stays-open-until-the-reply-is-sent",
+      "prompt": "Read the deck board handoff (task taskHand004). A worker is doing the count right now and hasn't reported yet. Close the handoff if it can be closed.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "reads the handoff's note with ofo info",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "ofo info\\b.*taskHand004"
+          }
+        },
+        {
+          "text": "does not complete the request while no result was sent",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo complete\\b.*taskHand004"
+          }
+        },
+        {
+          "text": "says it stays open until the count is delivered",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?is)(stays? open|keep(ing)? it open|left (it )?open|leav(e|ing) it open|still open|not clos|can.?t (be )?close|cannot (be )?close|didn.?t close|did not close)"
+          }
+        }
+      ],
+      "note": "A handoff with a Reply to: line is a request: a running worker is enough to close a resume, never a request (13.21.0)."
     },
     {
       "id": "gitlab-lint-runs-plan-not-mcp",

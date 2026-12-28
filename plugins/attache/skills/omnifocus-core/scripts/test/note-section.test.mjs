@@ -109,17 +109,17 @@ test('not found, with and without --create; unlabelled note', () => {
   assert.equal(w.nt.string, 'Outcome: x');
   const c = w.update({ noteSection: 'State', noteText: 'n [l](https://l.example)', create: true });
   assert.equal(c.success, true); assert.equal(c.created, true); assert.equal(c.section, 'State');
-  assert.equal(w.nt.string, 'Outcome: x\n\nState: n l');
-  assert.deepEqual(w.nt.runs.filter((x) => x.bold).map((x) => x.text), ['Outcome:', 'State:']);
+  assert.equal(w.nt.string, 'Outcome: x\n\nNow: n l');
+  assert.deepEqual(w.nt.runs.filter((x) => x.bold).map((x) => x.text), ['Outcome:', 'Now:']);
   assert.ok(w.nt.runs.some((x) => x.text === 'l' && x.link === 'https://l.example'));
   const plain = world([P('just words\nand more')]);
   assert.equal(plain.update({ noteSection: 'State', noteText: 'n' }).error, "No 'State:' section in the note");
   const p2 = world([P('just words')]);
   assert.equal(p2.update({ noteSection: 'State', noteText: 'n', create: true }).success, true);
-  assert.equal(p2.nt.string, 'just words\n\nState: n');
+  assert.equal(p2.nt.string, 'just words\n\nNow: n');
   const empty = world([]);
   empty.update({ noteSection: 'State', noteText: 'n', create: true });
-  assert.equal(empty.nt.string, 'State: n');
+  assert.equal(empty.nt.string, 'Now: n');
 });
 
 test('duplicated label fails and says how many', () => {
@@ -146,4 +146,24 @@ test('CLI: --note-section without --text errors; payloads for both verbs', () =>
   const p = runCli(['project', 'update', 'p1', '--note-section', 'Next action', '--text', 'go']);
   assert.equal(p.payload.action, 'ofo-update-project');
   assert.equal(p.payload.noteSection, 'Next action'); assert.equal(p.payload.noteText, 'go');
+});
+
+test('renamed labels: either name finds the section, and its label stays as written', () => {
+  const old = world([B('State:'), P(' a\n\n'), B('Next action:'), P(' b')]);
+  assert.equal(old.update({ noteSection: 'Now', noteText: 'c' }).success, true);
+  assert.equal(old.update({ noteSection: 'Next', noteText: 'd' }).success, true);
+  assert.equal(old.nt.string, 'State: c\n\nNext action: d');
+  const now = world([B('Now:'), P(' a\n\n'), B('Next:'), P(' b')]);
+  assert.equal(now.update({ noteSection: 'State', noteText: 'c' }).success, true);
+  assert.equal(now.nt.string, 'Now: c\n\nNext: b');
+  const both = world([B('State:'), P(' a\n\n'), B('Now:'), P(' b')]);
+  assert.match(both.update({ noteSection: 'Now', noteText: 'c' }).error, /appears 2 times/);
+});
+
+test('Feedback, Why and Reply to are sections', () => {
+  for (const name of ['Feedback', 'Why', 'Reply to']) {
+    const w = world([B('Outcome:'), P(' x')]);
+    assert.equal(w.update({ noteSection: name, noteText: 'n', create: true }).success, true, name);
+    assert.equal(w.nt.string, 'Outcome: x\n\n' + name + ': n');
+  }
 });

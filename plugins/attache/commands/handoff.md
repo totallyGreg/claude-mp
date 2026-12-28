@@ -53,19 +53,20 @@ Say where it went (and the file path). The recipient now owns the work: don't co
 
 ## Next Attache session
 
-The target is a task a new Attache session finds first with `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`. Follow
-the agent's Working record (`agents/attache.md`): name `Handoff: <outcome>`, exactly one whose-move tag
-(normally `AI Agent 🤖`), `--flagged` only when it is the next thing to resume (always when the user says
-restart; otherwise leave it unflagged, parked).
+The target is a task a new Attache session finds first with `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`. Its
+purpose, note layout and closing are the handoff rules in the agent's Working record (`agents/attache.md`):
+read them first. Name it `Handoff: <outcome>`, exactly one whose-move tag (normally `AI Agent 🤖`), and add
+`--flagged` only when it is the next thing to resume (always when the user says restart; otherwise leave it
+unflagged, parked).
 
-1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs` for the open handoffs. If one or a friction or follow-up
-   task already covers this work, rewrite its note (moving it first when it is elsewhere); never create a
-   duplicate. Otherwise create it: at the top of its owning project (`ofo create --project <p>`, then
-   `ofo move <id> --top`) for long-running work, or in "Attache: Handoffs" (`--project mNuO3sS-IbF`) for
-   next-session or no-project work.
-2. The note opens with `Agent:` (who picks it up), `Project:` (an `omnifocus:///project/<id>` link to the
-   project to focus), `Directory:` (working directory plus branch or worktree), `Machine:` (only when it
-   matters) and `Source:` (this session or a link). Then the brief template
-   (`docs/reference/note-template.md`): Outcome, Done when, State, Next action (first step linked), Then,
-   Verify. The § 2 payload sections feed State, Next action and Then. No secrets.
-3. Say where it is, with its link. Don't continue the work here.
+1. Pick the kind: a request when you need a result back from another agent or machine, else a resume. For a
+   resume, make sure the work has its own task or issue; create the task first if it has none. An existing
+   friction or follow-up task is that task: link it, don't turn it into the handoff.
+2. Run `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs` for the open handoffs. If one already covers this work,
+   rewrite its note (moving it first when it is elsewhere). Otherwise create it: at the top of its owning
+   project (`ofo create --project <p>`, then `ofo move <id> --top`) for long-running work, or in
+   "Attache: Handoffs" (`--project mNuO3sS-IbF`) for next-session or no-project work.
+3. Write the note in that kind's layout from the Working record. Of the § 2 payload, `Context:` takes only what
+   the work's task (resume) or the rest of the note (request) doesn't say, and `First step:` the first of the
+   next steps. A request always names one `Reply to:`. No secrets.
+4. Say where it is, with its link. Don't continue the work here.

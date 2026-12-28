@@ -83,7 +83,7 @@ Set explicit `maximumResponseTokens` on every FM call — never leave it unbound
 |---|---|---|
 | `dailyReview` | 300 | Summary coaching, not analysis |
 | `reviewAssist` | 800 | One call per project, fresh session each; prompt capped at ~14K characters |
-| `analyzeSelected` (Clarify Tasks) | 400 per task | Richer per-task analysis |
+| `analyzeSelected` (Clarify Tasks) | 400 per task | One call per task that is missing fields and has something to draft from; "Suggest Steps…" makes one more, only when pressed |
 | `analyzeHierarchy` (Project Health) | Set per-batch in `hierarchicalBatcher` | Batched; budget per batch |
 
 ```javascript

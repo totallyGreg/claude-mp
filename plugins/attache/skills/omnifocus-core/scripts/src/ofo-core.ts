@@ -31,9 +31,14 @@ declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
-const NOTE_LABELS = ['Outcome', 'State', 'Response', 'Next action', 'Then', 'Verify', 'Done when', 'Not in scope', 'Source', 'Log', 'History',
+const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Log', 'History',
+  // Older names, still read in existing notes (see LABEL_NOW)
+  'State', 'Next action', 'Verify',
   // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
   'Subject', 'Type', 'What happened', 'Expected', 'Impact', 'Fix ideas'];
+/** Labels that were renamed: either name finds the section, and a new section gets the current name. */
+const LABEL_NOW: { [old: string]: string } = { 'State': 'Now', 'Next action': 'Next' };
+function currentLabel(name: string): string { return LABEL_NOW[name] || name; }
 const NOTE_LABEL_RE = new RegExp('^(' + NOTE_LABELS.join('|') + ')(?: \\([^)\\n]*\\))?:');
 const NOTE_SCHEME = '[a-z][a-z0-9+.-]*:\\/\\/';
 // Alternative 1: a markdown link `[text](url)` (parentheses-free url); alternative 2: a bare URL of any scheme.
@@ -142,7 +147,7 @@ function findNoteSection(paragraphs: string[], name: string): { matches: number;
   let first: { start: number; last: number; label: string } | undefined;
   lines.forEach(function(l, i) {
     const m = NOTE_LABEL_RE.exec(l);
-    if (!m || m[1] !== name) return;
+    if (!m || currentLabel(m[1]!) !== currentLabel(name)) return;
     matches++;
     if (first) return;
     let last = i;
@@ -152,6 +157,19 @@ function findNoteSection(paragraphs: string[], name: string): { matches: number;
     first = { start: i, last: last, label: m[0] };
   });
   return first ? { matches: matches, first: first } : { matches: matches };
+}
+
+/** Every labelled section of a note as {label: text}, under its current name; '' for a label with no text. Pure. */
+function noteFields(note: string | null | undefined): { [label: string]: string } {
+  const out: { [label: string]: string } = {};
+  let open = '';
+  (note || '').split('\n').forEach(function(raw) {
+    const line = raw.replace(/^\*\*([^*\n]+:)\*\*/, '$1');   // a literal markdown **Label:**
+    const m = NOTE_LABEL_RE.exec(line);
+    if (m) open = currentLabel(m[1]!);
+    if (open) out[open] = ((out[open] || '') + '\n' + (m ? line.slice(m[0].length) : line)).trim();
+  });
+  return out;
 }
 
 /**
@@ -171,7 +189,7 @@ function applyNoteSection(obj: Task | Project, name: string, text: string, creat
     const existing = holder.note || '';
     const sep = existing === '' ? '' : /\n\n$/.test(existing) ? '' : /\n$/.test(existing) ? '\n' : '\n\n';
     const runs: NoteRun[] = (sep ? [{ text: sep }] : []);
-    runs.push({ text: name + ':', bold: true });
+    runs.push({ text: currentLabel(name) + ':', bold: true });
     linkRuns(' ' + text).forEach(function(r) { runs.push(r); });
     noteText.append(runsToText(runs));
     return { created: true };
@@ -387,6 +405,39 @@ function completeTask(args: OfoArgs): OfoResult {
   if (!t) return { success: false, error: 'Task not found: ' + id };
   t.markComplete();
   return { success: true, task: { id: t.id.primaryKey, name: t.name, completed: true } };
+}
+
+// === COMPLETE AND WAIT ===
+
+/**
+ * Create a follow-up right after a task, tagged `tag` and linking back, then complete the task.
+ * The follow-up comes first: if it can't be made, nothing is completed, and a project that completes
+ * with its last action stays open.
+ */
+function completeAndWait(args: OfoArgs): OfoResult {
+  const id = args.id as string;
+  const t = Task.byIdentifier(id);
+  if (!t) return { success: false, error: 'Task not found: ' + id };
+  if (t.project) return { success: false, error: 'That is a project; --await works on single tasks' };
+  if (t.completed) return { success: false, error: 'Task is already completed: ' + t.name };
+  if (!args.tag) return { success: false, error: 'Missing required arg: tag' };
+  const tag = resolveTag(args.tag as string);
+  if (!tag) return { success: false, error: 'Tag not found: ' + args.tag };
+  const oldName = t.name;
+  let next: Task;
+  try {
+    next = new Task((args.name as string | undefined) || 'Waiting on reply: ' + oldName, t.after);
+    next.addTag(tag);
+    applyNote(next, 'Source: [' + oldName.replace(/[\[\]]/g, '') + '](omnifocus:///task/' + id + ')', false, false);
+  } catch (e) {
+    return { success: false, error: 'Could not create the follow-up, so nothing was completed: ' + String(e instanceof Error ? e.message : e) };
+  }
+  t.markComplete();
+  return {
+    success: true,
+    task: { id: id, name: oldName, completed: true },
+    followUp: { id: next.id.primaryKey, name: next.name, project: next.containingProject ? next.containingProject.name : 'Inbox' }
+  };
 }
 
 // === DROP ===
@@ -1862,6 +1913,97 @@ function createProject(args: OfoArgs): OfoResult {
   };
 }
 
+// === PROJECT FROM TEMPLATE ===
+
+/** The distinct names between « and » in a text, in order. */
+function placeholderNames(text: string): string[] {
+  const names: string[] = [];
+  (text.match(/«[^«»]+»/g) || []).forEach(function(m) {
+    const name = m.slice(1, -1);
+    if (names.indexOf(name) < 0) names.push(name);
+  });
+  return names;
+}
+
+/** Fill « » names in an item's name and note. The note is edited through Text ranges, so its links and styles stay. */
+function fillPlaceholders(item: Task | Project, values: { [name: string]: string }): void {
+  const noteText = (item as unknown as { noteText: Text }).noteText;
+  Object.keys(values).forEach(function(name) {
+    const marker = '«' + name + '»';
+    const value = values[name]!;
+    if (item.name.indexOf(marker) >= 0) item.name = item.name.split(marker).join(value);
+    // Ends: a value can't contain « or » (checked by the caller).
+    for (let r = noteText.find(marker); r; r = noteText.find(marker)) noteText.replace(r, new Text(value, noteText.styleForRange(r)));
+  });
+}
+
+const TEMPLATE_FOLDER_RE = /^\$FOLDER=(.*)(?:\n|$)/m;
+
+/**
+ * Copy a template project (the Templates plug-in's format: « » names, a $FOLDER= line in the note), fill its
+ * names and start it active. Every check runs before the copy. Names in the project's own name or note need a
+ * value; names found only in its tasks may stay (`unfilled`). $OPTIONAL, $DUE= and $DEFER= are refused: only
+ * the plug-in handles those.
+ */
+function projectFromTemplate(args: OfoArgs): OfoResult {
+  const found = resolveProject(args['template'] as string);
+  if (found.error) return { success: false, error: found.error };
+  const template = found.project!;
+  const values = (args['values'] || {}) as { [name: string]: string };
+  const taskText = template.flattenedTasks.map(function(t: Task) { return t.name + '\n' + (t.note || ''); }).join('\n');
+  const note = template.note || '';
+
+  const marker = /\$(?:OPTIONAL|DUE=|DEFER=)/.exec(note + '\n' + taskText);
+  if (marker) return { success: false, error: 'This template uses ' + marker[0] + ', which only the Templates plug-in supports; create it from the Automation menu' };
+
+  const required = placeholderNames(template.name + '\n' + note);
+  const known = placeholderNames(template.name + '\n' + note + '\n' + taskText);
+  const missing = required.filter(function(n) { return values[n] === undefined; });
+  if (missing.length > 0) return { success: false, error: 'Template needs a value for: ' + missing.join(', ') + ' (pass --fill "NAME=value"; an empty value is allowed)' };
+  for (const n of Object.keys(values)) {
+    if (known.indexOf(n) < 0) return { success: false, error: 'Template has no «' + n + '» (it has: ' + (known.join(', ') || 'none') + ')' };
+    if (/[«»]/.test(values[n]!)) return { success: false, error: 'A value cannot contain « or »: ' + n };
+  }
+
+  const line = TEMPLATE_FOLDER_RE.exec(note);
+  const folderRef = (args['folder'] as string | undefined) || (line ? line[1]!.trim() : '');
+  if (!folderRef) return { success: false, error: 'The template names no $FOLDER=; pass --folder' };
+  const folder = resolveFolder(folderRef);
+  if (!folder) return { success: false, error: 'Folder not found: ' + folderRef };
+
+  const p = duplicateSections([template], folder.ending)[0] as Project;
+  try {
+    const noteText = (p as unknown as { noteText: Text }).noteText;
+    const folderLine = line ? noteText.find(line[0]) : null;
+    if (folderLine) noteText.remove(folderLine);
+    fillPlaceholders(p, values);
+    p.flattenedTasks.forEach(function(t: Task) { fillPlaceholders(t, values); });
+    p.status = Project.Status.Active;
+    // The copy carries the template's review date, often years old: start from today.
+    p.nextReviewDate = reviewDateFrom(new Date(), p.reviewInterval as unknown as { steps: number; unit: string });
+  } catch (e) {
+    deleteObject(p as unknown as Task);
+    return { success: false, error: 'Filling the copy failed, so it was removed: ' + String(e instanceof Error ? e.message : e) };
+  }
+  return {
+    success: true,
+    project: { id: p.id.primaryKey, name: p.name, folder: p.parentFolder ? p.parentFolder.name : null, ...reviewFields(p) },
+    unfilled: known.filter(function(n) { return values[n] === undefined; })
+  };
+}
+
+/** The local midnight one review interval after `from`. */
+function reviewDateFrom(from: Date, interval: { steps: number; unit: string }): Date {
+  const n = interval.steps;
+  const y = from.getFullYear(), m = from.getMonth(), d = from.getDate();
+  switch (String(interval.unit)) {
+    case 'days':   return new Date(y, m, d + n);
+    case 'weeks':  return new Date(y, m, d + 7 * n);
+    case 'months': return new Date(y, m + n, d);
+    default:       return new Date(y + n, m, d);
+  }
+}
+
 /**
  * updateProject — mutate any combination of name / note / status / folder / sequential / due / defer.
  * Status mapping documented in createProject above.
@@ -2263,6 +2405,7 @@ function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
   switch (args.action) {
     case 'ofo-info':        return getTask(args);
     case 'ofo-complete':    return completeTask(args);
+    case 'ofo-complete-and-wait': return completeAndWait(args);
     case 'ofo-drop':        return dropTask(args);
     case 'ofo-delete':      return deleteTask(args);
     case 'ofo-create':      return createTask(args);
@@ -2296,6 +2439,7 @@ function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
     case 'ofo-mark-project-reviewed':    return markProjectReviewed(args);
     case 'ofo-list-folders':             return listFolders(args);
     case 'ofo-create-project':           return createProject(args);
+    case 'ofo-project-from-template':    return projectFromTemplate(args);
     case 'ofo-update-project':           return updateProject(args);
     // Folder mutation
     case 'ofo-create-folder':            return createFolder(args);

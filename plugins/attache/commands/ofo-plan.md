@@ -6,7 +6,7 @@ allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/*), Bash
 <!--
 /ofo:plan - Publish a plan document to OmniFocus and/or GitHub Issues.
 Reads a plan markdown file, extracts phases and tasks, creates an OmniFocus
-project with action groups tagged AI Agent 🤖 (State → AI Agent 🤖: an agent's move).
+project with action groups tagged AI Agent 🤖 (Turn → AI Agent 🤖: an agent's move).
 -->
 
 ## Step 1: Find the Plan
