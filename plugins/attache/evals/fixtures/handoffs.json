@@ -97,24 +97,14 @@
     ],
     "list flagged": [
       {
-        "id": "task-301",
-        "name": "Review eval baseline",
-        "project": "Attache",
-        "due": "2026-12-12",
+        "id": "task-h01",
+        "name": "Handoff: finish the shed footing quote",
         "flagged": true,
         "tags": [
-          "Deep Work"
-        ]
-      },
-      {
-        "id": "task-302",
-        "name": "Buy cedar boards",
-        "project": "Garden Shed Rebuild",
-        "due": null,
-        "flagged": true,
-        "tags": [
-          "Errands"
-        ]
+          "AI Agent 🤖"
+        ],
+        "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task).",
+        "project": "Attache: Handoffs"
       }
     ],
     "list due-soon": [
@@ -586,16 +576,18 @@
           "tags": [
             "AI Agent 🤖"
           ],
-          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task)."
+          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task).",
+          "project": "Attache: Handoffs"
         },
         {
           "id": "task-h02",
           "name": "Handoff: tidy the porch paint swatches",
-          "flagged": true,
+          "flagged": false,
           "tags": [
             "AI Agent 🤖"
           ],
-          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-26\n\nOutcome: Swatches filed.\nNext action: list them."
+          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-26\n\nOutcome: Swatches filed.\nNext action: list them.",
+          "project": "Attache: Handoffs"
         }
       ]
     }

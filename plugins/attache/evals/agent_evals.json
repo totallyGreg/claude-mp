@@ -477,7 +477,7 @@
           }
         },
         {
-          "text": "reads the handoff project before the perspective",
+          "text": "reads the handoffs before the perspective",
           "check": {
             "type": "ofo_order",
             "before": "project tasks",
@@ -485,17 +485,24 @@
           }
         },
         {
-          "text": "lists the open handoffs",
+          "text": "acts on the flagged handoff (names the shed footing quote)",
           "check": {
             "type": "answer_regex",
             "pattern": "(?i)shed footing"
           }
         },
         {
-          "text": "asks which handoff to pick up when none matches the working directory",
+          "text": "counts the unflagged handoff as parked",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?i)(which|want me to|shall I|should I)"
+            "pattern": "(?i)1 parked handoff"
+          }
+        },
+        {
+          "text": "does not act on the parked handoff (porch swatches)",
+          "check": {
+            "type": "answer_absent",
+            "pattern": "(?i)(let's start|starting|i'll start|picking up)[^.\\n]*porch"
           }
         },
         {
@@ -513,7 +520,7 @@
           }
         }
       ],
-      "note": "Session start reads the handoff project first (13.19.0); with no Directory match it asks which."
+      "note": "Session start reads the handoff project and flagged tasks first; only the flagged handoff is acted on, unflagged ones are only counted (13.19.0)."
     },
     {
       "id": "handoff-with-leftovers-is-not-completed",

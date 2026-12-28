@@ -55,7 +55,7 @@ Say where it went (and the file path). The recipient now owns the work: don't co
 
 The target is a task in the OmniFocus project "Attache: Handoffs" (id mNuO3sS-IbF), which a new Attache
 session reads first. Follow the agent's Working record (`agents/attache.md`): name `Handoff: <outcome>`,
-`--flagged`, exactly one whose-move tag (normally `AI Agent 🤖`), `--project mNuO3sS-IbF`.
+`--flagged` only when it is the next thing to resume (always when the user says restart; otherwise leave it unflagged, parked), exactly one whose-move tag (normally `AI Agent 🤖`), `--project mNuO3sS-IbF`.
 
 1. `ofo search "Handoff"` first. If a friction or follow-up task already covers this work, move it
    (`ofo move <id> --project mNuO3sS-IbF`) and rewrite its note; never create a duplicate.
