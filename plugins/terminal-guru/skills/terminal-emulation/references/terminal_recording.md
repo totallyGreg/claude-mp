@@ -3,7 +3,7 @@
 **Last verified**: 2026-08-06  
 **Tools**: `asciinema` + `agg` — `brew install asciinema agg`
 
-Canonical implementation: `examples/casts/record.sh` in airs-tasks (this skill's reference
+Canonical implementation: `examples/casts/record.sh` in examples-repo (this skill's reference
 implementation; in-repo copies are materialized instances of this pattern).
 
 ---

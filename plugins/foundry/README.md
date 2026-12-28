@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.8.1 | marketplace-manager 5.4.1: the multi-plugin troubleshooting example uses generic marketplace and plugin names. |
 | 2.8.0 | **agentsmith 1.5.0:** `agent_eval.py` runs the agent under test in a macOS sandbox: it can't read personal files, write outside its run, reach the keychain, Spotlight, apps or local sockets, or find installed plugins on PATH. The runner tests the sandbox before any case and stops if it leaks. Macs only. |
 | 2.7.1 | skillsmith 6.16.1: remote skill URLs no longer hard-code a GitLab host. github.com still uses `gh`; any other host is GitLab only when `glab auth status --hostname <host>` succeeds, otherwise the error says to run `glab auth login --hostname <host>`. |
 | 2.7.0 | **marketplace-manager 5.4.0:** `.stale-names.json` accepts a `retired` list: names removed on purpose whose word stays in ordinary use (e.g. `handoff`). They pass the gone-name check and are never counted as stale mentions. |

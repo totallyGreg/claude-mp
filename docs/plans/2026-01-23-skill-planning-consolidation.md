@@ -249,7 +249,7 @@ This prevents manual migration work before we have the documentation, templates,
 
 ### Phase 1: Update WORKFLOW.md Documentation
 
-**File:** `/Users/gregwilliams/Documents/Projects/claude-mp/WORKFLOW.md`
+**File:** `~/Documents/Projects/claude-mp/WORKFLOW.md`
 
 **Changes:**
 
@@ -276,7 +276,7 @@ This prevents manual migration work before we have the documentation, templates,
 
 ### Phase 2: Update Skillsmith Templates
 
-**File:** `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/init_skill.py`
+**File:** `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/init_skill.py`
 
 **Update IMPROVEMENT_PLAN_TEMPLATE:**
 
@@ -307,7 +307,7 @@ For development history:
 """
 ```
 
-**File:** `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/improvement_plan_best_practices.md`
+**File:** `~/Documents/Projects/claude-mp/skills/skillsmith/references/improvement_plan_best_practices.md`
 
 **Major rewrite to document minimal format:**
 
@@ -338,7 +338,7 @@ For development history:
 
 **Priority 1: Update evaluate_skill.py**
 
-**File:** `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
+**File:** `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
 
 **Add `--export-table-row` flag:**
 
@@ -353,7 +353,7 @@ This eliminates manual metric transcription errors.
 
 **Priority 2: Create scripts/audit_improvements.py**
 
-**File:** `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/audit_improvements.py`
+**File:** `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/audit_improvements.py`
 
 **Purpose:** Detect when planned work is actually completed but not yet marked as such
 
@@ -469,10 +469,10 @@ Current IMPROVEMENT_PLAN.md lists 3 planned improvements. Audit results:
 ### Phase 5: Standardize IMPROVEMENT_PLAN.md Format
 
 **Affected files:**
-- `/Users/gregwilliams/Documents/Projects/claude-mp/skills/terminal-guru/IMPROVEMENT_PLAN.md` (2138 lines → ~200 lines)
-- `/Users/gregwilliams/Documents/Projects/claude-mp/skills/omnifocus-manager/IMPROVEMENT_PLAN.md` (1642 lines → ~200 lines)
-- `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/IMPROVEMENT_PLAN.md` (674 lines → ~200 lines)
-- `/Users/gregwilliams/Documents/Projects/claude-mp/skills/swift-dev/IMPROVEMENT_PLAN.md` (already small, adjust format)
+- `~/Documents/Projects/claude-mp/skills/terminal-guru/IMPROVEMENT_PLAN.md` (2138 lines → ~200 lines)
+- `~/Documents/Projects/claude-mp/skills/omnifocus-manager/IMPROVEMENT_PLAN.md` (1642 lines → ~200 lines)
+- `~/Documents/Projects/claude-mp/skills/skillsmith/IMPROVEMENT_PLAN.md` (674 lines → ~200 lines)
+- `~/Documents/Projects/claude-mp/skills/swift-dev/IMPROVEMENT_PLAN.md` (already small, adjust format)
 
 **For each skill:**
 
@@ -593,42 +593,42 @@ Body: (paste the 500 lines of detailed planning from old IMPROVEMENT_PLAN.md)
 ## Critical Files to Modify
 
 ### Documentation Updates
-1. `/Users/gregwilliams/Documents/Projects/claude-mp/WORKFLOW.md`
+1. `~/Documents/Projects/claude-mp/WORKFLOW.md`
    - Clarify IMPROVEMENT_PLAN.md purpose (release notes + metrics)
    - Add skill vs repo decision tree
    - Strengthen GitHub Issues as source of truth
    - Simplify docs/plans/ guidance (optional/ephemeral)
 
 ### Skillsmith Template Updates
-2. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/init_skill.py`
+2. `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/init_skill.py`
    - Update IMPROVEMENT_PLAN_TEMPLATE to minimal format
    - Add GitHub Issue workflow guidance
 
-3. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/improvement_plan_best_practices.md`
+3. `~/Documents/Projects/claude-mp/skills/skillsmith/references/improvement_plan_best_practices.md`
    - Complete rewrite to document minimal format
    - Add GitHub Issue examples
    - Update pre-release checklist
 
 ### Skill Migrations (Largest First)
-4. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/terminal-guru/IMPROVEMENT_PLAN.md`
+4. `~/Documents/Projects/claude-mp/skills/terminal-guru/IMPROVEMENT_PLAN.md`
    - Migrate from 2138 lines → ~200 lines
    - Create GitHub Issues for planned work
    - Keep version history table only
 
-5. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/omnifocus-manager/IMPROVEMENT_PLAN.md`
+5. `~/Documents/Projects/claude-mp/skills/omnifocus-manager/IMPROVEMENT_PLAN.md`
    - Migrate from 1642 lines → ~200 lines
    - Create GitHub Issues for planned work
 
-6. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/IMPROVEMENT_PLAN.md`
+6. `~/Documents/Projects/claude-mp/skills/skillsmith/IMPROVEMENT_PLAN.md`
    - Migrate from 674 lines → ~200 lines
    - Create GitHub Issues for in-flight work
 
 ### Automation Scripts (New Files)
-7. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/audit_improvements.py`
+7. `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/audit_improvements.py`
    - Detect completed work not yet marked
    - Check for evidence in scripts/, references/, git history
 
-8. `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
+8. `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
    - Add `--export-table-row` flag for easy metric capture
 
 ## Verification Steps
@@ -731,7 +731,7 @@ After implementation:
 
 **Current location:** `~/.claude/plans/zazzy-tickling-coral.md` (outside repo)
 
-**Target location:** `/Users/gregwilliams/Documents/Projects/claude-mp/docs/plans/2026-01-23-skill-planning-consolidation.md`
+**Target location:** `~/Documents/Projects/claude-mp/docs/plans/2026-01-23-skill-planning-consolidation.md`
 
 **Why:** This plan itself demonstrates the docs/plans/ paradox - it's currently stored outside the repo where it's not version controlled or accessible across machines. Moving it to docs/plans/ ensures:
 - Plan is tracked in git

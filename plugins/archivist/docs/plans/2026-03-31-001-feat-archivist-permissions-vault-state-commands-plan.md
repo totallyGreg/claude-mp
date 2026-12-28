@@ -335,7 +335,7 @@ These seams ensure that v2 is implemented by evolving v1's routing and adding ag
 
 ## Sources & References
 
-- Plugin source: `/Users/gregwilliams/Documents/Projects/claude-mp/plugins/archivist/`
+- Plugin source: `~/Documents/Projects/claude-mp/plugins/archivist/`
 - Prior brainstorm: `docs/brainstorms/2026-02-10-pkm-plugin-enhancement-brainstorm.md`
 - Claude Code plugin development: `plugin-dev:plugin-structure` skill
 - Claude Code command development: `plugin-dev:command-development` skill

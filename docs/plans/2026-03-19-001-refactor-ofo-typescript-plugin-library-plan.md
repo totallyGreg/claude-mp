@@ -226,7 +226,7 @@ CLI polls pasteboard (sentinel pattern), returns result
 
 ### Origin
 
-- **Origin document:** [820 Brainstorms/2026-03-19-ofo-typescript-plugin-pipeline-requirements.md](../../Documents/PAN_Projects/Notes/800%20Generated/820%20Brainstorms/2026-03-19-ofo-typescript-plugin-pipeline-requirements.md) — Key decisions: plugin library over actions, TypeScript with build step, stable stub + &arg= for auth, pasteboard args approach
+- **Origin document:** [820 Brainstorms/2026-03-19-ofo-typescript-plugin-pipeline-requirements.md](../../Documents/Work/Notes/800%20Generated/820%20Brainstorms/2026-03-19-ofo-typescript-plugin-pipeline-requirements.md) — Key decisions: plugin library over actions, TypeScript with build step, stable stub + &arg= for auth, pasteboard args approach
 
 ### Internal References
 

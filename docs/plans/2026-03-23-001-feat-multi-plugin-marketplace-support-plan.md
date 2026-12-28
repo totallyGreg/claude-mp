@@ -13,7 +13,7 @@ When a marketplace repo hosts multiple independent plugins that share the same `
 
 ## Problem Statement / Motivation
 
-**Real-world example:** The `airs-tme` marketplace has three plugins (airs-tme, pai-ops, prisma-airs) all using `source: "./"`. Changing `pai-ops` triggers a version check failure because `plugin.json` (which belongs to airs-tme) wasn't bumped — but it shouldn't need to be.
+**Real-world example:** The `team-tools` marketplace has three plugins (team-tools, ops-tools, prisma-airs) all using `source: "./"`. Changing `ops-tools` triggers a version check failure because `plugin.json` (which belongs to team-tools) wasn't bumped — but it shouldn't need to be.
 
 The root cause is structural: all three plugins resolve to the same `.claude-plugin/plugin.json` because they share the same source path. The proper fix is per-plugin isolation with independent `plugin.json` files.
 
@@ -23,10 +23,10 @@ repo/
 ├── .claude-plugin/
 │   └── marketplace.json  ← catalog only
 ├── plugins/
-│   ├── airs-tme/
+│   ├── team-tools/
 │   │   ├── .claude-plugin/plugin.json
 │   │   └── skills/
-│   ├── pai-ops/
+│   ├── ops-tools/
 │   │   ├── .claude-plugin/plugin.json
 │   │   └── skills/
 │   └── prisma-airs/
@@ -150,13 +150,13 @@ Add `--migrate` capability (can be deferred to a follow-up issue):
 
 ## Success Metrics
 
-- External repos (airs-tme) can run `detect_version_changes.py --check-structure` and get actionable guidance
+- External repos (team-tools) can run `detect_version_changes.py --check-structure` and get actionable guidance
 - CI pipelines can replace custom `check-version-bump.sh` with `detect_version_changes.py --ci`
 - No false positives on valid multi-skill plugin bundles (terminal-guru pattern)
 
 ## Dependencies & Risks
 
-- **Dependency:** Understanding of airs-tme repo structure for testing real-world scenarios
+- **Dependency:** Understanding of team-tools repo structure for testing real-world scenarios
 - **Risk:** Migration tooling could break repos with shared resources — mitigated by deferring `--migrate` to follow-up issue
 - **Risk:** Hook version bump required for pre-commit template changes — existing `validate_hook.py` handles this
 

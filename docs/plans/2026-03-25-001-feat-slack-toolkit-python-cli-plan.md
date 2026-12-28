@@ -3,8 +3,8 @@ title: "feat: Add slack-toolkit Python CLI for Slack API access"
 type: feat
 status: completed
 date: 2026-03-25
-origin: docs/brainstorms/2026-03-12-slack-toolkit-skill-brainstorm.md (from airs/claude-skills repo)
-supersedes: airs/claude-skills/docs/plans/2026-03-12-001-feat-slack-toolkit-skill-plan.md
+origin: docs/brainstorms/2026-03-12-slack-toolkit-skill-brainstorm.md (from group/team-plugins repo)
+supersedes: group/team-plugins/docs/plans/2026-03-12-001-feat-slack-toolkit-skill-plan.md
 ---
 
 # feat: Add slack-toolkit Python CLI for Slack API access
@@ -368,7 +368,7 @@ slacker.py
 
 ## Sources & References
 
-- **Origin brainstorm:** airs/claude-skills/docs/brainstorms/2026-03-12-slack-toolkit-skill-brainstorm.md
+- **Origin brainstorm:** group/team-plugins/docs/brainstorms/2026-03-12-slack-toolkit-skill-brainstorm.md
 - **Document review:** 5-agent review identified 3 P0 blockers in original bash plan
 - **Python CLI pattern:** `plugins/ai-risk-mapper/skills/ai-risk-mapper/scripts/cli_risk_search.py`
 - **Credential pattern:** `skills/confluence-pages/SKILL.md`
