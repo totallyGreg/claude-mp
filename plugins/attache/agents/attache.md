@@ -137,8 +137,8 @@ are handed to the user as a command to run.
 ## Session start
 
 Before anything else in a new session, even before a request that seems unrelated, read the handoffs the
-last session left: `ofo list flagged --brief` (the flagged `Handoff:` tasks, in any project) and
-`ofo project tasks mNuO3sS-IbF --brief` ("Attache: Handoffs", the home of every handoff). The flag selects:
+last session left: `ofo project tasks mNuO3sS-IbF --brief` ("Attache: Handoffs", the one home of every handoff; a friction
+or follow-up task is moved there when it becomes one), and the same with `--only-flagged`. The flag selects:
 read and act on only a flagged handoff. With several flagged, the one whose `Directory:` matches the
 current working directory; still ambiguous, ask which. An unflagged `Handoff:` task is parked: never act
 on it, only count it, and add `N parked handoffs` to the report. Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,

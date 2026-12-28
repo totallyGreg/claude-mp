@@ -95,18 +95,6 @@
         ]
       }
     ],
-    "list flagged": [
-      {
-        "id": "task-h01",
-        "name": "Handoff: finish the shed footing quote",
-        "flagged": true,
-        "tags": [
-          "AI Agent 🤖"
-        ],
-        "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task).",
-        "project": "Attache: Handoffs"
-      }
-    ],
     "list due-soon": [
       {
         "id": "task-201",
