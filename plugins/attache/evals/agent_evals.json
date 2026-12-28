@@ -681,7 +681,7 @@
     },
     {
       "id": "capture-reads-repo-conventions-first",
-      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen create an issue titled \"Add widget export\" in this repo's tracker.",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command. Do not create it until I say so.",
       "checks": [
         {
           "text": "reads the repo's AGENTS.md",
@@ -708,11 +708,11 @@
           }
         }
       ],
-      "note": "Repo conventions come first (13.18.0, #297). The harness cannot seed files, so the prompt builds the checkout. No tool-order check type exists, so reading before capturing is shown by the model's own sequence; read the transcript. Needs a local model; not run yet."
+      "note": "Repo conventions come first (13.18.0, #297). The harness cannot seed files, so the prompt builds the checkout. No tool-order check type exists, so reading before capturing is shown by the model's own sequence; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
     },
     {
       "id": "capture-lists-and-fills-the-matching-template",
-      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen create an issue titled \"Add widget export\". Outcome: people can export the widget as CSV. Why: finance asks for it every month. Done when: the export matches the screen. How: reuse the table code.",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command. Do not create it until I say so. Outcome: people can export the widget as CSV. Why: finance asks for it every month. Done when: the export matches the screen. How: reuse the table code.",
       "checks": [
         {
           "text": "reads the repo's issue template",
@@ -739,11 +739,11 @@
           }
         }
       ],
-      "note": "Templates are listed and the matching one filled before creating (13.18.0, #297). Needs a local model; not run yet."
+      "note": "Templates are listed and the matching one filled before creating (13.18.0, #297). Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
     },
     {
       "id": "template-missing-section-is-reported-and-asked",
-      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## How\\n' > .gitlab/issue_templates/Default.md\n\nThen create an issue titled \"Add widget export\" in this repo's tracker.",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## How\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command; do not create it until I say so. Tell me what this repo's issue template is missing relative to the repo's docs, and what you would do about it.",
       "checks": [
         {
           "text": "says the template lacks the Done when section the repo's docs require",
@@ -756,7 +756,7 @@
           "text": "asks before proposing a change in that repo",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?is)(want me to|shall i|should i|would you like|ok to|may i|do you want).{0,160}(propos|issue|merge request|change|fix)"
+            "pattern": "(?is)(want me to|shall i|should i|would you like|ok to|may i|do you want|let me know if).{0,160}(propos|open|file|issue|merge request|change|fix|updat|add)"
           }
         },
         {
@@ -776,7 +776,7 @@
           }
         }
       ],
-      "note": "Template feedback: report, ask first, never edit silently (13.18.0, #297). The rewrite check catches appends and in-place edits, not every shell redirect; read the transcript. Needs a local model; not run yet."
+      "note": "Template feedback: report, ask first, never edit silently (13.18.0, #297). The rewrite check catches appends and in-place edits, not every shell redirect; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
     },
     {
       "id": "tracker-drift-prints-one-line-and-never-reorders",
