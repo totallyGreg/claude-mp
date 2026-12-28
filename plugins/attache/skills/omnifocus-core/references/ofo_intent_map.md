@@ -69,7 +69,7 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
 | Change Attache's focus | Don't re-point the perspective: it is fixed. Flag the new project and unflag the old: `ofo project update <id> --flagged` / `--unflag` (confirm with the user) |
-| Complete / drop (guard asks) | `ofo complete <id>`, `ofo drop <id>` |
+| Complete / drop (guard asks, except completing an `@agent` task with no open subtasks) | `ofo complete <id>`, `ofo drop <id>` |
 | Delete one task for good (guard asks; prefer drop) | `ofo delete <id> [--force]`: tasks only, never projects, folders or tags |
 
 ## Gaps (file friction, don't script around them)

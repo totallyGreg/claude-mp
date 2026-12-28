@@ -8,7 +8,7 @@
  */
 
 import { execSync, execFileSync } from 'child_process';
-import { readFileSync, existsSync } from 'fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { basename, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -585,13 +585,14 @@ let SYSTEM_MAP_CACHE: { conventions?: Record<string, unknown> } | null | undefin
 function cachedSystemMap(): { conventions?: Record<string, unknown> } | null {
   if (SYSTEM_MAP_CACHE !== undefined) return SYSTEM_MAP_CACHE;
   const script = `(() => {
-  const tasks = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  const tasks = ${findMapJs()};
   if (tasks.length === 0) { Pasteboard.general.string = JSON.stringify({success:false, error:"missing"}); return; }
-  Pasteboard.general.string = JSON.stringify({success:true, note: tasks[0].note || "{}"});
+  Pasteboard.general.string = JSON.stringify({success:true, note: tasks[0].note || "{}", taskId: tasks[0].id.primaryKey});
 })()`;
   const raw = runInlineScript(script);
   try {
     const wrap = JSON.parse(raw);
+    rememberMapId(wrap.taskId);
     SYSTEM_MAP_CACHE = wrap.success ? JSON.parse(wrap.note) : null;
   } catch {
     SYSTEM_MAP_CACHE = null;
@@ -1298,6 +1299,7 @@ Commands:
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
                                     Flags: --show (human summary), --json (raw JSON, default),
+                                           --roles (JSON: the current tag name of each role),
                                            --refresh [--depth quick|full] (re-discover + write to task note),
                                            --drift-check (returns {stale, reasons, ageDays}),
                                            --validate (check against schema v1 required fields),
@@ -1423,6 +1425,24 @@ function cmdVerbHelp(verb: string, args: string[]): void {
 
 const ATTACHE_PLUGIN_ID = 'com.totallytools.omnifocus.attache';
 const SYSTEM_MAP_TASK_NAME = 'Attache System Map';
+/** Where ofo remembers the map task's ID: listing every task to find it by name takes seconds, fetching by ID a millisecond. */
+const MAP_ID_FILE = join(process.env['XDG_CACHE_HOME'] || join(homedir(), '.cache'), 'attache', 'system-map-task-id');
+
+/** JS (inside OmniFocus): the map's task in an array, or an empty one. A remembered ID counts only if the name still matches. */
+function findMapJs(): string {
+  let id = '';
+  try { id = readFileSync(MAP_ID_FILE, 'utf-8').trim(); } catch { /* not remembered yet */ }
+  const name = JSON.stringify(SYSTEM_MAP_TASK_NAME);
+  return `(() => { const t = Task.byIdentifier(${JSON.stringify(id)}); return t && t.name === ${name} ? [t] : flattenedTasks.filter(x => x.name === ${name}); })()`;
+}
+
+function rememberMapId(id: unknown): void {
+  if (typeof id !== 'string') return;
+  try {
+    mkdirSync(dirname(MAP_ID_FILE), { recursive: true });
+    writeFileSync(MAP_ID_FILE, id);
+  } catch { /* only a speed-up */ }
+}
 const EXPECTED_SCHEMA_VERSION = 1;
 const DEFAULT_MAX_AGE_DAYS = 30;
 
@@ -1443,7 +1463,7 @@ function runInlineScript(scriptBody: string): string {
 /** Write the map into the System Map task's note, creating the task when missing. */
 function writeSystemMap(map: unknown): { taskId: string } {
   const script = `(() => {
-  const existing = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  const existing = ${findMapJs()};
   let task;
   if (existing.length > 0) { task = existing[0]; } else { task = new Task(${JSON.stringify(SYSTEM_MAP_TASK_NAME)}, inbox.ending); }
   task.note = ${JSON.stringify(JSON.stringify(map))};
@@ -1464,7 +1484,7 @@ function setRoles(sets: Record<string, string>): void {
   const refs = ${JSON.stringify(sets)};
   const tags = {};
   for (const k of Object.keys(refs)) { const t = findTag(refs[k]); tags[k] = t ? { id: t.id.primaryKey, name: t.name } : null; }
-  const tasks = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  const tasks = ${findMapJs()};
   Pasteboard.general.string = JSON.stringify({success:true, note: tasks.length > 0 ? (tasks[0].note || "{}") : null, tags: tags});
 })()`;
   const r = JSON.parse(runInlineScript(script)) as { success: boolean; note: string | null; tags: Record<string, { id: string; name: string } | null> };
@@ -1480,7 +1500,7 @@ function setRoles(sets: Record<string, string>): void {
 }
 
 function cmdSystemMap(args: string[]): void {
-  let mode: 'show' | 'refresh' | 'drift-check' | 'validate' | 'json' | 'set' = 'json';
+  let mode: 'show' | 'refresh' | 'drift-check' | 'validate' | 'json' | 'roles' | 'set' = 'json';
   let depth: 'quick' | 'full' = 'full';
   const sets: Record<string, string> = {};
 
@@ -1491,6 +1511,7 @@ function cmdSystemMap(args: string[]): void {
       case '--drift-check': mode = 'drift-check'; break;
       case '--validate':    mode = 'validate'; break;
       case '--json':        mode = 'json'; break;
+      case '--roles':       mode = 'roles'; break;
       case '--depth':       depth = (args[++i] as 'quick' | 'full') || 'full'; break;
       case '--set': {
         const pair = args[++i] || '';
@@ -1502,7 +1523,7 @@ function cmdSystemMap(args: string[]): void {
         mode = 'set';
         break;
       }
-      default:              die('Unknown flag: ' + args[i] + '. Usage: ofo system-map [--show|--refresh|--drift-check|--validate|--json|--set key=tag] [--depth quick|full]');
+      default:              die('Unknown flag: ' + args[i] + '. Usage: ofo system-map [--show|--refresh|--drift-check|--validate|--json|--roles|--set key=tag] [--depth quick|full]');
     }
   }
 
@@ -1518,7 +1539,7 @@ function cmdSystemMap(args: string[]): void {
   let map;
   try { map = lib.discoverSystem({depth: ${JSON.stringify(depth)}}); }
   catch (e) { Pasteboard.general.string = JSON.stringify({success:false, error:"discoverSystem threw: " + String(e)}); return; }
-  const existing = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  const existing = ${findMapJs()};
   Pasteboard.general.string = JSON.stringify({success:true, map: map, oldNote: existing.length > 0 ? (existing[0].note || null) : null});
 })()`;
     const found = JSON.parse(runInlineScript(script)) as { success: boolean; error?: string; map?: any; oldNote?: string | null };
@@ -1533,7 +1554,7 @@ function cmdSystemMap(args: string[]): void {
 
   // For show/drift-check/validate/json: first read the map from the task note.
   const readScript = `(() => {
-  const tasks = flattenedTasks.filter(t => t.name === ${JSON.stringify(SYSTEM_MAP_TASK_NAME)});
+  const tasks = ${findMapJs()};
   if (tasks.length === 0) { Pasteboard.general.string = JSON.stringify({success:false, error:"System Map not found. Run: ofo system-map --refresh"}); return; }
   const task = tasks[0];
   const note = task.note || "{}";
@@ -1557,6 +1578,10 @@ function cmdSystemMap(args: string[]): void {
     process.stdout.write(readResult);
     process.exit(1);
   }
+
+  rememberMapId(readData.taskId);
+
+  if (mode === 'roles') { process.stdout.write(JSON.stringify(readData.roleNames) + '\n'); return; }
 
   let map: any;
   try { map = JSON.parse(readData.note); }
