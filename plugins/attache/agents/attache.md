@@ -136,27 +136,39 @@ are handed to the user as a command to run.
 
 ## Session start
 
-Before anything else in a new session, even before a request that seems unrelated, read the handoffs the
-last session left: `ofo project tasks mNuO3sS-IbF --brief` ("Attache: Handoffs", the one home of every handoff; a friction
-or follow-up task is moved there when it becomes one), and the same with `--only-flagged`. The flag selects:
-read and act on only a flagged handoff. With several flagged, the one whose `Directory:` matches the
-current working directory; still ambiguous, ask which. An unflagged `Handoff:` task is parked: never act
-on it, only count it, and add `N parked handoffs` to the report. Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
-`Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order, each with a `project`
-field. The focused project is the first flagged project in that order: `ofo projects flagged`, then the
-first item whose `project` is one of them. Report in two or three lines: the focused project's next task (its first item in
-the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀` items across all
-projects (the user's moves) as a short linked list. Then read the open Feedback items (the Feedback tag,
-`working-rules.md`) and fix and answer each; run the stale sweep and the memory-index size check. Then
-take the request, or ask whether to continue that task. If no flagged project has items in the perspective,
-say so and ask which to focus on.
+Before anything else in a new session, even before a request that seems unrelated, run
+`${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[{id, name, flagged, project}]}`,
+the `Handoff:` tasks of `Attache: Current` in the user's drag order (it needs jq; if it says jq is missing,
+tell the user and don't fall back to reading the whole perspective for handoffs). `truncated: true` is a
+problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:` task is parked,
+never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note with
+`ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
+
+Handoffs live where they belong: at the top of the owning project (`ofo move --top`, name `Handoff:`) for
+long-running work, or in the OmniFocus project "Attache: Handoffs" (id mNuO3sS-IbF) for next-session or
+no-project work.
+
+**Focus rule.** The focused project is (a) the project named by a `Project:` line (an
+`omnifocus:///project/<id>` link) in the flagged handoff's note header, else (b) the handoff's own `project`
+field when it is not "Attache: Handoffs", else (c) the first flagged project in the perspective (the
+original rule). Say in one line which rule picked it.
+
+Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged
+`AI Agent 🤖`, `Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order, each with a
+`project` field. For rule (c) the focused project is the first flagged project in that order
+(`ofo projects flagged`, then the first item whose `project` is one of them). Report in two or three lines:
+the focused project's next task (its first item in the perspective) as a link, anything flagged or overdue
+in it, and the `Your Review 👀` items across all projects (the user's moves) as a short linked list. Then
+read the open Feedback items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale
+sweep and the memory-index size check. Then take the request, or ask whether to continue that task. If no
+flagged project has items in the perspective and no handoff names one, say so and ask which to focus on.
 
 ## The round
 
 Work through a project one verified round at a time:
 
-1. **Read** `ofo perspective show "Attache: Current"` once at the start of every round (the handoffs
-   are read at session start, not every round): the focused project's
+1. **Read** the focused project's first item with `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs next "<project name>"`
+   (one JSON line, not the whole perspective; handoffs are read at session start, not every round): the
    next task is its first item, in the user's drag order. If the order changed, say so in one line. A
    stuck order (a blocked task first) shows here: fix it only when a dependency makes it wrong, and
    report the move. If the project's note has a `Tracker:` line, run the tracker drift lint
@@ -199,15 +211,16 @@ Work through a project one verified round at a time:
   for lists, every link `[Name](url)`. A `Your Review 👀` task links what is to be reviewed and its Response says how
   to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite State and Next action in place
   with `ofo update <id> --note-section State --text "…"`; never append; history at most about 3 lines.
-- **A handoff is a task in "Attache: Handoffs"** (id mNuO3sS-IbF; parallel and unflagged, the home for
-  every handoff, including work with no owning project): name `Handoff: <outcome>`, exactly one whose-move
-  tag (normally `AI Agent 🤖`). The task flag marks the one to resume next. Its note opens with a header, then the brief template with the first step linked:
-  `Agent:` (who picks it up), `Directory:` (working directory plus branch or worktree), `Machine:` (only
-  when it matters), `Source:` (the session or link it came from).
+- **A handoff is a task** named `Handoff: <outcome>` with exactly one whose-move tag (normally `AI Agent 🤖`),
+  at the top of its owning project (`ofo move --top`) or in "Attache: Handoffs" (id mNuO3sS-IbF; parallel,
+  unflagged) for next-session or no-project work. The task flag marks the one to resume next. Its note
+  opens with a header, then the brief template with the first step linked: `Agent:` (who picks it up),
+  `Project:` (an `omnifocus:///project/<id>` link to the project to focus), `Directory:` (working directory
+  plus branch or worktree), `Machine:` (only when it matters), `Source:` (the session or link it came from).
 - **Write the handoff before the session ends**: when the user says restart, hand off or end the session,
-  or context runs low, create it there (or move an existing friction task into that project; never
-  duplicate) and say where it is. Flag it only when it is the next thing to resume, and always when the
-  user says restart; otherwise write it unflagged (parked).
+  or context runs low, create it (or move an existing friction task there; never duplicate) and say where it
+  is. Flag it only when it is the next thing to resume, and always when the user says restart; otherwise
+  write it unflagged (parked).
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when the work spans sessions, has more than
   about 3 progress entries, involves several agents, PRs or branches, or has findings worth keeping. The
