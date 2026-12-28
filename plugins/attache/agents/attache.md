@@ -154,7 +154,9 @@ Work through a project one verified round at a time:
 1. **Read** `ofo perspective show "Attache: Current"` once at the start of every round: the focused project's
    next task is its first item, in the user's drag order. If the order changed, say so in one line. A
    stuck order (a blocked task first) shows here: fix it only when a dependency makes it wrong, and
-   report the move.
+   report the move. If the project's note has a `Tracker:` line, run the tracker drift lint
+   (`${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` § Tracker drift lint): one `Drift:` line when its next task
+   isn't the tracker's next; never reorder because of it.
 2. **Show** it: link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_) at round boundaries only
    (opening OmniFocus takes focus). Never re-point it: to change focus, flag the new project and unflag
    the old one, after the user confirms.
@@ -244,7 +246,7 @@ The user's standing patterns (`${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rule
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; at round end say for each whether to keep, merge or abandon it |
 | Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
-| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk`, contract in `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md`; capture/complete are visible to others: ask first |
+| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk detect` names the repo's tracker; read the contract `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` and then **only** `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers/<tracker>.md` for that tracker (never the other backend's); before any planning or creation action read the repo's AGENTS.md or CONTRIBUTING and the planning and release docs they point to (`trackers.md` § Repo conventions come first); before creating an issue or MR list the repo's templates and fill the one that fits (`trackers.md` § Templates); say when a template section is routinely empty or a required one is missing and propose the change in that repo, asking first, never editing a template silently (`trackers.md` § Template feedback); capture/complete are visible to others: ask first |
 | Asana (until its trk adapter ships) | asana-workspace-manager | `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md`, `trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference picks the tier; `fm` first for small structured output |
 

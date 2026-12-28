@@ -17,8 +17,35 @@ Attache does that with `ofo update --note-append`.
 
 - Container: `github:owner/repo`
 - Item: `github:owner/repo#123`
-- A GitHub issue or PR URL is also accepted and normalized.
 - Prefixes: `github`, `gitlab`, `asana`.
+- No prefix: `owner/repo#123`, `owner/repo` or `#123` takes its tracker from the repo you are in (below);
+  `#123` also takes the container from the `origin` remote.
+
+## Detecting a repo's tracker
+
+`trk detect [dir]` prints `{"success":true,"tracker":...,"container":...,"host":...,"source":"remote|override"}`.
+
+1. Override: `git config attache.tracker github|gitlab` in the repo (for a host the rule gets wrong, such as
+   GitHub Enterprise). It wins.
+2. Otherwise the host of `git remote get-url origin`: `github.com` is `github`; any other host
+   (`code.pan.run`, `gitlab.com`, a self-hosted GitLab) is `gitlab`.
+
+`trk` applies the same rule to a ref with no prefix. No `origin` remote: `trk` errors; ask which tracker.
+
+## Repo conventions come first
+
+Before any planning or creation action in a repo (planning issues, ordering work, `capture`, opening an
+MR or PR), read how that repo works, once per session per repo:
+
+1. `AGENTS.md` (or `CLAUDE.md`), then `CONTRIBUTING.md`, in the repo root, then `.github/` or `docs/`.
+   Local checkout first; with no checkout, read the files through the forge API (read-only).
+2. Follow what they point to for planning and releases (a `WORKFLOW.md`, `BACKLOG.md`, `docs/plans/`,
+   release or versioning docs). Read those too, not only the entry file.
+3. Where a convention disagrees with a default in this file or the agent, the repo wins; say which
+   convention you followed. None of these files exist: say so and use the shared contract.
+
+Never plan or create from habit: the repo's own rules (issue shape, labels, milestones, branch and
+version rules) decide.
 
 ## Verbs
 
@@ -32,6 +59,36 @@ Attache does that with `ofo update --note-append`.
 
 Attache asks the user before running `capture` or `complete` without `--dry-run`. Show the
 `--dry-run` command first.
+
+## Templates: look before creating
+
+`gh` and `glab` apply an issue or MR template only in the web UI or when asked; `--body`, `--body-file`,
+`--description` and the API skip it. So before `capture` (or any issue, MR or PR creation):
+
+1. **List the repo's templates**, issue or MR/PR as needed. Local checkout first; else the forge API,
+   read-only. Locations and commands: the backend file (`trackers/<tracker>.md` § Where templates live).
+2. **Pick the one that fits.** Several fit: ask one closed question with a default. None fits: ask.
+3. **Fill every section the template asks for.** A section that does not apply gets "n/a" and a reason, not a
+   deletion. Then create with the CLI, passing the filled text as the body.
+4. **No template, but the repo's docs define a shape** (for example Outcome / Why / Done when / How /
+   Related): use that shape.
+5. **Neither:** use the plain title and body, and say there was no template.
+
+Template problems are reported, never fixed silently: see the next section.
+
+## Template feedback
+
+While filling a template, watch for two faults:
+
+- **A section that is routinely empty or not applicable** (you wrote "n/a" for it on the last few items
+  of that kind, or the repo's closed items leave it blank).
+- **A section the repo's own docs require that the template lacks** (for example docs ask for "Done when"
+  and the template has none).
+
+Say so in the same reply, in one line each: the template, the section, the evidence. Propose the change
+as an issue or MR in that repo, with the exact wording. **Ask first**: others can see it, and a template
+shapes everyone's issues. Never edit a template silently, not even in a checkout you own, and never
+file the proposal without the user's yes.
 
 ## Output
 
@@ -54,13 +111,32 @@ An OmniFocus project names its tracker with a note line: `Tracker: github:owner/
 it to pick the container for `trk list`/`capture`. A task links its item with the `noteLine` from
 `trk link`.
 
-## Adapter status
+## Tracker drift lint
 
-| Tracker | Status | Needs |
+Found 2026-12-17 in AudiobookOCD: the repo's BACKLOG § Now, the OmniFocus order and the progress pane each
+named a different next step. The lint catches that.
+
+- **When:** in the round's Read step, for the focused project only, when its note has a `Tracker:` line.
+  No `Tracker:` line, no lint.
+- **The tracker's next:** the repo's `BACKLOG.md` § Now, first item, when the repo has one (read it in the
+  checkout, or through the forge API). Otherwise the forge's next issue as the repo's planning docs define
+  it (milestone order, a `next` label). If nothing defines one, there is no tracker's next: skip silently.
+- **The match:** the OmniFocus next task links that item (its `Issue:` note line, from `trk link`) or names it.
+- **Output:** on a mismatch, one line: `Drift: <project>'s next task is <task>; <tracker> says <item> is next.`
+  Then carry on with the round.
+- **Never** reorder, edit or complete anything because of it. The user decides which side is right; a
+  stuck order is still fixed only under the Read step's existing rule.
+
+## Backend references
+
+Read **only** the file for the repo's tracker (`trk detect`, or the ref's prefix). A session for one
+backend never needs the other's file.
+
+| Tracker | Reference | Status |
 |---|---|---|
-| github | working | `gh` authenticated (`gh auth status`) |
-| gitlab | stub (`gitlab adapter not implemented yet`) | `glab` installed and authenticated |
-| asana | stub (`asana adapter not implemented yet`) | `$ASANA_TOKEN`; REST calls need the sandbox-off curl path described in `cross-tool.md` |
+| github | [`trackers/github.md`](trackers/github.md) | working |
+| gitlab | [`trackers/gitlab.md`](trackers/gitlab.md) | stub until #302 |
+| asana | none yet; REST calls need the sandbox-off curl path in `cross-tool.md` | stub (`asana adapter not implemented yet`); needs `$ASANA_TOKEN` |
 
 ## Adding an adapter
 
@@ -69,4 +145,4 @@ it to pick the container for `trk list`/`capture`. A task links its item with th
    command for `--dry-run`).
 2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
 3. Call external tools with `subprocess` and an argument list, never `shell=True`.
-4. Add tests to `tests/test_trk.py` (mock `run`), update the status table, then bump the plugin version.
+4. Add tests to `tests/test_trk.py` (mock `run`), add `trackers/<tracker>.md` and its row in the table above, then bump the plugin version.

@@ -48,6 +48,71 @@ class RefParsing(unittest.TestCase):
             trk.parse_ref("nonsense")
 
 
+def fake_git(remote, override=None):
+    """Stand-in for run(): answers `git remote get-url origin` and `git config --get attache.tracker`."""
+    def fake(cmd):
+        if "get-url" in cmd:
+            return remote + "\n"
+        if "attache.tracker" in cmd:
+            if override is None:
+                raise trk.TrkError("git failed")
+            return override + "\n"
+        raise AssertionError(f"unexpected command {cmd}")
+    return fake
+
+
+class Detection(unittest.TestCase):
+    def detect(self, remote, override=None):
+        with mock.patch.object(trk, "run", side_effect=fake_git(remote, override)):
+            return trk.detect()
+
+    def test_remote_forms(self):
+        for url, host, path in (
+            ("https://github.com/o/r.git", "github.com", "o/r"),
+            ("git@github.com:o/r.git", "github.com", "o/r"),
+            ("ssh://git@code.pan.run:2222/airs/tme/labs/teacher.git", "code.pan.run", "airs/tme/labs/teacher"),
+            ("https://gitlab.com/g/sub/p", "gitlab.com", "g/sub/p"),
+        ):
+            self.assertEqual(trk.parse_remote(url), (host, path))
+
+    def test_github_host(self):
+        self.assertEqual(self.detect("git@github.com:o/r.git"),
+                         {"tracker": "github", "container": "github:o/r", "host": "github.com", "source": "remote"})
+
+    def test_gitlab_hosts(self):
+        for url in ("https://code.pan.run/airs/tme/labs/teacher.git", "git@gitlab.com:g/p.git", "https://git.example.org/a/b"):
+            self.assertEqual(self.detect(url)["tracker"], "gitlab")
+
+    def test_override_wins(self):
+        out = self.detect("https://github.corp.example/o/r.git", "github")
+        self.assertEqual((out["tracker"], out["container"], out["source"]), ("github", "github:o/r", "override"))
+
+    def test_bad_override(self):
+        with self.assertRaises(trk.TrkError):
+            self.detect("git@github.com:o/r.git", "bitbucket")
+
+    def test_bad_remote(self):
+        with self.assertRaises(trk.TrkError):
+            trk.parse_remote("not a remote")
+
+    def test_detect_verb(self):
+        with mock.patch.object(trk, "run", side_effect=fake_git("git@code.pan.run:a/b.git")):
+            code, out = call("detect")
+        self.assertEqual((code, out["tracker"], out["container"]), (0, "gitlab", "gitlab:a/b"))
+
+    def test_unprefixed_ref_takes_remote_tracker(self):
+        with mock.patch.object(trk, "run", side_effect=fake_git("git@code.pan.run:a/b.git")):
+            self.assertEqual(trk.parse_ref("x/y#4"), ("gitlab", "x/y", 4))
+            self.assertEqual(trk.parse_ref("#9"), ("gitlab", "a/b", 9))
+        with mock.patch.object(trk, "run", side_effect=fake_git("git@github.com:o/r.git")):
+            self.assertEqual(trk.parse_ref("x/y"), ("github", "x/y", None))
+
+    def test_unprefixed_ref_in_gitlab_repo_reaches_adapter(self):
+        with mock.patch.object(trk, "run", side_effect=fake_git("git@code.pan.run:a/b.git")):
+            code, out = call("status", "#3")
+        self.assertEqual(out["error"], "gitlab adapter not implemented yet")
+
+
 class Normalize(unittest.TestCase):
     def test_open(self):
         item = trk.GitHub.normalize(RAW, "o/r")
