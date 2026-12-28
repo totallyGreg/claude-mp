@@ -26,7 +26,7 @@ This file is the **design-principles + gotchas** layer those don't cover.
 | `monthlyReview` | Horizon 2 (Areas of Focus) — per-area coaching | Yes | Hard (needs `inferredType === 'area'` folders) |
 | `horizonsReview` | Horizons 3-5 (Goals / Vision / Purpose) — quarterly reflection | Optional | No |
 | `processInbox` | Clarify-phase per-item walk (drop / complete / defer / project / clarify) | No | No |
-| `analyzeSelected` (Clarify Tasks) | Asks for the shared fields a task's note is missing (`docs/reference/note-template.md`), with drafts to edit; can add steps | Optional (drafts and steps only) | Optional (role tags to leave off new steps) |
+| `analyzeSelected` (Clarify Tasks) | Infers the shared fields a task's note is missing (`docs/reference/note-template.md`) and shows one summary to add or edit; can add steps | Optional (inference and steps) | Optional (role tags to leave off new steps) |
 | `analyzeHierarchy` (Project Health) | Folder/project insights with bottleneck-flag apply-path | Yes | No |
 | `quickOrganize` | Per-item bucket picker (Skip / Active / Waiting / Someday / Drop) | No | Hard (waitingTag / somedayTag / contexts) |
 | `completedSummary` (Wins Report) | Period completions + capture follow-up tasks | No | No |

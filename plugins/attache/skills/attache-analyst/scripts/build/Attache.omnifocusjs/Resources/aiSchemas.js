@@ -28,9 +28,9 @@
         analyzeSelected: () => ({
             name: "task-fields-schema",
             properties: [
-                { name: "outcome", description: "What is true once this is done, as one sentence describing the result, not the work" },
-                { name: "doneWhen", description: "One check someone could make to prove the outcome, as one sentence" },
-                { name: "next", description: "The very next physical action, as one full phrase starting with a verb" }
+                { name: "outcome", description: "The result once this is done, as a short statement of how things then are. Example: for 'Book dentist' write 'A dentist appointment is booked'" },
+                { name: "doneWhen", description: "How the owner can tell it worked: one thing to look at or try, different from the outcome. Example: 'The appointment is in the calendar'" },
+                { name: "next", description: "The first small physical step to start, smaller than the whole task, starting with a verb. Example: 'Call the dental office and ask for a morning slot'" }
             ]
         }),
         // Clarify Tasks' "Suggest Steps…": sub-tasks the user picks from

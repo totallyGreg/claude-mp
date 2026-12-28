@@ -1,26 +1,23 @@
 /**
  * Clarify Tasks - Omni Automation Plug-In
  *
- * For each selected task (1-5): find which shared fields its note is missing (no AI), show one form with
- * those fields, and write what the user keeps into the note. The on-device model only drafts text for
- * empty fields, and only when the note says something to draft from. The fields and their meaning:
- * docs/reference/note-template.md.
+ * For the selected tasks (1-5): find which shared fields each note is missing (no AI), have the on-device
+ * model infer them from the task and its surroundings (note, project, neighbouring tasks, tags), and show
+ * everything in one summary. "Add All" writes it to the notes; "Edit…" opens one form per task, already
+ * filled in. Nothing is saved before one of those. The fields: docs/reference/note-template.md.
  *
  * What a task needs depends on its kind:
  *   - action:   Outcome, Done when, Next
- *   - decision: Outcome, Response (the options); never drafted, the model can't know them
+ *   - decision: Outcome, Response (the options); Response is never inferred, the model can't know the options
  *
- * A task with no outcome and nearly no note gets one question first; the drafts build on the answer.
- * "Suggest Steps…" is offered for actions that have an outcome and no sub-tasks yet.
- *
- * Works without Apple Intelligence: the forms are then empty and no steps are offered.
+ * The summary also offers steps, for actions that have an outcome and no sub-tasks yet.
+ * Without Apple Intelligence the summary lists what is missing, and Edit… opens empty forms.
  */
 
 ;(() => {
   const SYSTEM_MAP_TASK_NAME = "Attache System Map";
   const EXPECTED_SCHEMA_VERSION = 1;
   const MAX_STEPS = 7
-  const MIN_NOTE_CHARS = 40   // below this a draft only repeats the task's name
 
   const FIELD_LABELS = {
     Outcome: 'Outcome: what is true when it is done',
@@ -41,17 +38,31 @@
       const fmUtils = this.plugIn.library('foundationModelsUtils')
       const ofoCore = this.plugIn.library('ofoCore')
       const applyForm = this.plugIn.library('applyForm')
-      const ai = { on: fmUtils.isAvailable(), fmUtils: fmUtils }
+      const aiOn = fmUtils.isAvailable()
 
-      const lines = []
-      for (const task of tasks) lines.push(await clarifyTask(task, ofoCore, ai))
-      if (ai.error) lines.push(fmUtils.unavailableLine(ai.error))
+      const items = []
+      for (const task of tasks) {
+        const item = { task: task, missing: missingFields(task, ofoCore), drafts: {}, error: null }
+        if (aiOn && item.missing.some((name) => DRAFT_KEYS[name])) {
+          try {
+            item.drafts = usefulDrafts(await askDrafts(task, fmUtils), item.missing, task, ofoCore)
+          } catch (e) {
+            console.error(e)
+            item.error = e   // one refused task must not stop the others
+          }
+        }
+        items.push(item)
+      }
 
-      const steppable = ai.on ? tasks.filter((t) => wantsSteps(t, ofoCore)) : []
-      const alert = new Alert('Clarify Tasks', lines.join('\n'))
-      alert.addOption('Done')
-      if (steppable.length > 0) alert.addOption('Suggest Steps…')
-      if ((await alert.show()) === 1) await suggestSteps(steppable, applyForm, ofoCore, fmUtils)
+      const choice = await showSummary(items, aiOn, ofoCore, fmUtils)
+      if (choice === 'Cancel' || choice === 'Done') return
+      for (const { task, missing, drafts } of items) {
+        if (missing.length === 0) continue
+        saveFields(task, (choice === 'Edit…' ? await askFields(task, missing, drafts) : drafts) || {}, ofoCore)
+      }
+      if (choice.endsWith('Suggest Steps…')) {
+        await suggestSteps(tasks.filter((t) => wantsSteps(t, ofoCore)), applyForm, ofoCore, fmUtils)
+      }
     } catch (err) {
       new Alert(err.name, err.message).show()
       console.error(err)
@@ -70,41 +81,41 @@
     return NEEDS[kindOf(task, fields)].filter((name) => !fields[name])
   }
 
-  function wantsSteps(task, ofoCore) {
+  /** An action with an outcome (in its note, or about to be added) and no sub-tasks. */
+  function wantsSteps(task, ofoCore, drafts) {
     const fields = ofoCore.noteFields(task.note)
-    return kindOf(task, fields) === 'action' && !!fields.Outcome && task.children.length === 0
+    return kindOf(task, fields) === 'action' && !!(fields.Outcome || (drafts || {}).Outcome) && task.children.length === 0
   }
 
-  /** Ask for one task's missing fields and save the answers. Returns its line for the summary. */
-  async function clarifyTask(task, ofoCore, ai) {
-    let missing = missingFields(task, ofoCore)
-    if (missing.length === 0) return `${task.name}: has every field.`
-    const saved = []
+  /** The one summary: every task with its inferred fields. Returns the label of the button pressed. */
+  async function showSummary(items, aiOn, ofoCore, fmUtils) {
+    const text = items.map(({ task, missing, drafts, error }) => {
+      const lines = missing.map((name) => `${name}: ${drafts[name] || (DRAFT_KEYS[name] ? '(empty)' : '(yours to write)')}`)
+      if (missing.length === 0) lines.push('Has every field.')
+      if (error) lines.push(fmUtils.unavailableLine(error))
+      return [`── ${task.name}`].concat(lines).join('\n')
+    }).join('\n\n')
+    const inferred = items.some(({ drafts }) => Object.keys(drafts).length > 0)
+    const steps = aiOn && items.some(({ task, drafts }) => wantsSteps(task, ofoCore, drafts))
+    const incomplete = items.some(({ missing }) => missing.length > 0)
 
-    if (missing[0] === 'Outcome' && (task.note || '').trim().length < MIN_NOTE_CHARS) {
-      const answer = await askFields(task, ['Outcome'], {}, missing.length > 1 ? 'Next' : 'Save')
-      if (!answer || !answer.Outcome) return `${task.name}: skipped.`
-      saveFields(task, answer, ofoCore)
-      saved.push('Outcome')
-      missing = missing.slice(1)
-    }
-    if (missing.length > 0) {
-      const answers = await askFields(task, missing, await draftFields(task, missing, ofoCore, ai), 'Save')
-      if (answers) {
-        saveFields(task, answers, ofoCore)
-        saved.push(...Object.keys(answers))
-      }
-    }
-    return saved.length > 0 ? `${task.name}: added ${saved.join(', ')}.` : `${task.name}: nothing added.`
+    const buttons = []
+    if (inferred) buttons.push('Add All')
+    if (steps) buttons.push(inferred ? 'Add All, then Suggest Steps…' : 'Suggest Steps…')
+    if (incomplete) buttons.push('Edit…', 'Cancel')
+    else buttons.unshift('Done')
+    const alert = new Alert('Clarify Tasks', text)
+    buttons.forEach((label) => alert.addOption(label))
+    return buttons[await alert.show()]
   }
 
   /** One text box per field, holding its draft. Returns the filled-in ones by field, or null on Cancel. */
-  async function askFields(task, names, drafts, confirmLabel) {
+  async function askFields(task, names, drafts) {
     const form = new Form()
     names.forEach((name) => form.addField(new Form.Field.String(name, FIELD_LABELS[name], drafts[name] || '')))
     let result
     try {
-      result = await form.show(task.name, confirmLabel)
+      result = await form.show(task.name, 'Save')
     } catch (e) {
       return null   // some builds reject on Cancel (AGENTS.md G3)
     }
@@ -125,25 +136,13 @@
     })
   }
 
-  /** Drafts for the missing fields, by field name; {} when AI is off, fails, or none of them can be drafted. */
-  async function draftFields(task, missing, ofoCore, ai) {
-    if (!ai.on || ai.error || !missing.some((name) => DRAFT_KEYS[name])) return {}
-    try {
-      return usefulDrafts(await askDrafts(task, ai.fmUtils), missing, task, ofoCore)
-    } catch (e) {
-      console.error(e)
-      ai.error = e   // the forms still work; the summary says why they were empty
-      return {}
-    }
-  }
-
-  /** The model call behind the drafts: the parsed answer. Shared by the action and `ofo ai check analyzeSelected`. */
+  /** The model call that infers the fields: the parsed answer. Shared by the action and `ofo ai check analyzeSelected`. */
   async function askDrafts(task, fmUtils) {
     const session = fmUtils.createSession(
-      'You fill in the missing fields of a to-do item. Use only facts written in the item. ' +
-      'Be concrete and brief. Never invent names, dates, numbers or tools.'
+      'You complete a to-do item from its title and surroundings, the way its owner would. ' +
+      'Infer what is most likely meant. Write plainly and briefly. Never invent names, dates, prices or numbers.'
     )
-    const prompt = `TO-DO ITEM\n${taskContext(task, fmUtils)}\n\nWrite each field for this item. If the item does not say enough for a field, make it an empty string.`
+    const prompt = `TO-DO ITEM\n${taskContext(task, fmUtils)}\n\nFill in outcome, doneWhen and next for the item with this title.`
     return JSON.parse(await session.respondWithSchema(prompt, fmUtils.schema('analyzeSelected'), fmUtils.generationOptions('analysis')))
   }
 
@@ -253,11 +252,27 @@ List 2 to ${MAX_STEPS} sub-tasks in the order to do them. Write each as a full p
     return sm
   }
 
-  /** What the model is told about a task. A note can be any length: keep it to a quarter of the prompt budget. */
+  /**
+   * What the model is told about a task. A bare title says little, so its project and neighbours matter most.
+   * Each part has its own share of the prompt budget, so a long note can't crowd out the rest.
+   */
   function taskContext(task, fmUtils) {
-    const lines = [`Name: ${task.name}`]
-    if (task.containingProject) lines.push(`Project: ${task.containingProject.name}`)
-    if (task.note) lines.push(`Note: ${task.note.slice(0, Math.floor(fmUtils.promptCharBudget('analysis') / 4))}`)
+    const budget = fmUtils.promptCharBudget('analysis')
+    const cut = (text, share) => text.slice(0, Math.floor(budget * share))
+    const project = task.containingProject
+    const group = task.parent && !(project && task.parent.id.primaryKey === project.task.id.primaryKey) ? task.parent : null
+    const around = (task.parent ? task.parent.children : [])
+      .filter((t) => t.id.primaryKey !== task.id.primaryKey && !t.completed && !t.dropped).map((t) => t.name)
+    const near = fmUtils.boundList(around, () => 0, Math.floor(budget / 8))
+
+    const lines = [`Title: ${task.name}`]
+    if (task.note) lines.push(`Note: ${cut(task.note, 1 / 4)}`)
+    if (project) lines.push(`Project: ${project.name}`)
+    if (project && project.note) lines.push(`About the project: ${cut(project.note, 1 / 8)}`)
+    if (group) lines.push(`Part of: ${group.name}`)
+    if (group && group.note) lines.push(`About that group: ${cut(group.note, 1 / 8)}`)
+    if (near.length > 0) lines.push(`Tasks beside it: ${near.join('; ')}`)
+    if (task.tags.length > 0) lines.push(`Tags: ${task.tags.map((t) => t.name).join(', ')}`)
     return lines.join('\n')
   }
 

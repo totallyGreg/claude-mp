@@ -157,7 +157,6 @@ const allowed = [
   ['reviewAssist.js', 'TITLE_WRAP_CHARS = 100', 'alert title wrapping, not sent to the model'],
   ['weeklyReview.js', 'TITLE_WRAP_CHARS = 100', 'alert title wrapping, not sent to the model'],
   ['weeklyReview.js', 'd.reviewed.slice(0, 12)', 'display list in the report, not sent to the model'],
-  ['analyzeSelected.js', 'MIN_NOTE_CHARS = 40', 'the least a note must say to be worth a model call, not a limit on what is sent'],
   ['systemDiscovery.ts', 'tags.slice(0, 10).forEach', 'markdown report length, not sent to the model'],
   ['reviewAssist.js', 'name.length > 120', 'sanity limit on a suggested task name in the answer'],
 ];

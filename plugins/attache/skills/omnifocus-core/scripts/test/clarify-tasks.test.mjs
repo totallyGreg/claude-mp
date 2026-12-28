@@ -1,5 +1,5 @@
 // Run: node --test test/clarify-steps.test.mjs  (needs no OmniFocus)
-// Clarify Tasks: asks only for missing fields, saves only what is kept, adds only ticked steps; selectionEdits saves half-typed text first.
+// Clarify Tasks: infers only missing fields, saves nothing before a button is pressed, adds only ticked steps; selectionEdits saves half-typed text first.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,19 +19,18 @@ function lib(name) {
 const MAP_NAME = /SYSTEM_MAP_TASK_NAME = ['"]([^'"]+)/.exec(readFileSync(join(analyst, 'assets', 'Attache.omnifocusjs', 'Resources', 'analyzeSelected.js'), 'utf-8'))[1];
 const { noteFields } = loadCore();
 const DRAFTS = { outcome: 'Guests have a date', doneWhen: 'Everyone has replied', next: 'Ask Sam which weekend suits' };
-const NOTE = 'Sam turns forty in March and wants a small party at home.';
 const READY = 'Outcome: a party happened\nDone when: Sam says thanks\nNext: pick a date';
 
 /**
- * Run the action on one task. `forms` answers each form in order: a function of the pre-filled values, or null
- * to cancel. `press` is the button on the summary, `tick` picks from the offered steps (null cancels).
+ * Run the action on one task. `press` is the button on the summary; `forms` answers each form in order: a
+ * function of the pre-filled values, or null to cancel; `tick` picks from the offered steps (null cancels).
  */
-async function clarify({ name = 'Plan party', note = '', drafts = DRAFTS, ai = true, forms = [], press = 'Done', steps = [], tick = [], children = [], tags = [], map = null, create = () => ({ success: true }), update = () => ({ success: true }) }) {
+async function clarify({ name = 'Plan party', note = '', drafts = DRAFTS, ai = true, forms = [], press = 'Add All', siblings = [], project = null, steps = [], tick = [], children = [], tags = [], map = null, create = () => ({ success: true }), update = () => ({ success: true }) }) {
   const shown = [], asked = [], offered = [], made = [], saved = [], prompts = [];
   class Alert {
     constructor(t, m) { this.t = t; this.m = m; this.o = []; }
     addOption(o) { this.o.push(o); }
-    async show() { shown.push({ title: this.t, text: this.m, options: this.o }); if (!this.o.length) return 0; const i = this.o.indexOf(press); assert.ok(i >= 0, press + ' offered'); return i; }
+    async show() { shown.push({ title: this.t, text: this.m, options: this.o }); if (!this.o.length) return 0; const i = this.o.indexOf(press); assert.ok(i >= 0, press + ' offered, got ' + this.o); return i; }
   }
   class Form {
     constructor() { this.f = []; }
@@ -45,10 +44,11 @@ async function clarify({ name = 'Plan party', note = '', drafts = DRAFTS, ai = t
     }
   }
   Form.Field = { String: class { constructor(key, label, value) { Object.assign(this, { key, label, value }); } } };
-  const task = { id: { primaryKey: 't1' }, name, note, tags: tags.map(([id, n]) => ({ id: { primaryKey: id }, name: n })), children: children.map((n) => ({ name: n })), containingProject: null };
+  const task = { id: { primaryKey: 't1' }, name, note, tags: tags.map(([id, n]) => ({ id: { primaryKey: id }, name: n })), children: children.map((n) => ({ name: n })), containingProject: project };
+  if (siblings.length) task.parent = { id: { primaryKey: 'g' }, name: 'Birthday', note: '', children: [task, ...siblings.map((n) => ({ id: { primaryKey: n }, name: n }))] };
   const libs = {
     foundationModelsUtils: {
-      isAvailable: () => ai, schema: (n) => n, generationOptions: () => ({}), promptCharBudget: () => 4000, unavailableLine: (e) => 'AI unavailable: ' + e.message,
+      isAvailable: () => ai, schema: (n) => n, generationOptions: () => ({}), promptCharBudget: () => 4000, boundList: (items) => items, unavailableLine: (e) => 'AI unavailable: ' + e.message,
       createSession: () => ({ async respondWithSchema(p, s) { prompts.push({ schema: s, text: p }); const a = s === 'taskSteps' ? steps : drafts; if (a instanceof Error) throw a; return JSON.stringify(s === 'taskSteps' ? { steps } : a); } }),
     },
     selectionEdits: { save: () => shown.push({ title: 'saved' }) },
@@ -66,75 +66,74 @@ async function clarify({ name = 'Plan party', note = '', drafts = DRAFTS, ai = t
 }
 const same = () => ({});
 
-test('a complete task gets no form and no model call; old labels count', async () => {
+test('a complete task makes no model call and is offered nothing to add; old labels count', async () => {
   for (const note of [READY, 'Outcome: x\nDone when: y\nNext action: z', '**Outcome:** x\n**Done when:** y\n**Next:** z']) {
     const r = await clarify({ note, press: 'Done' });
     assert.deepEqual([r.asked.length, r.prompts.length, r.saved.length], [0, 0, 0], note);
-    assert.match(r.last.text, /has every field/);
+    assert.match(r.last.text, /Has every field/);
+    assert.deepEqual(r.last.options, ['Done', 'Suggest Steps…']);
   }
 });
 
-test('only the missing fields are asked for, with drafts, and edits are what gets saved', async () => {
-  const r = await clarify({ note: 'Outcome: Sam had a party at home in March.', forms: [() => ({ Next: 'Call Sam' })] });
-  assert.deepEqual(r.asked[0].filled, { 'Done when': DRAFTS.doneWhen, Next: DRAFTS.next });
-  assert.deepEqual(r.saved, [
-    { id: 't1', noteSection: 'Done when', noteText: DRAFTS.doneWhen, create: true },
-    { id: 't1', noteSection: 'Next', noteText: 'Call Sam', create: true },
-  ]);
-  assert.match(r.last.text, /added Done when, Next/);
+test('a bare task: everything is inferred, shown once, and saved with one button and no form', async () => {
+  const r = await clarify({});
   assert.equal(r.shown[0].title, 'saved', 'open edits are saved before anything is read');
+  assert.equal(r.shown.length, 2, 'one summary, nothing after it');
+  assert.match(r.last.text, /Outcome: Guests have a date\nDone when: Everyone has replied\nNext: Ask Sam which weekend suits/);
+  assert.deepEqual(r.last.options, ['Add All', 'Add All, then Suggest Steps…', 'Edit…', 'Cancel']);
+  assert.equal(r.asked.length, 0);
+  assert.deepEqual(r.saved, [
+    { id: 't1', noteSection: 'Outcome', noteText: DRAFTS.outcome, create: true },
+    { id: 't1', noteSection: 'Done when', noteText: DRAFTS.doneWhen, create: true },
+    { id: 't1', noteSection: 'Next', noteText: DRAFTS.next, create: true },
+  ]);
 });
 
-test('a bare task is asked for its outcome first, and the drafts are made from the answer', async () => {
-  const r = await clarify({ forms: [() => ({ Outcome: 'Sam had a party' }), same] });
-  assert.deepEqual(r.asked.map((a) => Object.keys(a.filled)), [['Outcome'], ['Done when', 'Next']]);
-  assert.equal(r.asked[0].filled.Outcome, '');
-  assert.equal(r.prompts.length, 1);
-  assert.match(r.prompts[0].text, /Sam had a party/);
-  assert.deepEqual(r.saved.map((s) => s.noteSection), ['Outcome', 'Done when', 'Next']);
+test('Cancel saves nothing', async () => {
+  const r = await clarify({ press: 'Cancel' });
+  assert.deepEqual([r.saved, r.asked], [[], []]);
 });
 
-test('a bare task: leaving the question empty or cancelling saves nothing', async () => {
-  for (const form of [same, null]) {
-    const r = await clarify({ forms: [form] });
-    assert.deepEqual([r.saved, r.prompts], [[], []]);
-    assert.match(r.last.text, /skipped/);
-  }
+test('only the missing fields are inferred; Edit… opens one filled-in form and saves the edits', async () => {
+  const r = await clarify({ note: 'Outcome: Sam had a party at home in March.', press: 'Edit…', forms: [() => ({ 'Done when': ' ', Next: 'Call Sam' })] });
+  assert.deepEqual(r.asked[0].filled, { 'Done when': DRAFTS.doneWhen, Next: DRAFTS.next });
+  assert.deepEqual(r.saved, [{ id: 't1', noteSection: 'Next', noteText: 'Call Sam', create: true }], 'an emptied field is left out');
+  assert.deepEqual((await clarify({ press: 'Edit…', forms: [null] })).saved, [], 'Cancel in the form saves nothing');
 });
 
-test('a task with a note gets one form; Cancel saves nothing and emptied fields are left out', async () => {
-  const cancelled = await clarify({ note: NOTE, forms: [null] });
-  assert.deepEqual(cancelled.saved, []);
-  assert.match(cancelled.last.text, /nothing added/);
-  const some = await clarify({ note: NOTE, forms: [() => ({ 'Done when': ' ', Next: '' })] });
-  assert.deepEqual(some.saved.map((s) => s.noteSection), ['Outcome']);
+test('the model sees the project, its note, the group and the open neighbours, not the task itself', async () => {
+  const project = { name: 'Family', note: 'Sam turns forty in March', task: { id: { primaryKey: 'root' } } };
+  const { text } = (await clarify({ project, siblings: ['Order cake'], tags: [['h', 'Home']] })).prompts[0];
+  for (const part of ['Title: Plan party', 'Project: Family', 'About the project: Sam turns forty', 'Part of: Birthday', 'Tasks beside it: Order cake\n', 'Tags: Home']) assert.ok(text.includes(part), part + ' in ' + text);
 });
 
-test('drafts that only repeat the name or each other are dropped', async () => {
-  const r = await clarify({ note: NOTE, drafts: { outcome: 'Plan party.', doneWhen: 'Guests came', next: 'guests came!' }, forms: [same] });
-  assert.deepEqual(r.asked[0].filled, { Outcome: '', 'Done when': 'Guests came', Next: '' });
-  const given = await clarify({ note: 'Outcome: Guests came', drafts: { ...DRAFTS, doneWhen: 'Guests came.' }, forms: [same] });
-  assert.deepEqual(given.asked[0].filled, { 'Done when': '', Next: DRAFTS.next });
+test('inferred text that only repeats the name, a field it has or another one is dropped', async () => {
+  const r = await clarify({ drafts: { outcome: 'Plan party.', doneWhen: 'Guests came', next: 'guests came!' } });
+  assert.deepEqual(r.saved.map((s) => s.noteSection), ['Done when']);
+  const given = await clarify({ note: 'Outcome: Guests came', drafts: { ...DRAFTS, doneWhen: 'Guests came.' } });
+  assert.deepEqual(given.saved.map((s) => s.noteSection), ['Next']);
 });
 
-test('a decision is asked for its options, which are never drafted, and gets no steps', async () => {
-  const r = await clarify({ name: 'Choose a venue', note: 'Outcome: the venue is booked', forms: [() => ({ Response: 'Home: free. Hall: 200.' })] });
-  assert.deepEqual(r.asked[0].filled, { Response: '' });
-  assert.equal(r.prompts.length, 0);
-  assert.deepEqual(r.last.options, ['Done']);
+test('a decision: the options are left to the user, and no steps are offered', async () => {
+  const r = await clarify({ name: 'Choose a venue' });
+  assert.match(r.last.text, /Response: \(yours to write\)/);
+  assert.deepEqual(r.last.options, ['Add All', 'Edit…', 'Cancel']);
+  assert.deepEqual(r.saved.map((s) => s.noteSection), ['Outcome']);
+  const only = await clarify({ name: 'Choose a venue', note: 'Outcome: the venue is booked', press: 'Edit…', forms: [() => ({ Response: 'Home: free. Hall: 200.' })] });
+  assert.equal(only.prompts.length, 0, 'nothing to infer, so no call');
+  assert.deepEqual(only.saved.map((s) => s.noteText), ['Home: free. Hall: 200.']);
 });
 
-test('without AI the forms still work, and a failed call is reported once', async () => {
-  const off = await clarify({ ai: false, note: NOTE, forms: [() => ({ Outcome: 'Done by hand' })] });
+test('without AI, or when the model refuses, Edit… still works and the reason is shown', async () => {
+  const off = await clarify({ ai: false, press: 'Edit…', forms: [() => ({ Outcome: 'Done by hand' })] });
+  assert.deepEqual(off.last.options, ['Edit…', 'Cancel']);
   assert.deepEqual(off.saved.map((s) => s.noteText), ['Done by hand']);
-  assert.deepEqual(off.last.options, ['Done']);
-  const broken = await clarify({ note: NOTE, drafts: new Error('boom'), forms: [() => ({ Outcome: 'By hand' })] });
-  assert.equal(broken.saved.length, 1);
+  const broken = await clarify({ drafts: new Error('boom'), press: 'Edit…', forms: [same] });
   assert.match(broken.last.text, /AI unavailable: boom/);
 });
 
 test('a failed save is shown', async () => {
-  const r = await clarify({ note: NOTE, forms: [same], update: () => ({ success: false, error: 'locked' }) });
+  const r = await clarify({ update: () => ({ success: false, error: 'locked' }) });
   assert.match(r.last.text, /could not save Outcome\. locked/);
 });
 
@@ -145,10 +144,12 @@ test('steps start unticked and only the ticked ones are added, in order, under t
   assert.match(r.last.text, /added 2 of 3 steps/);
 });
 
-test('steps are offered only for a task with an outcome and no sub-tasks', async () => {
-  assert.deepEqual((await clarify({ note: READY })).last.options, ['Done', 'Suggest Steps…']);
-  assert.deepEqual((await clarify({ note: READY, children: ['Invite'] })).last.options, ['Done']);
-  assert.deepEqual((await clarify({ note: NOTE, forms: [null] })).last.options, ['Done']);
+test('steps are offered only for a task with an outcome and no sub-tasks, and can follow Add All', async () => {
+  assert.deepEqual((await clarify({ note: READY, children: ['Invite'], press: 'Done' })).last.options, ['Done']);
+  assert.deepEqual((await clarify({ children: ['Invite'] })).last.options, ['Add All', 'Edit…', 'Cancel']);
+  const r = await clarify({ press: 'Add All, then Suggest Steps…', steps: ['Pick a date'], tick: ['Pick a date'] });
+  assert.deepEqual(r.saved.map((s) => s.noteSection), ['Outcome', 'Done when', 'Next']);
+  assert.deepEqual(r.made.map((m) => m.name), ['Pick a date']);
 });
 
 test("steps carry the parent's tags, except the System Map's role tags (stored by ID or by name)", async () => {
