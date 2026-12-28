@@ -179,9 +179,9 @@ End is the full session close — synthesize everything and finalize.
 ### Linking convention
 
 All references to external artifacts in log entries, Findings, Outcome, and Next Steps **must be full hyperlinks**:
-- GitLab issues: `[#23](https://code.pan.run/org/repo/-/issues/23)`
-- Merge requests: `[MR !17](https://code.pan.run/org/repo/-/merge_requests/17)`
-- Slack threads: `[C0AV8KQFLQH](https://panw-global.slack.com/archives/C0AV8KQFLQH)`
+- GitLab issues: `[#23](https://gitlab.example.com/org/repo/-/issues/23)`
+- Merge requests: `[MR !17](https://gitlab.example.com/org/repo/-/merge_requests/17)`
+- Slack threads: `[C0123456789](https://example.slack.com/archives/C0123456789)`
 
 ### Entry close convention
 
