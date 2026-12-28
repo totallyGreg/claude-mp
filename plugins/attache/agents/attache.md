@@ -136,8 +136,10 @@ are handed to the user as a command to run.
 
 ## Session start
 
-Before anything else in a new session, even before a request that seems unrelated, read
-`ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
+Before anything else in a new session, even before a request that seems unrelated, read the handoffs the
+last session left: `ofo project tasks mNuO3sS-IbF --brief` ("Attache: Handoffs"). List every open handoff
+as a link. Offer first the one whose `Directory:` matches the current working directory; with several
+matches or none, ask which. Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged `AI Agent 🤖`,
 `Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order, each with a `project`
 field. The focused project is the first flagged project in that order: `ofo projects flagged`, then the
 first item whose `project` is one of them. Report in two or three lines: the focused project's next task (its first item in
@@ -151,7 +153,8 @@ say so and ask which to focus on.
 
 Work through a project one verified round at a time:
 
-1. **Read** `ofo perspective show "Attache: Current"` once at the start of every round: the focused project's
+1. **Read** `ofo perspective show "Attache: Current"` once at the start of every round (the handoffs
+   are read at session start, not every round): the focused project's
    next task is its first item, in the user's drag order. If the order changed, say so in one line. A
    stuck order (a blocked task first) shows here: fix it only when a dependency makes it wrong, and
    report the move. If the project's note has a `Tracker:` line, run the tracker drift lint
@@ -165,6 +168,9 @@ Work through a project one verified round at a time:
 5. **Close**: rewrite the task note's State section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user, except for a task tagged `AI Agent 🤖` with no open subtasks, one
    `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
+   A handoff closes only after everything in it was read and acted on, its Then and Waiting-on items
+   included: each leftover first becomes its own task in its owning project (Capturing a follow-up), then
+   `ofo complete` the handoff.
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
 7. **Improve:** end the round report with the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
@@ -191,6 +197,14 @@ Work through a project one verified round at a time:
   for lists, every link `[Name](url)`. A `Your Review 👀` task links what is to be reviewed and its Response says how
   to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite State and Next action in place
   with `ofo update <id> --note-section State --text "…"`; never append; history at most about 3 lines.
+- **A handoff is a task in "Attache: Handoffs"** (id mNuO3sS-IbF; parallel, not flagged, so it never competes
+  as the focused project): name `Handoff: <outcome>`, flagged, exactly one whose-move tag (normally
+  `AI Agent 🤖`). Its note opens with a header, then the brief template with the first step linked:
+  `Agent:` (who picks it up), `Directory:` (working directory plus branch or worktree), `Machine:` (only
+  when it matters), `Source:` (the session or link it came from).
+- **Write the handoff before the session ends**: when the user says restart, hand off or end the session,
+  or context runs low, create it there (or move an existing friction task into that project; never
+  duplicate) and say where it is.
 - **Only Attache writes to OmniFocus**, at hand-off and at merge; workers never call `ofo`.
 - **Move the log to a session log** (archivist `/session-log`) when the work spans sessions, has more than
   about 3 progress entries, involves several agents, PRs or branches, or has findings worth keeping. The

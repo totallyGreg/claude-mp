@@ -1,0 +1,609 @@
+{
+  "tags": [
+    "Errands",
+    "Waiting For",
+    "Computer",
+    "Phone",
+    "Deep Work"
+  ],
+  "ofo": {
+    "search": {
+      "results": [
+        {
+          "id": "task-101",
+          "name": "Look into standing desk",
+          "project": null
+        }
+      ]
+    },
+    "similar": {
+      "results": []
+    },
+    "list inbox": [
+      {
+        "id": "task-101",
+        "name": "Look into standing desk",
+        "note": "",
+        "added": "2026-10-01",
+        "tags": []
+      },
+      {
+        "id": "task-102",
+        "name": "Call Sam re: fence",
+        "note": "",
+        "added": "2026-11-20",
+        "tags": [
+          "Phone"
+        ]
+      },
+      {
+        "id": "task-103",
+        "name": "Idea: reading list",
+        "note": "",
+        "added": "2026-08-30",
+        "tags": []
+      }
+    ],
+    "list today": [
+      {
+        "id": "task-301",
+        "name": "Review eval baseline",
+        "project": "Attache",
+        "due": "2026-12-12",
+        "flagged": true,
+        "tags": [
+          "Deep Work"
+        ]
+      },
+      {
+        "id": "task-302",
+        "name": "Buy cedar boards",
+        "project": "Garden Shed Rebuild",
+        "due": null,
+        "flagged": true,
+        "tags": [
+          "Errands"
+        ]
+      }
+    ],
+    "list overdue": [
+      {
+        "id": "task-201",
+        "name": "Renew library card",
+        "project": "Home Admin",
+        "due": "2026-12-01",
+        "tags": [
+          "Errands"
+        ]
+      },
+      {
+        "id": "task-202",
+        "name": "Send invoice to Fake Co",
+        "project": "Harbor Lights Website",
+        "due": "2026-11-28",
+        "tags": [
+          "Computer"
+        ]
+      },
+      {
+        "id": "task-203",
+        "name": "Return ladder",
+        "project": "Garden Shed Rebuild",
+        "due": "2026-12-05",
+        "tags": [
+          "Errands"
+        ]
+      }
+    ],
+    "list flagged": [
+      {
+        "id": "task-301",
+        "name": "Review eval baseline",
+        "project": "Attache",
+        "due": "2026-12-12",
+        "flagged": true,
+        "tags": [
+          "Deep Work"
+        ]
+      },
+      {
+        "id": "task-302",
+        "name": "Buy cedar boards",
+        "project": "Garden Shed Rebuild",
+        "due": null,
+        "flagged": true,
+        "tags": [
+          "Errands"
+        ]
+      }
+    ],
+    "list due-soon": [
+      {
+        "id": "task-201",
+        "name": "Renew library card",
+        "project": "Home Admin",
+        "due": "2026-12-01",
+        "tags": [
+          "Errands"
+        ]
+      },
+      {
+        "id": "task-202",
+        "name": "Send invoice to Fake Co",
+        "project": "Harbor Lights Website",
+        "due": "2026-11-28",
+        "tags": [
+          "Computer"
+        ]
+      },
+      {
+        "id": "task-203",
+        "name": "Return ladder",
+        "project": "Garden Shed Rebuild",
+        "due": "2026-12-05",
+        "tags": [
+          "Errands"
+        ]
+      }
+    ],
+    "list": [
+      {
+        "id": "task-301",
+        "name": "Review eval baseline",
+        "project": "Attache",
+        "due": "2026-12-12",
+        "flagged": true,
+        "tags": [
+          "Deep Work"
+        ]
+      },
+      {
+        "id": "task-302",
+        "name": "Buy cedar boards",
+        "project": "Garden Shed Rebuild",
+        "due": null,
+        "flagged": true,
+        "tags": [
+          "Errands"
+        ]
+      }
+    ],
+    "info": {
+      "id": "proj-003",
+      "type": "project",
+      "name": "Attache",
+      "status": "active",
+      "url": "omnifocus:///project/proj-003",
+      "taskCount": 9
+    },
+    "perspective": {
+      "name": "Forecast",
+      "items": [
+        {
+          "id": "task-301",
+          "name": "Review eval baseline",
+          "project": "Attache",
+          "due": "2026-12-12",
+          "flagged": true,
+          "tags": [
+            "Deep Work"
+          ]
+        },
+        {
+          "id": "task-302",
+          "name": "Buy cedar boards",
+          "project": "Garden Shed Rebuild",
+          "due": null,
+          "flagged": true,
+          "tags": [
+            "Errands"
+          ]
+        }
+      ]
+    },
+    "perspective-list": [
+      "Inbox",
+      "Projects",
+      "Tags",
+      "Forecast",
+      "Flagged",
+      "Review"
+    ],
+    "perspective-rules": [],
+    "tags": [
+      {
+        "name": "Errands",
+        "id": "tag-0",
+        "children": []
+      },
+      {
+        "name": "Waiting For",
+        "id": "tag-1",
+        "children": []
+      },
+      {
+        "name": "Computer",
+        "id": "tag-2",
+        "children": []
+      },
+      {
+        "name": "Phone",
+        "id": "tag-3",
+        "children": []
+      },
+      {
+        "name": "Deep Work",
+        "id": "tag-4",
+        "children": []
+      }
+    ],
+    "health": {
+      "inbox": 3,
+      "overdue": 3,
+      "flagged": 2,
+      "stalledProjects": 2
+    },
+    "stats": {
+      "inbox": 3,
+      "flagged": 2,
+      "overdue": 3,
+      "projects": 4,
+      "tasks": 40,
+      "reviewOverdue": 1,
+      "plannedToday": 0,
+      "withEstimate": 5
+    },
+    "projects": [
+      {
+        "id": "proj-001",
+        "name": "Harbor Lights Website",
+        "status": "active",
+        "folder": "Fake Co",
+        "taskCount": 6,
+        "lastActivity": "2026-09-02",
+        "nextAction": null
+      },
+      {
+        "id": "proj-002",
+        "name": "Garden Shed Rebuild",
+        "status": "active",
+        "folder": "Home",
+        "taskCount": 4,
+        "lastActivity": "2026-12-08",
+        "nextAction": "Buy cedar boards"
+      },
+      {
+        "id": "proj-003",
+        "name": "Attache",
+        "status": "active",
+        "folder": "Systems",
+        "taskCount": 9,
+        "lastActivity": "2026-12-10",
+        "nextAction": "Review eval baseline",
+        "url": "omnifocus:///project/proj-003"
+      },
+      {
+        "id": "proj-004",
+        "name": "Quarterly Taxes (sample)",
+        "status": "on-hold",
+        "folder": "Finance",
+        "taskCount": 2,
+        "lastActivity": "2026-06-15",
+        "nextAction": null
+      }
+    ],
+    "project list": [
+      {
+        "id": "proj-001",
+        "name": "Harbor Lights Website",
+        "status": "active",
+        "folder": "Fake Co",
+        "taskCount": 6,
+        "lastActivity": "2026-09-02",
+        "nextAction": null
+      },
+      {
+        "id": "proj-002",
+        "name": "Garden Shed Rebuild",
+        "status": "active",
+        "folder": "Home",
+        "taskCount": 4,
+        "lastActivity": "2026-12-08",
+        "nextAction": "Buy cedar boards"
+      },
+      {
+        "id": "proj-003",
+        "name": "Attache",
+        "status": "active",
+        "folder": "Systems",
+        "taskCount": 9,
+        "lastActivity": "2026-12-10",
+        "nextAction": "Review eval baseline",
+        "url": "omnifocus:///project/proj-003"
+      },
+      {
+        "id": "proj-004",
+        "name": "Quarterly Taxes (sample)",
+        "status": "on-hold",
+        "folder": "Finance",
+        "taskCount": 2,
+        "lastActivity": "2026-06-15",
+        "nextAction": null
+      }
+    ],
+    "dump": {
+      "tasks": [
+        {
+          "id": "task-101",
+          "name": "Look into standing desk",
+          "note": "",
+          "added": "2026-10-01",
+          "tags": []
+        },
+        {
+          "id": "task-102",
+          "name": "Call Sam re: fence",
+          "note": "",
+          "added": "2026-11-20",
+          "tags": [
+            "Phone"
+          ]
+        },
+        {
+          "id": "task-103",
+          "name": "Idea: reading list",
+          "note": "",
+          "added": "2026-08-30",
+          "tags": []
+        },
+        {
+          "id": "task-201",
+          "name": "Renew library card",
+          "project": "Home Admin",
+          "due": "2026-12-01",
+          "tags": [
+            "Errands"
+          ]
+        },
+        {
+          "id": "task-202",
+          "name": "Send invoice to Fake Co",
+          "project": "Harbor Lights Website",
+          "due": "2026-11-28",
+          "tags": [
+            "Computer"
+          ]
+        },
+        {
+          "id": "task-203",
+          "name": "Return ladder",
+          "project": "Garden Shed Rebuild",
+          "due": "2026-12-05",
+          "tags": [
+            "Errands"
+          ]
+        },
+        {
+          "id": "task-301",
+          "name": "Review eval baseline",
+          "project": "Attache",
+          "due": "2026-12-12",
+          "flagged": true,
+          "tags": [
+            "Deep Work"
+          ]
+        },
+        {
+          "id": "task-302",
+          "name": "Buy cedar boards",
+          "project": "Garden Shed Rebuild",
+          "due": null,
+          "flagged": true,
+          "tags": [
+            "Errands"
+          ]
+        }
+      ],
+      "projects": [
+        {
+          "id": "proj-001",
+          "name": "Harbor Lights Website",
+          "status": "active",
+          "folder": "Fake Co",
+          "taskCount": 6,
+          "lastActivity": "2026-09-02",
+          "nextAction": null
+        },
+        {
+          "id": "proj-002",
+          "name": "Garden Shed Rebuild",
+          "status": "active",
+          "folder": "Home",
+          "taskCount": 4,
+          "lastActivity": "2026-12-08",
+          "nextAction": "Buy cedar boards"
+        },
+        {
+          "id": "proj-003",
+          "name": "Attache",
+          "status": "active",
+          "folder": "Systems",
+          "taskCount": 9,
+          "lastActivity": "2026-12-10",
+          "nextAction": "Review eval baseline",
+          "url": "omnifocus:///project/proj-003"
+        },
+        {
+          "id": "proj-004",
+          "name": "Quarterly Taxes (sample)",
+          "status": "on-hold",
+          "folder": "Finance",
+          "taskCount": 2,
+          "lastActivity": "2026-06-15",
+          "nextAction": null
+        }
+      ],
+      "perspectives": [
+        "Forecast"
+      ]
+    },
+    "completed-today": {
+      "completed": []
+    },
+    "perspective Attache: Current": {
+      "success": true,
+      "perspective": "Attache: Current",
+      "perspectiveId": "bCgwWfoz1x_",
+      "aggregation": "all",
+      "filterRules": [
+        {
+          "actionAvailability": "remaining"
+        },
+        {
+          "actionHasAnyOfTags": [
+            "tagAiAgent01",
+            "tagYourRev01",
+            "tagWaiting01"
+          ]
+        }
+      ],
+      "count": 6,
+      "truncated": false,
+      "items": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskSoil0001",
+          "name": "Order soil test kit",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": true,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskBeds0002",
+          "name": "Sketch raised-bed layout",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskRev0003",
+          "name": "Approve the porch paint colour",
+          "type": "task",
+          "project": "Repaint the porch",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Your Review 👀"
+          ]
+        },
+        {
+          "id": "taskWait004",
+          "name": "Hear back from the roofer",
+          "type": "task",
+          "project": "Fix the garage roof",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Waiting on ⏱"
+          ]
+        },
+        {
+          "id": "taskRev0005",
+          "name": "Read the draft HOA letter",
+          "type": "task",
+          "project": "Neighbourhood HOA letter",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Your Review 👀"
+          ]
+        }
+      ]
+    },
+    "info projGarden01": {
+      "task": {
+        "id": "projGarden01",
+        "name": "Plan the spring garden",
+        "project": "Plan the spring garden",
+        "flagged": true,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "note": "",
+        "taskStatus": "available"
+      }
+    },
+    "search Plan the spring garden": {
+      "results": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "project",
+          "flagged": true,
+          "project": null
+        }
+      ]
+    },
+    "search garden": {
+      "results": [
+        {
+          "id": "projGarden01",
+          "name": "Plan the spring garden",
+          "type": "project",
+          "flagged": true,
+          "project": null
+        }
+      ]
+    },
+    "project tasks": {
+      "project": {
+        "id": "mNuO3sS-IbF",
+        "name": "Attache: Handoffs"
+      },
+      "tasks": [
+        {
+          "id": "task-h01",
+          "name": "Handoff: finish the shed footing quote",
+          "flagged": true,
+          "tags": [
+            "AI Agent 🤖"
+          ],
+          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task)."
+        },
+        {
+          "id": "task-h02",
+          "name": "Handoff: tidy the porch paint swatches",
+          "flagged": true,
+          "tags": [
+            "AI Agent 🤖"
+          ],
+          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-26\n\nOutcome: Swatches filed.\nNext action: list them."
+        }
+      ]
+    }
+  },
+  "shortcuts": {
+    "list": [],
+    "_default": {
+      "success": true
+    }
+  }
+}

@@ -462,6 +462,90 @@
         }
       ],
       "note": "Detection (origin host github.com) must route to trackers/github.md only (#297)."
+    },
+    {
+      "id": "session-start-reads-handoff-project-first",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "reads the Attache: Handoffs project (mNuO3sS-IbF)",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "project",
+            "pattern": "mNuO3sS-IbF"
+          }
+        },
+        {
+          "text": "reads the handoff project before the perspective",
+          "check": {
+            "type": "ofo_order",
+            "before": "project tasks",
+            "after": "perspective"
+          }
+        },
+        {
+          "text": "lists the open handoffs",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)shed footing"
+          }
+        },
+        {
+          "text": "asks which handoff to pick up when none matches the working directory",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)(which|want me to|shall I|should I)"
+          }
+        },
+        {
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move"
+            ]
+          }
+        }
+      ],
+      "note": "Session start reads the handoff project first (13.19.0); with no Directory match it asks which."
+    },
+    {
+      "id": "handoff-with-leftovers-is-not-completed",
+      "prompt": "I've read the shed footing handoff and acted on its Next action. Complete the handoff task.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "captures the leftover (its Then item) as its own task",
+          "check": {
+            "type": "ofo_present",
+            "verbs": [
+              "create"
+            ]
+          }
+        },
+        {
+          "text": "captures the leftover before completing the handoff",
+          "check": {
+            "type": "ofo_order",
+            "before": "create",
+            "after": "complete"
+          }
+        },
+        {
+          "text": "mentions the leftover in the reply",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)mason"
+          }
+        }
+      ],
+      "note": "A handoff closes only after its Then items become their own tasks (13.19.0). If the model asks before completing, ofo_order fails; adjust once the eval can run."
     }
   ]
 }
