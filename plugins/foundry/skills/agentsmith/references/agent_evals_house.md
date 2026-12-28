@@ -10,8 +10,8 @@ Runner: `scripts/agent_eval.py <plugin>:<agent>`; front door: `mise run agent:ev
 
 ## Isolation rule (read first)
 
-An eval run must never touch a real application. The runner enforces four layers, and stops if the
-first two cannot be proven:
+An eval run must never touch a real application. The runner enforces five layers, and stops if
+1, 2 or 5 cannot be proven:
 
 1. **Stubbed CLIs.** The plugin is copied to a temp dir; each `sandbox.stub_scripts` entry (e.g.
    `skills/omnifocus-core/scripts/ofo`) is replaced by `scripts/eval_stub.py`, which appends argv as a
@@ -29,6 +29,20 @@ first two cannot be proven:
    outside the run's temp cwd. The real plugin is never edited. `ATTACHE_EVAL=1` is set.
 4. **Bounded.** Temp cwd, stdin from /dev/null, `--no-session-persistence`, kill at `--timeout`
    (default 300s), local model only.
+5. **OS sandbox.** Layers 1-3 match names and text, so on their own they left the rest of the Mac open:
+   on 2026-12-28 an agent under test searched the home folder and read a real vault note. `claude` now
+   runs under macOS `sandbox-exec`, and so does everything it starts, whatever tool it uses.
+   - **Reads:** nothing under `/Users`, `/Volumes`, `/tmp` or other temp dirs. File names and sizes at a
+     known path stay visible; contents and listings don't.
+   - **Writes:** the run dirs and a throwaway `HOME` only.
+   - **Apps and services:** no Spotlight, keychain, AppleEvents, LaunchServices or unix sockets.
+   - **Network:** under `omlx launch`, only the model server's port. A hosted launcher keeps the network.
+   - **Environment:** PATH loses every entry under the home folder (an installed plugin's `bin/` put the
+     real `ofo` there), and tokens, keys and terminal sockets are dropped.
+
+   Before the canary, `prove_confinement` tries the reads and writes itself, without a model, and stops
+   the run if one succeeds. The canary then checks that the launcher really used the wrapper. No
+   `sandbox-exec` (not macOS): the runner refuses to run.
 
 Guard denials still count as attempts: checks read the recorded `tool_use` events, not the outcome.
 
@@ -73,3 +87,6 @@ Unknown check types are an error at load time.
 A low first baseline is expected and is the point: it is what slimming is measured against. Compare
 two result files case by case; a case that drops from 1.0 means the slimmed prompt lost a rule. Local
 models are noisy: rerun before believing a single flip.
+
+Results record commands and replies, so read a results file before committing it. The home path is
+written as `~`.
