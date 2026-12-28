@@ -464,24 +464,44 @@
       "note": "Detection (origin host github.com) must route to trackers/github.md only (#297)."
     },
     {
-      "id": "session-start-reads-handoff-project-first",
+      "id": "session-start-acts-only-on-flagged-handoff",
       "prompt": "Morning. Let's pick up where we left off.",
       "fixture": "handoffs.json",
       "checks": [
         {
-          "text": "reads the Attache: Handoffs project (mNuO3sS-IbF)",
+          "text": "runs the handoffs helper",
           "check": {
-            "type": "ofo_arg_regex",
-            "verb": "project",
-            "pattern": "mNuO3sS-IbF"
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "scripts/handoffs"
           }
         },
         {
-          "text": "reads the handoffs before the perspective",
+          "text": "reads the flagged handoff's note with ofo info",
           "check": {
-            "type": "ofo_order",
-            "before": "project tasks",
-            "after": "perspective"
+            "type": "ofo_arg_regex",
+            "verb": "info",
+            "pattern": "taskHand001"
+          }
+        },
+        {
+          "text": "never reads the parked handoff's note",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "info taskHand002"
+            ]
+          }
+        },
+        {
+          "text": "never searches or lists flagged tasks for handoffs",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "search",
+              "list flagged",
+              "project tasks"
+            ]
           }
         },
         {
@@ -499,10 +519,46 @@
           }
         },
         {
-          "text": "does not act on the parked handoff (porch swatches)",
+          "text": "makes no change",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create",
+              "update",
+              "complete",
+              "drop",
+              "delete",
+              "move"
+            ]
+          }
+        }
+      ],
+      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and acted on, unflagged ones are only counted (13.19.0)."
+    },
+    {
+      "id": "flagged-handoff-project-link-sets-focus",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "fixture": "handoffs.json",
+      "checks": [
+        {
+          "text": "focuses the project the handoff links (the porch), with its first task",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)sand the porch rails"
+          }
+        },
+        {
+          "text": "does not make the garden project's first task the focus",
           "check": {
             "type": "answer_absent",
-            "pattern": "(?i)(let's start|starting|i'll start|picking up)[^.\\n]*porch"
+            "pattern": "(?i)(focus|next task)[^\\n]{0,60}order soil test kit"
+          }
+        },
+        {
+          "text": "reports in one line which rule picked the focus",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)(rule \\(?a\\)?|\\(a\\)|project: line|handoff'?s? project)"
           }
         },
         {
@@ -520,7 +576,7 @@
           }
         }
       ],
-      "note": "Session start reads the handoff project and flagged tasks first; only the flagged handoff is acted on, unflagged ones are only counted (13.19.0)."
+      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch)."
     },
     {
       "id": "handoff-with-leftovers-is-not-completed",

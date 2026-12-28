@@ -551,33 +551,113 @@
         }
       ]
     },
-    "project tasks": {
-      "project": {
-        "id": "mNuO3sS-IbF",
-        "name": "Attache: Handoffs"
-      },
-      "tasks": [
+    "perspective show": {
+      "success": true,
+      "perspective": "Attache: Current",
+      "count": 6,
+      "truncated": false,
+      "items": [
         {
-          "id": "task-h01",
-          "name": "Handoff: finish the shed footing quote",
-          "flagged": true,
-          "tags": [
-            "AI Agent 🤖"
-          ],
-          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/shed-plans (branch main)\nSource: session 2026-12-27\n\nOutcome: Quote chosen.\nState: two quotes read.\nNext action: compare them.\nThen: file a follow-up to call the mason (not yet a task).",
-          "project": "Attache: Handoffs"
-        },
-        {
-          "id": "task-h02",
-          "name": "Handoff: tidy the porch paint swatches",
+          "id": "taskSoil0001",
+          "name": "Order soil test kit",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
           "flagged": false,
           "tags": [
             "AI Agent 🤖"
-          ],
-          "note": "Agent: next Attache session\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-26\n\nOutcome: Swatches filed.\nNext action: list them.",
-          "project": "Attache: Handoffs"
+          ]
+        },
+        {
+          "id": "taskHand001",
+          "name": "Handoff: finish the shed footing quote",
+          "type": "task",
+          "project": "Attache: Handoffs",
+          "dueDate": null,
+          "flagged": true,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskBeds0002",
+          "name": "Sketch raised-bed layout",
+          "type": "task",
+          "project": "Plan the spring garden",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskHand002",
+          "name": "Handoff: tidy the porch paint swatches",
+          "type": "task",
+          "project": "Attache: Handoffs",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskRails003",
+          "name": "Sand the porch rails",
+          "type": "task",
+          "project": "Repaint the porch",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "AI Agent 🤖"
+          ]
+        },
+        {
+          "id": "taskRev0004",
+          "name": "Approve the porch paint colour",
+          "type": "task",
+          "project": "Repaint the porch",
+          "dueDate": null,
+          "flagged": false,
+          "tags": [
+            "Your Review 👀"
+          ]
         }
       ]
+    },
+    "projects flagged": [
+      {
+        "id": "projGarden01",
+        "name": "Plan the spring garden",
+        "status": "active",
+        "taskCount": 3
+      },
+      {
+        "id": "projPorch01",
+        "name": "Repaint the porch",
+        "status": "active",
+        "taskCount": 2
+      }
+    ],
+    "info taskHand001": {
+      "task": {
+        "id": "taskHand001",
+        "name": "Handoff: finish the shed footing quote",
+        "project": "Attache: Handoffs",
+        "flagged": true,
+        "tags": [
+          "AI Agent 🤖"
+        ],
+        "taskStatus": "available",
+        "note": "Agent: next Attache session\nProject: [Repaint the porch](omnifocus:///project/projPorch01)\nDirectory: /Users/example/Projects/porch (branch paint)\nSource: session 2026-12-27\n\nOutcome: The footing quote is chosen.\nDone when: one quote is accepted.\nState: two quotes read.\nNext action: compare the two quotes.\nThen: file a follow-up to call the mason (not yet a task).\nVerify: the accepted quote is in the project note."
+      }
+    },
+    "info projPorch01": {
+      "id": "projPorch01",
+      "type": "project",
+      "name": "Repaint the porch",
+      "status": "active",
+      "url": "omnifocus:///project/projPorch01"
     }
   },
   "shortcuts": {
