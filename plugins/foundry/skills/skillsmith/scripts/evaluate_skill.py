@@ -3537,12 +3537,27 @@ def print_evaluation_text(evaluation):
 # Remote URL Resolution
 # ============================================================================
 
+def glab_knows_host(hostname):
+    """True when glab is installed and authenticated for this host."""
+    try:
+        result = subprocess.run(
+            ['glab', 'auth', 'status', '--hostname', hostname],
+            capture_output=True, text=True,
+        )
+    except FileNotFoundError:
+        return False
+    return result.returncode == 0
+
+
 def resolve_remote_skill(url):
     """
     Resolve a remote GitLab/GitHub URL to a local path by cloning the repo.
 
+    github.com is cloned with gh. Any other host is treated as GitLab only
+    when glab is already authenticated for it (`glab auth status --hostname`).
+
     Supports URLs like:
-      - https://code.pan.run/user/repo/-/tree/branch/skills/skill-name?ref_type=heads
+      - https://gitlab.example.com/group/repo/-/tree/main/skills/skill-name?ref_type=heads
       - https://github.com/user/repo/tree/branch/skills/skill-name
 
     Returns: Path to the local skill directory
@@ -3563,19 +3578,20 @@ def resolve_remote_skill(url):
         repo_slug = f"{path_parts[0]}/{path_parts[1]}"
         branch = path_parts[3]
         skill_subpath = '/'.join(path_parts[4:])
-    elif hostname and hostname.endswith(('.pan.run',)):
+    elif hostname and glab_knows_host(hostname):
         clone_cmd = 'glab'
-        # code.pan.run/user/repo/-/tree/branch/path/to/skill
+        # gitlab.example.com/group/repo/-/tree/branch/path/to/skill
         if len(path_parts) < 5 or path_parts[2] != '-' or path_parts[3] != 'tree':
             print(f"❌ Error: Cannot parse GitLab URL: {url}", file=sys.stderr)
-            print("  Expected format: https://code.pan.run/user/repo/-/tree/branch/path/to/skill", file=sys.stderr)
+            print("  Expected format: https://gitlab.example.com/group/repo/-/tree/branch/path/to/skill", file=sys.stderr)
             sys.exit(1)
         repo_slug = f"{path_parts[0]}/{path_parts[1]}"
         branch = path_parts[4]
         skill_subpath = '/'.join(path_parts[5:])
     else:
         print(f"❌ Error: Unsupported remote host: {hostname}", file=sys.stderr)
-        print("  Supported: github.com, *.pan.run (GitLab)", file=sys.stderr)
+        print("  Supported: github.com, and any GitLab host glab is logged in to.", file=sys.stderr)
+        print(f"  For a GitLab host, run: glab auth login --hostname {hostname}", file=sys.stderr)
         sys.exit(1)
 
     # Strip query params from skill subpath (e.g., ?ref_type=heads)
