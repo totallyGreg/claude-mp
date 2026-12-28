@@ -19,6 +19,19 @@ Attache does that with `ofo update --note-append`.
 - Item: `github:owner/repo#123`
 - A GitHub issue or PR URL is also accepted and normalized.
 - Prefixes: `github`, `gitlab`, `asana`.
+- No prefix: `owner/repo#123`, `owner/repo` or `#123` takes its tracker from the repo you are in (below);
+  `#123` also takes the container from the `origin` remote.
+
+## Detecting a repo's tracker
+
+`trk detect [dir]` prints `{"success":true,"tracker":...,"container":...,"host":...,"source":"remote|override"}`.
+
+1. Override: `git config attache.tracker github|gitlab` in the repo (for a host the rule gets wrong, such as
+   GitHub Enterprise). It wins.
+2. Otherwise the host of `git remote get-url origin`: `github.com` is `github`; any other host
+   (`code.pan.run`, `gitlab.com`, a self-hosted GitLab) is `gitlab`.
+
+`trk` applies the same rule to a ref with no prefix. No `origin` remote: `trk` errors; ask which tracker.
 
 ## Verbs
 

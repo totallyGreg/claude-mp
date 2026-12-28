@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""trk: one contract for work trackers (list, capture, status, complete, link).
+"""trk: one contract for work trackers (list, capture, status, complete, link, detect).
 
 Always prints one JSON object on stdout. Errors: {"success": false, "error": ...}, exit 1.
 Contract: docs/reference/trackers.md. Never writes to OmniFocus.
@@ -19,15 +19,56 @@ class TrkError(Exception):
     pass
 
 
+def parse_remote(url):
+    """Return (host, path) from a git remote URL (https, ssh:// or scp-style); path has no .git."""
+    m = re.match(r"^[a-z][a-z0-9+.-]*://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url.strip())
+    if not m:
+        m = re.match(r"^(?:[^@/\s]+@)?([^/:\s]+):(.+?)(?:\.git)?/?$", url.strip())
+    if not m:
+        raise TrkError(f"cannot parse git remote: {url}")
+    return m.group(1).lower(), m.group(2)
+
+
+def tracker_for_host(host):
+    """github.com is github; any other host is a GitLab host (override: git config attache.tracker)."""
+    return "github" if host == "github.com" else "gitlab"
+
+
+def detect(directory="."):
+    """Tracker of the repo in directory: {tracker, container, host, source}.
+
+    Rule: `git config attache.tracker` (github|gitlab) wins; else the host of `git remote get-url origin`.
+    """
+    host, path = parse_remote(run(["git", "-C", directory, "remote", "get-url", "origin"]))
+    try:
+        override = run(["git", "-C", directory, "config", "--get", "attache.tracker"]).strip()
+    except TrkError:
+        override = ""
+    if override and override not in ("github", "gitlab"):
+        raise TrkError(f"attache.tracker must be github or gitlab, got: {override}")
+    tracker = override or tracker_for_host(host)
+    return {"tracker": tracker, "container": f"{tracker}:{path}", "host": host,
+            "source": "override" if override else "remote"}
+
+
 def parse_ref(text):
-    """Return (tracker, container, number|None). Accepts refs and GitHub issue/PR URLs."""
+    """Return (tracker, container, number|None). Accepts refs and GitHub issue/PR URLs.
+
+    A ref without a prefix (`owner/repo#N`, `owner/repo`, `#N`) takes its tracker from detect() in the
+    current directory; `#N` also takes the container from the origin remote.
+    """
     m = re.match(r"https?://github\.com/([^/\s]+/[^/\s]+)/(?:issues|pull)/(\d+)", text)
     if m:
         return "github", m.group(1), int(m.group(2))
     m = re.match(r"^([a-z]+):([^#\s]+)(?:#(\d+))?$", text)
-    if not m:
+    if m:
+        return m.group(1), m.group(2), int(m.group(3)) if m.group(3) else None
+    m = re.match(r"^((?:[^#\s:/]+/)+[^#\s:/]+)?(?:#(\d+))?$", text)
+    if not m or not (m.group(1) or m.group(2)):
         raise TrkError(f"cannot parse ref: {text}")
-    return m.group(1), m.group(2), int(m.group(3)) if m.group(3) else None
+    found = detect()
+    container = m.group(1) or found["container"].split(":", 1)[1]
+    return found["tracker"], container, int(m.group(2)) if m.group(2) else None
 
 
 def run(cmd):
@@ -129,6 +170,8 @@ def need_number(number, ref):
 
 
 def dispatch(args):
+    if args.verb == "detect":
+        return {"success": True, **detect(args.dir)}
     tracker, container, number = parse_ref(args.ref)
     ad = adapter_for(tracker)
     if args.verb == "list":
@@ -162,6 +205,7 @@ def build_parser():
     s.add_argument("--mine", action="store_true")
     s.add_argument("--label")
     s.add_argument("--limit", type=int, default=30)
+    s = sub.add_parser("detect"); s.add_argument("dir", nargs="?", default=".")
     for v in ("status", "link"):
         s = sub.add_parser(v); s.add_argument("ref")
     s = sub.add_parser("capture"); s.add_argument("ref")
