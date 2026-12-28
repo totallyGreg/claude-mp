@@ -32,6 +32,21 @@ Attache does that with `ofo update --note-append`.
 
 `trk` applies the same rule to a ref with no prefix. No `origin` remote: `trk` errors; ask which tracker.
 
+## Repo conventions come first
+
+Before any planning or creation action in a repo (planning issues, ordering work, `capture`, opening an
+MR or PR), read how that repo works, once per session per repo:
+
+1. `AGENTS.md` (or `CLAUDE.md`), then `CONTRIBUTING.md`, in the repo root, then `.github/` or `docs/`.
+   Local checkout first; with no checkout, read the files through the forge API (read-only).
+2. Follow what they point to for planning and releases (a `WORKFLOW.md`, `BACKLOG.md`, `docs/plans/`,
+   release or versioning docs). Read those too, not only the entry file.
+3. Where a convention disagrees with a default in this file or the agent, the repo wins; say which
+   convention you followed. None of these files exist: say so and use the shared contract.
+
+Never plan or create from habit: the repo's own rules (issue shape, labels, milestones, branch and
+version rules) decide.
+
 ## Verbs
 
 | Verb | Use | Safety |
