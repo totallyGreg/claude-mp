@@ -45,7 +45,7 @@ Three targeted fixes plus a new best practice documented in references:
 | `scripts/gtd-queries.js` | System health aggregator | Bug 3 (calls getStalledProjects) |
 | `references/automation_best_practices.md` | Best practices doc | New best practice |
 
-All paths are relative to: `/Users/gregwilliams/.claude/plugins/cache/totally-tools/omnifocus-manager/7.0.1/skills/omnifocus-manager/`
+All paths are relative to: `~/.claude/plugins/cache/totally-tools/omnifocus-manager/7.0.1/skills/omnifocus-manager/`
 
 ### API Context
 
@@ -232,7 +232,7 @@ if (!target) {
 **Step 3:** Run skillsmith evaluation:
 ```bash
 uv run plugins/skillsmith/skills/skillsmith/scripts/evaluate_skill.py \
-  /Users/gregwilliams/.claude/plugins/cache/totally-tools/omnifocus-manager/7.0.1/skills/omnifocus-manager
+  ~/.claude/plugins/cache/totally-tools/omnifocus-manager/7.0.1/skills/omnifocus-manager
 ```
 
 **Step 4:** Run plugin-dev validation via `plugin-dev:plugin-validator` agent

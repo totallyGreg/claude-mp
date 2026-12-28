@@ -894,7 +894,7 @@ This gives:
 - **Official plugins reference**: https://code.claude.com/docs/en/plugins-reference (plugin.json schema — optional manifest, only `name` required if present)
 - **Official skills reference**: https://code.claude.com/docs/en/skills (SKILL.md frontmatter, skill discovery, monorepo support)
 - **Official marketplace JSON schema**: https://anthropic.com/claude-code/marketplace.schema.json (formal schema — note: URL returns 404 but is the conventional reference)
-- **jshanks/claude validate_marketplace.py**: `/Users/gregwilliams/Documents/PAN_Projects/jshanks-claude/validate_marketplace.py` (reverse scan + auto-fix pattern)
+- **jshanks/claude validate_marketplace.py**: `~/Documents/Work/jshanks-claude/validate_marketplace.py` (reverse scan + auto-fix pattern)
 - Related plan: `docs/plans/2026-03-23-001-feat-multi-plugin-marketplace-support-plan.md` (complementary -- structure detection for shared source paths)
 - Related plan: `docs/plans/2026-03-02-fix-marketplace-plugin-json-schema-validation-plan.md` (plugin.json validation -- already implemented)
 - Related plan: `docs/plans/2026-03-19-001-feat-marketplace-manager-external-repo-support-plan.md` (external repo hook support -- completed)

@@ -30,7 +30,7 @@ The skillsmith skill was previously refactored to move detailed documentation in
 ### Detailed Verification Steps
 
 #### Step 1: Identify All Reference Files
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/`
+Location: `~/Documents/Projects/claude-mp/skills/skillsmith/references/`
 
 Current reference files to verify:
 - `agentskills_specification.md` - Complete AgentSkills spec and validation rules
@@ -52,7 +52,7 @@ Current reference files to verify:
 
 #### Step 2: Audit SKILL.md for Reference Mentions
 
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
+Location: `~/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
 
 **Search patterns to verify:**
 For each reference file, verify it's mentioned contextually in SKILL.md:
@@ -242,7 +242,7 @@ This issue adds:
 
 #### Change 1: Enhance evaluate_skill.py with --strict Flag
 
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
+Location: `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
 
 **Current state analysis:**
 - Lines 1-1801: Current script with validation functionality
@@ -337,7 +337,7 @@ Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/sc
 
 #### Change 2: Enhance SKILL.md Documentation
 
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
+Location: `~/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
 
 **Changes needed:**
 
@@ -407,7 +407,7 @@ Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/SK
 
 #### Change 3: Update validation_tools_guide.md Reference File
 
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/validation_tools_guide.md`
+Location: `~/Documents/Projects/claude-mp/skills/skillsmith/references/validation_tools_guide.md`
 
 **Changes needed:**
 
@@ -476,7 +476,7 @@ Location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/re
 
 #### Change 4: Update /WORKFLOW.md
 
-Location: `/Users/gregwilliams/Documents/Projects/claude-mp/WORKFLOW.md`
+Location: `~/Documents/Projects/claude-mp/WORKFLOW.md`
 
 **Changes needed:**
 
@@ -808,11 +808,11 @@ Use this checklist to track Phase 1 progress:
 ## Reference Material
 
 **Key Files for Implementation:**
-- evaluate_skill.py: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
-- SKILL.md: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
-- WORKFLOW.md: `/Users/gregwilliams/Documents/Projects/claude-mp/WORKFLOW.md`
-- validation_tools_guide.md: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/validation_tools_guide.md`
-- reference_management_guide.md: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/references/reference_management_guide.md`
+- evaluate_skill.py: `~/Documents/Projects/claude-mp/skills/skillsmith/scripts/evaluate_skill.py`
+- SKILL.md: `~/Documents/Projects/claude-mp/skills/skillsmith/SKILL.md`
+- WORKFLOW.md: `~/Documents/Projects/claude-mp/WORKFLOW.md`
+- validation_tools_guide.md: `~/Documents/Projects/claude-mp/skills/skillsmith/references/validation_tools_guide.md`
+- reference_management_guide.md: `~/Documents/Projects/claude-mp/skills/skillsmith/references/reference_management_guide.md`
 
 **Related GitHub Issues:**
 - Issue #7: Add --strict validation mode (this work)

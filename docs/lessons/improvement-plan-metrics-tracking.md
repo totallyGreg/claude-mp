@@ -79,7 +79,7 @@ Each partial improvement now documents:
 
 **Root Cause:** Confusion about skill installation vs plugin namespace
 
-**Resolution:** Work directly with skill files at `/Users/gregwilliams/Documents/Projects/claude-mp/skills/skillsmith/`
+**Resolution:** Work directly with skill files at `~/Documents/Projects/claude-mp/skills/skillsmith/`
 
 **Learning:** When improving a skill's own codebase, work with the source files directly, not the installed plugin
 

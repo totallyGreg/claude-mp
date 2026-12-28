@@ -525,9 +525,9 @@ Based on coverage gap analysis, recommend creating the following new issues:
 ## Part 9: File Structure and Cross-References
 
 ### Key Files
-- **Recommendations Document**: `/Users/gregwilliams/Documents/Projects/claude-mp/ai-risk-mapper-improvement-recommendations.md`
-- **IMPROVEMENT_PLAN.md**: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/ai-risk-mapper/IMPROVEMENT_PLAN.md`
-- **SKILL.md**: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/ai-risk-mapper/SKILL.md`
+- **Recommendations Document**: `~/Documents/Projects/claude-mp/ai-risk-mapper-improvement-recommendations.md`
+- **IMPROVEMENT_PLAN.md**: `~/Documents/Projects/claude-mp/skills/ai-risk-mapper/IMPROVEMENT_PLAN.md`
+- **SKILL.md**: `~/Documents/Projects/claude-mp/skills/ai-risk-mapper/SKILL.md`
 - **GitHub Issue #2**: Workflow automation and offline support (v1.1.0)
 - **GitHub Issue #3**: Restructure SKILL.md for conciseness (v2.0.0)
 

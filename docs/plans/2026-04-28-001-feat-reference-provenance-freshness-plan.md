@@ -499,8 +499,8 @@ plugins/foundry/commands/
 ## Sources & References
 
 - Related issue: #165
-- Prior art: `/Users/gregwilliams/Documents/PAN_Projects/AIRS/claude-skills/plugins/prisma-airs/skills/prisma-airs/scripts/refresh_references.py`
-- Prior art: `/Users/gregwilliams/Documents/PAN_Projects/AIRS/claude-skills/plugins/prisma-airs/commands/refresh-references.md`
+- Prior art: `~/work/claude-skills/plugins/prisma-airs/skills/prisma-airs/scripts/refresh_references.py`
+- Prior art: `~/work/claude-skills/plugins/prisma-airs/commands/refresh-references.md`
 - Existing code: `plugins/foundry/skills/skillsmith/scripts/evaluate_skill.py` (scoring system)
 - Existing code: `plugins/foundry/skills/skillsmith/scripts/init_skill.py` (scaffolding)
 - Existing spec: `plugins/foundry/skills/skillsmith/references/agentskills_specification.md`

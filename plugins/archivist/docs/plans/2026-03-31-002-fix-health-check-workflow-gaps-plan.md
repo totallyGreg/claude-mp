@@ -195,6 +195,6 @@ These are not fundamental architecture issues — they're workflow instruction g
 
 ## Sources & References
 
-- Plugin source: `/Users/gregwilliams/Documents/Projects/claude-mp/plugins/archivist/`
+- Plugin source: `~/Documents/Projects/claude-mp/plugins/archivist/`
 - Session transcript: 2026-03-31 vault health check (this session)
 - Related plan: `docs/plans/2026-03-31-001-feat-archivist-permissions-vault-state-commands-plan.md`

@@ -1047,22 +1047,22 @@ When splitting into organizational vs technical skills:
 ### Internal References
 
 **Plugin Architecture:**
-- Terminal-guru example: `/Users/gregwilliams/Documents/Projects/claude-mp/plugins/terminal-guru/`
+- Terminal-guru example: `~/Documents/Projects/claude-mp/plugins/terminal-guru/`
 - Agent pattern: `plugins/terminal-guru/agents/terminal-guru.md:1-91`
 - Skill bundling: `plugins/terminal-guru/skills/terminal-emulation/SKILL.md`
 
 **Documentation:**
-- Migration guide: `/Users/gregwilliams/Documents/Projects/claude-mp/docs/lessons/skill-to-plugin-migration.md`
-- Architecture patterns: `/Users/gregwilliams/Documents/Projects/claude-mp/docs/lessons/plugin-integration-and-architecture.md`
-- Workflow: `/Users/gregwilliams/Documents/Projects/claude-mp/WORKFLOW.md`
+- Migration guide: `~/Documents/Projects/claude-mp/docs/lessons/skill-to-plugin-migration.md`
+- Architecture patterns: `~/Documents/Projects/claude-mp/docs/lessons/plugin-integration-and-architecture.md`
+- Workflow: `~/Documents/Projects/claude-mp/WORKFLOW.md`
 
 **Existing Skill:**
-- Current location: `/Users/gregwilliams/Documents/Projects/claude-mp/skills/obsidian-pkm-manager/SKILL.md`
+- Current location: `~/Documents/Projects/claude-mp/skills/obsidian-pkm-manager/SKILL.md`
 - Scripts: `skills/obsidian-pkm-manager/scripts/analyze_vault.py`
 - References: `skills/obsidian-pkm-manager/references/`
 
 **Marketplace:**
-- Marketplace manifest: `/Users/gregwilliams/Documents/Projects/claude-mp/.claude-plugin/marketplace.json`
+- Marketplace manifest: `~/Documents/Projects/claude-mp/.claude-plugin/marketplace.json`
 - Example plugin entries: Lines 10-25 (terminal-guru)
 
 ### Related Work

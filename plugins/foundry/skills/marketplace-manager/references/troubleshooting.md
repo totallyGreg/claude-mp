@@ -77,17 +77,17 @@ Claude Code updates a plugin only when its `plugin.json` version changes. If a c
 You will see a message like:
 ```
 ⚠️  Structural anti-patterns detected (advisory — commit will proceed):
-  Plugins sharing a version source: airs-tme, pai-ops, prisma-airs
+  Plugins sharing a version source: team-tools, ops-tools, prisma-airs
   Fix: Move each plugin into its own subdirectory...
 ```
 
 This means multiple plugin entries in `marketplace.json` resolve to the same `plugin.json`, so they share one version. The commit is **not blocked** — this is advisory only.
 
 **To fix:**
-1. Create per-plugin subdirectories: `plugins/airs-tme/`, `plugins/pai-ops/`, etc.
+1. Create per-plugin subdirectories: `plugins/team-tools/`, `plugins/ops-tools/`, etc.
 2. Add `.claude-plugin/plugin.json` to each subdirectory
 3. Move skills under each plugin directory
-4. Update `marketplace.json` source paths: `"source": "./plugins/airs-tme"`
+4. Update `marketplace.json` source paths: `"source": "./plugins/team-tools"`
 
 **To diagnose:**
 ```bash

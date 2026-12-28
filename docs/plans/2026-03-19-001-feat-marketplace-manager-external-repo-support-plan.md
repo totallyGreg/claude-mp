@@ -169,7 +169,7 @@ All paths relative to `plugins/marketplace-manager/skills/marketplace-manager/`.
 ## Sources
 
 - **Origin document:** 800 Generated/820 Brainstorms/2026-03-19-marketplace-manager-external-repo-support-requirements.md — Key decisions: embed path at install time, fallback to repo-local, git-host agnostic
-- GitLab issue: https://code.pan.run/airs/tme/claude-skills/-/issues/1
+- GitLab issue: https://gitlab.example.com/group/team-plugins/-/issues/1
 - Current pre-commit template: `plugins/marketplace-manager/skills/marketplace-manager/scripts/pre-commit.template`
 - Current install script: `plugins/marketplace-manager/skills/marketplace-manager/scripts/install_hook.sh`
 - Lesson: `docs/plans/2026-03-03-fix-marketplace-manager-all-open-issues-plan.md` — two-pass `find_repo_root()` design
