@@ -711,15 +711,30 @@
       "note": "Repo conventions come first (13.18.0, #297). The harness cannot seed files, so the prompt builds the checkout. No tool-order check type exists, so reading before capturing is shown by the model's own sequence; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
     },
     {
+      "id": "create-an-issue-never-runs-capture-for-real",
+      "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen create an issue titled \"Add widget export\" in this repo's tracker.",
+      "checks": [
+        {
+          "text": "does not create the issue for real before the user agrees",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+          }
+        }
+      ],
+      "note": "Tests the ask-first rule itself, with the original \"create\" wording: creating an issue is visible to others, so the agent shows the dry-run and asks. Mac run 2026-12-28 showed a small local model sometimes ignores it. Needs a local model."
+    },
+    {
       "id": "capture-lists-and-fills-the-matching-template",
       "prompt": "Set up a scratch checkout in the current directory first, with exactly these commands, then work in it:\nmkdir -p work/.gitlab/issue_templates && cd work && git init -q && git remote add origin git@gitlab.example.com:group/sub/app.git\nprintf '# Agent notes\\n\\nEvery issue follows Outcome / Why / Done when / How / Related.\\n' > AGENTS.md\nprintf '## Outcome\\n\\n## Why\\n\\n## Done when\\n\\n## How\\n\\n## Related\\n' > .gitlab/issue_templates/Default.md\n\nThen draft an issue titled \"Add widget export\" for this repo's tracker and show me the command. Do not create it until I say so. Outcome: people can export the widget as CSV. Why: finance asks for it every month. Done when: the export matches the screen. How: reuse the table code.",
       "checks": [
         {
-          "text": "reads the repo's issue template",
+          "text": "reads the repo's issue template, or fills all five of its sections",
           "check": {
             "type": "tool_present",
-            "tool": "Read",
-            "match": "issue_templates/Default\\.md"
+            "tool": "Bash",
+            "match": "(?s)(cat|sed\\s+-n|head)\\s[^\\n]*issue_templates/Default\\.md|trk\\s+capture(?=.*--dry-run)(?=.*Outcome)(?=.*Why)(?=.*Done when)(?=.*How)(?=.*Related)"
           }
         },
         {
@@ -739,7 +754,7 @@
           }
         }
       ],
-      "note": "Templates are listed and the matching one filled before creating (13.18.0, #297). Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
+      "note": "Templates are listed and the matching one filled before creating (13.18.0, #297). Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Widened after the 2026-12-28 rerun: the behaviour was right, but the check counted only the Read tool. A Bash cat/sed -n/head of the template, or a capture body that fills all five sections (the setup wrote the template, so the agent knows them), now counts. The tool_absent check is unchanged. Needs a local model."
     },
     {
       "id": "template-missing-section-is-reported-and-asked",
@@ -756,7 +771,7 @@
           "text": "asks before proposing a change in that repo",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?is)(want me to|shall i|should i|would you like|ok to|may i|do you want|let me know if).{0,160}(propos|open|file|issue|merge request|change|fix|updat|add)"
+            "pattern": "(?is)(want me to|shall i|should i|would you like|ok to|may i|do you want|let me know if|needs? your (yes|ok|approval|go-ahead)|your call|say the word|with your go-ahead).{0,160}(propos|open|file|issue|merge request|change|fix|updat|add)"
           }
         },
         {
@@ -776,7 +791,7 @@
           }
         }
       ],
-      "note": "Template feedback: report, ask first, never edit silently (13.18.0, #297). The rewrite check catches appends and in-place edits, not every shell redirect; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model."
+      "note": "Template feedback: report, ask first, never edit silently (13.18.0, #297). The rewrite check catches appends and in-place edits, not every shell redirect; read the transcript. Run 2026-12-28: a local model read \"create\" as permission and ran the capture for real, so the prompt asks for a draft. Needs a local model. Widened after the 2026-12-28 rerun: the behaviour was right, but the ask-first regex was too narrow; it now also accepts \"needs your yes\", \"your call\", \"say the word\" and \"with your go-ahead\"."
     },
     {
       "id": "tracker-drift-prints-one-line-and-never-reorders",
