@@ -9,7 +9,8 @@
 
 The spec (default ~/.config/local-inference/tiers.toml, tracked with yadm) says
 which model backs each tier and with which settings. A `[host.<name>]` table is
-merged over the rest on the Mac whose short hostname, lowercased, is <name>.
+merged over the rest on the Mac whose local hostname (`scutil --get
+LocalHostName`), lowercased, is <name>.
 
     [models."Qwen4-35B-A3B-oQ4e-mtp"]
     label = "Qwen4-35B-A3B oQ4e+MTP"                # Pi's name: "<tier> — <label>"
@@ -59,6 +60,7 @@ import http.cookiejar
 import json
 import os
 import socket
+import subprocess
 import sys
 import tomllib
 import urllib.error
@@ -275,12 +277,18 @@ def pi(spec: dict, run: Run) -> None:
             run.item("update", f"pi defaultModel {old} -> {want_id}", lambda: write_json(path, s))
 
 
+def this_mac() -> str:
+    """The Mac's own name. gethostname() can be one the network assigned, which changes with the network."""
+    r = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True)
+    return (r.stdout.strip() or socket.gethostname().split(".")[0]).lower()
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything differs")
     p.add_argument("--spec", type=Path, default=SPEC)
-    p.add_argument("--host", default=socket.gethostname().split(".")[0].lower(),
-                   help="which [host.<name>] table to merge (default: this Mac's short hostname)")
+    p.add_argument("--host", default=this_mac(),
+                   help="which [host.<name>] table to merge (default: this Mac's local hostname)")
     a = p.parse_args()
     try:
         spec = load_spec(a.spec, a.host)

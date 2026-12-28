@@ -2,7 +2,7 @@
 name: local-inference
 description: This skill should be used when the user says "use pi", "use the local model", "local inference", "run it on the local model", "offload this to pi", "run it locally", "local teammate", "claude on omlx", "update the local model tiers", "a new local model came out", "decide locally", "classify these", "spawn a pi teammate", "pi in a tmux pane", "use fm", "extract this receipt", "OCR this image", or when a quick constrained judgment (pick a label, yes/no, extract fields into JSON, also from an image) is needed, or when a mechanical, well-specified task (bulk reading or summarizing files or logs, first-pass triage, extracting facts from many files, exact-spec edits) can run on a local model — via Pi or via Claude Code launched on the local server — instead of spending Claude tokens. Do NOT use for root-cause debugging, design decisions, security-sensitive changes, or anything whose failure is silent — local models are wrong more often and their output must be verified.
 metadata:
-  version: "2.11.0"
+  version: "2.12.0"
 compatibility: macOS on Apple silicon; oMLX server on 127.0.0.1:8000; macOS 27+ for `fm`; pi; tmux 3.5+ or Rex for pane teammates; uv for the Python scripts
 license: MIT
 ---
@@ -15,7 +15,7 @@ or tool. The tiers stay; the stack underneath changes as better tools arrive.
 **Current stack** (2026-12): the [oMLX](https://github.com/jundot/omlx) server
 serves the models and the tier profiles (`fast`/`code`/`deep` all on one model,
 Qwen 4 35B-A3B, so switching tiers never reloads; on Mach5 through Splash,
-~1.5× faster; references/tiers.md derivations 19–20) from one iCloud-synced folder, `~/Documents/LLMs` — pinned, complete models only
+~1.5× faster; references/tiers.md derivations 19–20, re-measured in 22 on oMLX 0.8.9 and Splash 1.9.3) from one iCloud-synced folder, `~/Documents/LLMs` — pinned, complete models only
 ([references/model-storage.md](references/model-storage.md)); two agents use them —
 
 - **Pi** (`pi`) — a coding agent with an `omlx` provider
@@ -42,7 +42,7 @@ Call a tier by name (`omlx/<tier>`); the model behind it changes.
 | `omlx/deep` | One hard question: design reasoning, tricky analysis. Slow: thinks up to 16K tokens first | 128K | on, 16K budget |
 | `decide` | System-1 calls: pick one label, yes/no, or fill a small JSON schema. Not through Pi — see below | 16K | off |
 | `see` | Images → text or JSON via `scripts/see.sh`, Pi's `see`: oMLX `:fast` if up, else `fm`; codes `fm` — [apple-fm.md](references/apple-fm.md) | 64K / 8K | off |
-| `fm` first | Small structured output that fits 8K: `fm respond -g --schema f.json`, always available and free; see tiers.md "fm first" | 8K | off |
+| `fm` first | Small structured output that fits 8K: `scripts/fm.sh respond -g --schema f.json`, free, no server; see tiers.md "fm first" | 8K | off |
 | review | Not a model: build, lint, tests first; `omlx/deep` only for a second opinion | — | — |
 
 The current model behind each tier, how the tiers were derived, and the
@@ -98,7 +98,7 @@ cat item.txt | $S --choices a,b,c --system "..."      # question from stdin
 - Always give the criterion in `--system`, including what each choice means, and say how to treat the ambiguous case — the measured 93% on 11-way area classification was with a one-line definition per area, and an exact bug/improvement definition gained 2–3 items in 45.
 - Wording moves the score as much as the model: longer area descriptions dropped the same model from 42 to 37 of 45. Keep a definition per choice short and literal, and compare models only on identical wording.
 - It was right 69–93% of the time on real judgment calls, depending on the question (see references/tiers.md). Use it to sort, route and pre-filter; verify any decision that changes something.
-- `--choices` uses the decision model d3-flash (`/v1/decisions`) when installed — ~3× faster, no less accurate; `--chat` forces the chat model, which `--schema` always uses. Both need structured output, which Qwen 4 on Splash (Mach5) lacks: they exit 1 there. If d3-flash isn't served or fails, it exits 1 instead of falling back. Don't use `--chat` to classify: the current chat model scored 24/67 on areas vs d3-flash's 60. Evidence: references/tiers.md, derivations 15 and 19.
+- `--choices` uses the decision model d3-flash (`/v1/decisions`) when installed — ~3× faster, no less accurate; `--chat` forces the chat model, which `--schema` always uses. Both send `response_format`, which Splash enforces; if a server can't, `--schema` answers with `fm` (input within 8K) and `--chat` exits 1. stderr names the backend. On a Splash Mac a `decide` call that loads the model caps every tier at 16K until it unloads (tiers.md § Gotcha). If d3-flash isn't served or fails, it exits 1 instead of falling back. Don't use `--chat` to classify: the current chat model scored 24/67 on areas vs d3-flash's 60. Evidence: references/tiers.md, derivations 15 and 19.
 - The grammar guarantees the answer's shape, not its truth: a borderline call is uncertain — sharpen the criterion or escalate.
 - Many decisions → loop in the shell; each call is independent and fast.
 

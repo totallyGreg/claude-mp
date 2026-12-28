@@ -9,15 +9,15 @@ them. Three layers, each owning one thing:
 | oMLX **profile** on a model, `expose_as_model: true` | `~/.omlx/model_profiles.json` (admin API `/admin/api/models/<model>/profiles`) | Template settings **plus** the model family's sampling. Served as `<model>:<tier>` |
 | Pi model entry | `~/.pi/agent/models.json` | `id` = `<model>:<tier>`, `name` starts with the tier (`fast — …`) so `--model omlx/<tier>` resolves |
 
-## Current mapping (all chat tiers on Qwen 4 since 2026-12-06 — derivation 19; through Splash on Mach5 since 2026-12-09 — derivation 20)
+## Current mapping (all chat tiers on Qwen 4 since 2026-12-06 — derivation 19; through Splash on Mach5 since 2026-12-09 — derivations 20 and 22; Mach5 now on oMLX 0.8.9, Splash 1.9.3)
 
 | Tier | Served ID | Model notes |
 |------|-----------|-------------|
-| fast | `Qwen4-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, in `~/Documents/LLMs/mlx-community/`, `trust_remote_code: true` (own tokenizer/processor code). Mach5: through Splash 1.8.0 + `incoai/Qwen4-35B-A3B-DFlash2`, 23 GB resident; 11K prompt 2,789 tok/s prefill, 151 tok/s decode; 30K: 2,393 / 131 (derivation 20). Elsewhere: oMLX MTP, ~35 GB, up to 41 GB at 30K; 11K 2,667 / 101 (oMLX 0.8.6rc1). One tier model at a time |
+| fast | `Qwen4-35B-A3B-oQ4e-mtp:fast` | MoE, 3B active, in `~/Documents/LLMs/mlx-community/`, `trust_remote_code: true` (own tokenizer/processor code). Mach5: through Splash 1.9.3 + `incoai/Qwen4-35B-A3B-DFlash2`, ~25 GB resident; 11K prompt 3,340–3,700 tok/s prefill, 146–157 tok/s decode; 30K: 3,140–3,240 / 144–146 (derivation 22). Elsewhere: oMLX MTP, ~35 GB, up to 41 GB at 30K; 11K 2,667 / 101 (oMLX 0.8.6rc1, not re-measured). One tier model at a time |
 | code | `Qwen4-35B-A3B-oQ4e-mtp:code` | Same model; thinking on, 4K budget, Qwen 4 thinking sampling |
 | deep | `Qwen4-35B-A3B-oQ4e-mtp:deep` | Same model; 16K budget. Beat Qwen3.8-27B on the hard-question set (17/17 vs 16/17, ~4× faster per answer) |
 | see | `Qwen4-35B-A3B-oQ4e-mtp:fast` when oMLX is up, else `/usr/bin/fm` (Apple on-device, macOS 27); codes and `--with-text` always `fm` | Called through `scripts/see.sh` (Pi: the `see` tool), never by tier name. Qwen 4 carries a vision tower; Pi's entries stay text-only on purpose. Split 2026-10-21 — derivation 13 and references/apple-fm.md |
-| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (derivation 15). `--schema` and `--chat`: `Qwen4-35B-A3B-oQ4e-mtp:decide`, except where Qwen 4 runs on Splash (Mach5): no structured output there, so they exit 1 saying so (derivation 20). No fallback: `decide.py --choices` exits 1 when d3-flash is missing or fails | d3-flash: 8.8 GB, loaded on demand, ~0.4 s per question; loading it unloads Qwen 4 (~7 s reload on the next tier call). Qwen 4's chat path classifies badly (area 24/67 vs d3's 60) — derivation 19 |
+| decide | `--choices`: `d3-flash-oQ8e` via `/v1/decisions` (derivation 15). `--schema` and `--chat`: `Qwen4-35B-A3B-oQ4e-mtp:decide` through `response_format`, which Splash enforces; `--schema` falls back to `fm` when the server can't enforce it (derivation 22). No fallback for `--choices`: `decide.py --choices` exits 1 when d3-flash is missing or fails | d3-flash: 8.8 GB, loaded on demand, ~0.4 s per question; loading it unloads Qwen 4 (~7 s reload on the next tier call). Qwen 4's chat path classifies badly (area 24/67 vs d3's 60) — derivation 19 |
 
 Previous mapping (2026-09-29 to 2026-12-05): `fast`/`code` on
 `Qwen3.6-35B-A3B-oQ4e-mtp` through Splash (derivation 18), `deep` and
@@ -30,7 +30,7 @@ The mapping above lives in one spec, `~/.config/local-inference/tiers.toml`,
 tracked with yadm so every Mac gets it: per model, its Pi label and the
 model settings to manage; per tier, its model, profile settings and whether
 Pi lists it; `[launch]` for `omlx launch claude`'s slots and `[pi]` for Pi's
-default tier. A `[host.<short hostname>]` table is merged over the rest on
+default tier. A `[host.<local hostname>]` table is merged over the rest on
 that Mac (e.g. `[host.ds5.models."<model>".settings]` for a 32 GB Mac).
 
 ```bash
@@ -97,7 +97,7 @@ Sampling is per model family, which is why it lives in the profile, not the temp
 ## fm first (Apple Foundation Models)
 
 **Rule:** before reaching for an oMLX tier, consider `fm`
-(`fm respond --no-stream -g [--schema f.json]`): always available, on-device,
+(`scripts/fm.sh respond --no-stream -g [--schema f.json]`): on-device,
 free, no server to start, and reproducible with `-g` (greedy).
 
 - **Use `fm` first for** small structured output from short input that fits
@@ -115,12 +115,11 @@ free, no server to start, and reproducible with `-g` (greedy).
   4/4 vs d3-flash's 3/4 on a small set (indicative; re-test on 20+ items).
 - **Prerequisites and failure modes.** Each Mac needs a one-time
   `sudo fm license` (user-run). Without it `fm` prints a legal notice and
-  **exits 0**, so check that the output is the expected JSON, not the exit
-  code. `--schema` takes Apple's schema dialect
-  ([apple-fm.md](apple-fm.md)). oMLX can lack xgrammar ("Structured output is
-  unavailable: xgrammar failed to load in this build"), which makes chat-model
-  `--schema` and `--chat` return 400; `fm --schema` is then the working
-  structured-JSON path.
+  **exits 0**; `scripts/fm.sh` turns that into exit 3 with the fix.
+  `--schema` takes Apple's schema dialect ([apple-fm.md](apple-fm.md)). On a Splash model oMLX answers
+  `structured_outputs` with 400 ("xgrammar failed to load in this build");
+  `response_format` works there (derivation 22). `decide.py --schema` uses it
+  and falls back to `fm` only when the schema can't be enforced.
 
 Added 2026-12-12 at the user's request; facts verified the same day.
 
@@ -791,6 +790,77 @@ Machine: Apple M5 Pro, 64 GB unified memory.
       that need `none`. Re-test target selection on 20+ real clips with several
       `none` before widening either way.
 
+22. **oMLX 0.8.9 and Splash 1.9.3 (2026-12-28, nothing re-mapped).** Read the
+    release notes for Splash 1.8.1–1.9.3 (the latest) and oMLX 0.8.6–0.8.9
+    (0.8.10.dev1 exists, not installed).
+
+    Same `bench_decode.py` run as derivation 20 on Mach5: AC power, no thermal
+    warning, base model id loaded fresh, AudiobookOCD `Scripts/dashboard.py`
+    at 9d4f027 (11,373 tokens) and `ChapterEditorViewModel.swift` +
+    `AudiobookProcessor.swift` at 0177099 (29,468 tokens). Each cell is a
+    median of 3; two rounds:
+
+    | | prefill 11K / 30K tok/s | decode 11K / 30K tok/s | resident |
+    |---|---|---|---|
+    | Splash 1.9.3, round 1 | 3,702 / 3,238 | 145.5 / 144.4 | 25 GB (`footprint`) |
+    | Splash 1.9.3, round 2 | 3,340 / 3,141 | 157.3 / 145.7 | |
+    | Splash 1.8.0 (derivation 20) | 2,789 / 2,393 | 151 / 131 | 23 GB |
+
+    Other apps were open and not listed, so don't read 23 → 25 GB as a
+    regression without a rerun on a quiet Mac.
+
+    Prefill is 20–35% up. Decode at 11K is inside the spread of single runs
+    (131–169); at 30K it is ~10% up. oMLX started Splash with
+    `--kv-format int8 --activations bf16`: oMLX pins bf16, so the INT8 prefill
+    that Splash 1.9.2 made its own default is off.
+
+    Checked against the running server:
+
+    - **Structured output.** Splash enforces `response_format` (`json_schema`):
+      an enum the prompt never mentioned was obeyed 3/3, also with thinking on.
+      `structured_outputs` (`choice`, `json`) still returns 400 "xgrammar failed
+      to load in this build". `decide.py` now sends `response_format`.
+      `eval_decide.py` and `eval_clef.py qwen` still send `structured_outputs`,
+      so their chat-model runs fail on a Splash model. Without `strict`, Splash
+      leaves a few keywords unenforced (`uniqueItems` was logged).
+    - **Thinking budgets** reach Splash exactly: requests for 64 and 512 used
+      64 and 512 reasoning tokens.
+    - **Context window is set by whoever loads the model** (see the gotcha
+      below).
+    - **`/v1/decisions` on Qwen 4** still returns 400 on Splash ("does not
+      expose next-token logits"). The 0.8.9 fix is for oMLX's own engine,
+      untested here.
+    - `apply_tiers.py --check`: no drift, so the admin API keys it uses are
+      unchanged. `omlx launch` still has `--model`, `--opus`, `--sonnet`,
+      `--haiku`, `--cross-session`.
+
+    From the installed code, not run: Qwen 4 needs Splash 1.7.6, `nvfp4` KV
+    1.8.0, LoRA 1.8.1, oQh v2 1.8.2; on M1/M2, oMLX prefers `splash-m1` (latest
+    1.9.2-m1.1). From release notes, **untested**: oMLX's own engine runs DFlash
+    for Qwen 4 (0.8.6, up to 44% over MTP on 0.8.5), DFlash drafts load 4-bit by
+    default, Qwen 4 no longer needs `trust_remote_code`, Splash 1.9.3 encrypts
+    its SSD cache (none here: `--max-cache-disk 0`). oMLX 0.8.6 fixed two
+    security holes (admin key of a keyless server; API keys in TRACE logs).
+    0.8.10.dev1 gives Qwen 4 JSON requests a thinking budget: re-check
+    `decide.py --schema` after that upgrade.
+
+## Gotcha: a Splash model keeps the loading profile's context
+
+oMLX starts Splash with `--max-context` from the profile of the request that
+loads the model, and keeps it until the model unloads. Measured on 0.8.9:
+loaded by `:deep` → 131072, by `:fast` → 65536, by `:decide` → **16384**, after
+which a 29K-token `:code` or `:fast` request fails with 400
+`context_length_exceeded`. `decide --choices` loads d3-flash, which unloads
+Qwen 4, so a following `decide --schema` or `--chat` leaves every tier at 16K.
+Recover by unloading the model (`POST /admin/api/models/<model>/unload`) and
+sending the long request again. A lasting fix is the same
+`max_context_window` on every profile of the model, in the tier spec.
+
+A related trap: `[host.<name>]` tables match the Mac's local hostname
+(`scutil --get LocalHostName`; before 2.12.0 the short hostname, which a
+network can change). If no table matches, `--check` reports no drift: read the
+host on its first line.
+
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 
 Pi 0.99+ can set `samplingParams` / `samplingParamsByThinkingLevel` per model
@@ -864,7 +934,11 @@ add an explicit verification step and tell the user what you checked.
    `scripts/eval_decide.py` for decide, `scripts/eval_refactor.sh` for an agent
    tier (the sandboxed Pi refactor, scored with hidden tests; run each model
    twice). Enable MTP on the new model and bench
-   again. Record both in "How the choices were derived". Use a real file of
+   again. Record both in "How the choices were derived".
+   **Quiet the Mac before any memory figure:** list what is using memory, ask
+   the user which apps to quit (never quit theirs unasked), then record free
+   memory, swap and the large apps still open next to the result.
+   Use a real file of
    ~30K tokens for `fast`/`code`: an agent's prompt is long and is re-read on
    every cache miss, so **prefill, not decode, decides those tiers**. A dense
    27B took 35.6 s to its first token at 32K, against 6.6 s for a 3B-active

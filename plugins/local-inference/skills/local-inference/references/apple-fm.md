@@ -3,8 +3,14 @@
 `/usr/bin/fm` ships with macOS 27: Apple's on-device model (`system`, an
 `instruct_3b` with a draft model for speculative decoding) behind a CLI.
 Nothing to install or start, no network, no account. A one-time machine-wide
-licence acceptance is required before anything runs: `sudo fm license`
-(declining exits 69).
+licence acceptance is required before anything runs: `sudo fm license`, run by
+the user (`fm license --status` says whether it has been).
+
+**Call `fm` through `scripts/fm.sh`.** Unlicensed, `fm` prints its legal notice
+and **exits 0**, so a caller takes the notice as the answer. `fm.sh` checks
+`license --status` first and exits 3 naming the fix; `see.sh`, `decide.py` and
+`eval_decide.py` all go through it (tested with a stub `fm`; the unlicensed
+state itself wasn't reproduced).
 
 Sources: tests on this Mac (2026-10-13, macOS 27, marked **[here]**) and
 Nikhil Vemu, "macOS 27's Hidden LLM Upgrade — 10 (Amazing) New Things You Can
@@ -88,13 +94,18 @@ the orchestrator. Evidence rows: references/pi-vs-claude.md.
 ## Commands
 
 ```bash
-fm available                          # "System model available"
+fm license --status                   # "Agreed to license …"
+fm models                             # was `fm available`; see below
 fm respond --no-stream -g [opts] 'prompt'
 fm count-tokens -q [-i ...] 'prompt'  # bare integer
 fm schema object --name T ...         # build a --schema file
 fm serve [--port 1976 | --socket p]   # OpenAI-style Chat Completions server
 fm chat [-i ...]                      # interactive; sessions in ~/.fm/sessions/
 ```
+
+`fm models` (and its deprecated alias `available`) **exits 1 when any listed
+model is unavailable** — `pcc` is, from an agent shell — while `system` works
+[here, 2026-12-28, macOS 27.2.1]. Don't gate on it; `see.sh` did, and failed.
 
 `respond` options worth knowing: `-i/--instructions`, `--schema <file>`,
 `--image <path>` (repeatable, paired by order with `--label`), `--text <t>`,
@@ -236,5 +247,6 @@ curl -s 127.0.0.1:1976/health              # {"models":[{"name":"system","availa
 ## Shortcuts' Use Model action
 
 Shortcuts' **Use Model** action reaches Apple's Private Cloud Compute models
-(Cloud, default; Cloud Pro with iCloud+), which `fm` cannot (`--model pcc` is
-gone) [NV]. That is cloud, not local — out of scope for this skill.
+(Cloud, default; Cloud Pro with iCloud+). `fm` lists `--model pcc` again but
+reports it unavailable outside Terminal [here, 2026-12-28]. That is cloud, not
+local — out of scope for this skill.
