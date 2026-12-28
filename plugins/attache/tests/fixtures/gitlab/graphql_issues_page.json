@@ -1,0 +1,84 @@
+{
+  "data": {
+    "project": {
+      "issues": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "abc"
+        },
+        "nodes": [
+          {
+            "id": "gid://gitlab/Issue/9001",
+            "iid": "1",
+            "webUrl": "https://gitlab.example.com/group/sub/app/-/issues/1",
+            "title": "Item 1",
+            "state": "opened",
+            "dueDate": "2026-12-16",
+            "updatedAt": "2026-12-02T00:00:00Z",
+            "description": "## Done when\n- [ ] one\n- [x] two\n",
+            "labels": {
+              "nodes": [
+                {
+                  "title": "area::web"
+                },
+                {
+                  "title": "status::ready"
+                }
+              ]
+            },
+            "assignees": {
+              "nodes": [
+                {
+                  "username": "alice"
+                }
+              ]
+            },
+            "milestone": {
+              "title": "M1"
+            },
+            "blockedByIssues": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "gid://gitlab/Issue/9002",
+            "iid": "2",
+            "webUrl": "https://gitlab.example.com/group/sub/app/-/issues/2",
+            "title": "Item 2",
+            "state": "opened",
+            "dueDate": null,
+            "updatedAt": "2026-12-02T00:00:00Z",
+            "description": "",
+            "labels": {
+              "nodes": [
+                {
+                  "title": "status::blocked"
+                }
+              ]
+            },
+            "assignees": {
+              "nodes": []
+            },
+            "milestone": {
+              "title": "M1"
+            },
+            "blockedByIssues": {
+              "nodes": [
+                {
+                  "iid": "1",
+                  "webUrl": "https://gitlab.example.com/group/sub/app/-/issues/1",
+                  "state": "opened"
+                },
+                {
+                  "iid": "5",
+                  "webUrl": "https://gitlab.example.com/group/sub/other/-/issues/5",
+                  "state": "opened"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

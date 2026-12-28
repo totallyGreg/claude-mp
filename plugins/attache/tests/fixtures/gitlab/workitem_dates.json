@@ -1,0 +1,42 @@
+{
+  "data": {
+    "w9001": {
+      "id": "gid://gitlab/WorkItem/9001",
+      "iid": "1",
+      "widgets": [
+        {
+          "type": "NOTIFICATIONS"
+        },
+        {
+          "type": "START_AND_DUE_DATE",
+          "startDate": null,
+          "dueDate": "2026-12-16",
+          "isFixed": true,
+          "rollUp": true
+        },
+        {
+          "type": "MILESTONE"
+        }
+      ]
+    },
+    "w9002": {
+      "id": "gid://gitlab/WorkItem/9002",
+      "iid": "2",
+      "widgets": [
+        {
+          "type": "NOTIFICATIONS"
+        },
+        {
+          "type": "START_AND_DUE_DATE",
+          "startDate": null,
+          "dueDate": null,
+          "isFixed": false,
+          "rollUp": true
+        },
+        {
+          "type": "MILESTONE"
+        }
+      ]
+    }
+  }
+}
