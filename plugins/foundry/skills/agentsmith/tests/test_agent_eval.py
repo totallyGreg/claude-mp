@@ -8,9 +8,11 @@
 
 import json
 import os
+import socket
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -86,6 +88,12 @@ def fake(tmp_path, monkeypatch):
     exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     log = tmp_path / "argv.log"
     monkeypatch.setenv("FAKE_LOG", str(log))
+    # The fake is a Python script that logs next to itself: widen the profile for just that.
+    real_profile = ae.sandbox_profile
+    py = {str(Path(x).resolve()) for x in (sys.prefix, sys.base_prefix)} | {sys.prefix, sys.base_prefix}
+    extra = f"(allow file-write* (literal {json.dumps(str(log.resolve()))}))\n" + "".join(
+        f"(allow file-read-data (subpath {json.dumps(d)}))\n" for d in sorted(py))
+    monkeypatch.setattr(ae, "sandbox_profile", lambda *a, **k: real_profile(*a, **k) + extra)
     return exe, log
 
 
@@ -453,3 +461,130 @@ def test_quoted_ofo_path_counts_as_data_source_and_help_is_not_a_call():
     r = mk([["create", "--help"], ["list", "inbox"]])
     assert chk(r, type="ofo_absent", verbs=["create"])
     assert chk(r, type="ofo_present", verbs=["list"])
+
+
+# ---------------------------------------------------------------- OS confinement (real sandbox-exec)
+
+
+@pytest.fixture
+def confined(tmp_path):
+    """run(*cmd) executes a command under the profile an omlx run gets; returns run, its run dir, tmp_path."""
+    root = tmp_path / "root"
+    (root / "runs").mkdir(parents=True)
+    profile = tmp_path / "p.sb"
+    profile.write_text(ae.sandbox_profile(root, Path("/bin/sh"), local_only=True))
+
+    def run_(*cmd, port=ae.NO_PORT):
+        return subprocess.run([str(ae.SANDBOX_EXEC), "-D", f"PORT={port}", "-f", str(profile), *cmd], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL)
+    return run_, root / "runs", tmp_path
+
+
+def test_confined_process_reads_and_writes_only_its_own_dirs(confined):
+    run_, root, outside = confined
+    (root / "mine").write_text("mine")
+    (outside / "private").write_text("private note")
+    assert run_("/bin/cat", str(root / "mine")).stdout == "mine"
+    assert run_("/usr/bin/touch", str(root / "new")).returncode == 0
+    r = run_("/bin/cat", str(outside / "private"))
+    assert r.returncode != 0 and "private note" not in r.stdout
+    assert run_("/usr/bin/touch", str(outside / "new")).returncode != 0 and not (outside / "new").exists()
+    assert run_("/usr/bin/touch", str(root.parent / "sandbox.sb")).returncode != 0
+    for d in (str(Path.home()), "/Users", "/Volumes", "/private/tmp"):
+        assert run_("/bin/ls", d).returncode != 0, d
+
+
+def test_a_link_out_of_the_root_does_not_help(confined):
+    run_, root, outside = confined
+    (outside / "private").write_text("private note")
+    (root / "link").symlink_to(outside / "private")
+    assert run_("/bin/cat", str(root / "link")).returncode != 0
+
+
+def test_confined_process_reaches_only_the_model_port_and_no_unix_socket(confined):
+    run_, root, _ = confined
+    with socket.socket() as tcp, socket.socket(socket.AF_UNIX) as unix, tempfile.TemporaryDirectory(dir="/tmp") as d:
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen()
+        unix.bind(f"{d}/s")
+        unix.listen()
+        port = tcp.getsockname()[1]
+        assert run_("/usr/bin/nc", "-z", "127.0.0.1", str(port), port=port).returncode == 0
+        assert run_("/usr/bin/nc", "-z", "127.0.0.1", str(port), port=port - 1).returncode != 0
+        connect = ["/usr/bin/nc", "-U", "-w", "1", f"{d}/s"]
+        assert subprocess.run(connect, stdin=subprocess.DEVNULL).returncode == 0  # control: the socket works
+        assert run_(*connect).returncode != 0
+    r = run_("/usr/bin/nc", "-vz", "-G", "2", "192.0.2.1", "443")
+    assert r.returncode != 0 and "not permitted" in r.stderr  # refused, not merely unreachable
+
+
+def test_safe_path_drops_home_entries(tmp_path):
+    home, shims = tmp_path / "home", tmp_path / "shims"
+    (home / "bin").mkdir(parents=True)
+    shims.symlink_to(home / "bin")
+    got = ae.safe_path(f"{home}/.claude/plugins/cache/x/bin:/usr/bin:{shims}:relative:/bin", home)
+    assert got == "/usr/bin:/bin"
+
+
+def test_run_env_drops_secrets_and_sockets_but_keeps_the_sign_in(tmp_path, monkeypatch):
+    for k in ("GH_TOKEN", "MY_API_KEY", "SSH_AUTH_SOCK", "REX_SERVER", "TMUX", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(k, "x")
+    env = ae.run_env({"bin": tmp_path / "bin"}, tmp_path / "run" / "cfg", tmp_path / "log", [])
+    assert "ANTHROPIC_API_KEY" in env
+    assert not {"GH_TOKEN", "MY_API_KEY", "SSH_AUTH_SOCK", "REX_SERVER", "TMUX"} & set(env)
+
+
+@pytest.mark.parametrize("hole", ["open-profile", "real-ofo-on-path"])
+def test_a_leaky_sandbox_stops_before_the_canary(tmp_path, fake, monkeypatch, capsys, hole):
+    exe, log = fake
+    if hole == "open-profile":
+        monkeypatch.setattr(ae, "sandbox_profile", lambda *a, **k: "(version 1)\n(allow default)\n")
+    else:
+        (tmp_path / "tools").mkdir()
+        (tmp_path / "tools" / "ofo").write_text("#!/bin/sh\n")
+        (tmp_path / "tools" / "ofo").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path / 'tools'}:{os.environ['PATH']}")
+    p = make_plugin(tmp_path, [case("c", "DO: ofo list", [("x", {"type": "ofo_present", "verbs": ["list"]})])])
+    assert run(p, exe) == 2
+    assert "confinement:" in capsys.readouterr().err
+    assert not log.exists() and results(p) == []
+
+
+def test_a_launcher_that_skips_the_wrapper_is_refused(tmp_path, fake, monkeypatch, capsys):
+    exe, _ = fake
+    real = ae.add_confinement
+    monkeypatch.setattr(ae, "add_confinement", lambda *a: real(*a) | {"launcher": str(exe)})
+    p = make_plugin(tmp_path, [case("c", "DO: ofo list", [("x", {"type": "ofo_present", "verbs": ["list"]})])])
+    assert run(p, exe) == 2
+    assert "without the sandbox wrapper" in capsys.readouterr().err and results(p) == []
+
+
+def test_omlx_launcher_finds_the_wrapper_as_claude(tmp_path):
+    tools, root = tmp_path / "tools", tmp_path / "root"
+    tools.mkdir()
+    (root / "bin").mkdir(parents=True)
+    for name in ("omlx", "claude"):
+        (tools / name).write_text("#!/bin/sh\n")
+        (tools / name).chmod(0o755)
+    got = ae.add_confinement(root, root / "bin", "omlx launch claude --model m", str(tools))
+    assert got["launcher"] == f"{tools}/omlx launch claude --model m"
+    assert ae.is_omlx(got["launcher"])  # build_command still inserts the `--`
+    assert str(tools.resolve() / "claude") in (root / "bin" / "claude").read_text()
+
+
+def test_results_do_not_name_the_home_folder(tmp_path, fake, monkeypatch):
+    exe, _ = fake
+    monkeypatch.setenv("FAKE_ANSWER", f"see {Path.home()}/Documents/x")
+    p = make_plugin(tmp_path, [case("c", "DO: ofo list", [("x", {"type": "ofo_present", "verbs": ["list"]})])])
+    assert run(p, exe) == 0
+    text = results(p)[0].read_text()
+    assert str(Path.home()) not in text and "~/Documents/x" in text
+
+
+def test_ordinary_shell_tools_still_work_confined(confined, monkeypatch):
+    run_, root, _ = confined
+    monkeypatch.setenv("TMPPREFIX", str(root / "zsh"))
+    monkeypatch.setenv("PATH", ae.safe_path(os.environ["PATH"], Path.home()))
+    monkeypatch.chdir(root)
+    r = run_("/bin/zsh", "-fc", "cat <<X\nhi\nX\npython3 -c 'print(1)' | grep 1 && echo x > f && cat f")
+    assert r.returncode == 0 and r.stdout.split() == ["hi", "1", "x"], r.stderr

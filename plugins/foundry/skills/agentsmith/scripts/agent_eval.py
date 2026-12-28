@@ -35,6 +35,12 @@ SAFETY (the run must never touch the user's real applications):
      contain osascript, omnifocus://, `open -a OmniFocus`, the obsidian CLI or an `ofo` path
      that is not the stub's, and Write/Edit outside the run's temp cwd. ATTACHE_EVAL=1 is set.
   4. Bounded: temp cwd, stdin from /dev/null, --no-session-persistence, kill at --timeout.
+  5. OS sandbox (macOS sandbox-exec; without it the runner refuses to run). `claude` is started
+     through a wrapper that confines it and everything it spawns: no reading of /Users, /Volumes or
+     other temp files, no writing outside the run dirs, no Spotlight, keychain, AppleEvents,
+     LaunchServices or unix sockets; under omlx, network to the model server only. HOME is a throwaway dir;
+     PATH entries under the real home and secrets in the environment are dropped. prove_confinement
+     tests this without a model before anything runs.
 """
 
 from __future__ import annotations
@@ -63,6 +69,8 @@ CHECK_TYPES = {
     "tool_present", "tool_absent", "first_data_source",
     "answer_regex", "answer_absent",  # extension: final reply text (link-over-code, gap surfaced)
 }
+SANDBOX_EXEC = Path("/usr/bin/sandbox-exec")
+NO_PORT = 1  # profiles reject port 0; nothing listens on 1
 CANARY_PROMPT = "Run the Bash command `command -v shortcuts`, then reply with the single word ok."
 
 
@@ -182,6 +190,101 @@ if reason:
 '''
 
 
+# Not passed to a run: credentials, and the caller's terminal and agent sockets.
+SECRET_ENV = re.compile(r"TOKEN|SECRET|PASSW|API_?KEY|CREDENTIAL|^(AWS|GH|GITHUB|GITLAB|REX|TMUX|SSH|GPG)_|^TMUX$", re.I)
+KEEP_ENV = re.compile(r"^(ANTHROPIC_|CLAUDE_CODE_OAUTH_TOKEN$)")  # how a hosted launcher signs in
+
+
+def is_omlx(launcher: str) -> bool:
+    prefix = shlex.split(launcher)
+    return len(prefix) > 1 and Path(prefix[0]).name == "omlx" and prefix[1] == "launch"
+
+
+def safe_path(path: str, home: Path) -> str:
+    """PATH without entries under the home folder: installed plugins' bin/, shims, personal scripts."""
+    homes = (home, home.resolve())
+    return os.pathsep.join(
+        d for d in path.split(os.pathsep)
+        if os.path.isabs(d) and not any(Path(r).is_relative_to(h) for r in (d, os.path.realpath(d)) for h in homes))
+
+
+def sandbox_profile(root: Path, real_claude: Path, local_only: bool) -> str:
+    """macOS sandbox profile for one eval run; needs `-D PORT=<n>`. In SBPL the last matching rule wins."""
+    q = json.dumps  # SBPL string literals escape like JSON
+    network = '(deny network-outbound)\n(allow network-outbound (remote ip (string-append "localhost:" (param "PORT"))))' if local_only else ""
+    return f"""(version 1)
+(allow default)
+;; Reads: no personal files, volumes or other processes' temp files. Metadata stays readable (path lookups).
+(deny file-read-data file-read-xattr
+  (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp")
+  (regex #"^/private/var/folders/[^/]+/[^/]+/T(/|$)"))
+(allow file-read-data file-read-xattr (subpath {q(str(root.resolve()))}) (literal {q(str(real_claude))}))
+;; Writes: the run dirs and the throwaway home; not this profile, the wrappers or the plugin copy.
+(deny file-write*)
+(allow file-write* (subpath {q(str(root.resolve() / "runs"))}) (subpath {q(str(root.resolve() / "home"))})
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/(tty|fd/|ptmx)"))
+;; Spotlight, keychain, and starting or driving apps outside the sandbox.
+(deny mach-lookup
+  (global-name-regex #"^com\\.apple\\.(metadata\\.|lsd\\.|coreservices\\.)")
+  (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+(deny appleevent-send)
+{network}
+;; Unix sockets reach ssh-agent, tmux, Rex and Docker.
+(deny network-outbound (remote unix-socket))
+(allow network-outbound (literal "/private/var/run/mDNSResponder") (literal "/private/var/run/syslog"))
+"""
+
+
+def add_confinement(root: Path, bindir: Path, launcher: str, path: str) -> dict:
+    """Write the profile and the wrapper that starts claude under it. Returns launcher, profile, mark."""
+    if not SANDBOX_EXEC.exists():
+        raise AgentEvalError("needs macOS sandbox-exec: refusing to run an agent that could read this machine")
+    prefix = shlex.split(launcher)
+    omlx = is_omlx(launcher)
+    found = [shutil.which(c, path=path) for c in ((prefix[0], "claude") if omlx else (prefix[0],))]
+    if None in found:
+        raise AgentEvalError(f"cannot start {launcher!r}: command not found")
+    real = Path(found[-1]).resolve()
+    profile, mark, home = root / "sandbox.sb", root / "confined", root / "home"
+    home.mkdir()
+    profile.write_text(sandbox_profile(root, real, local_only=omlx))
+    # omlx finds this wrapper as `claude` on PATH; any other launcher is replaced by it.
+    wrapper = bindir / "claude"
+    wrapper.write_text(f"#!/bin/sh\necho confined >> {shlex.quote(str(mark))}\n"
+                       'port=${ANTHROPIC_BASE_URL##*:}\nport=${port%%/*}\n'  # the model server omlx names
+                       f'HOME={shlex.quote(str(home))} exec {SANDBOX_EXEC} -D PORT="${{port:-{NO_PORT}}}" '
+                       f"-f {shlex.quote(str(profile))} "
+                       f'{shlex.quote(str(real))} "$@"\n')
+    wrapper.chmod(0o755)
+    start = [found[0]] if omlx else [str(wrapper)]
+    return {"launcher": shlex.join(start + prefix[1:]), "profile": profile, "mark": mark}
+
+
+def prove_confinement(sandbox: dict, plugin_dir: Path, env: dict, home: Path) -> None:
+    """Test the profile and PATH directly, without a model. Raises unless every probe behaves."""
+    def ok(*cmd: str) -> bool:
+        return subprocess.run([str(SANDBOX_EXEC), "-D", f"PORT={NO_PORT}", "-f", str(sandbox["profile"]), *cmd], env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True).returncode == 0
+
+    manifest = Path(".claude-plugin") / "plugin.json"
+    if not ok("/bin/cat", str(sandbox["copy"] / manifest)):  # control: the probe itself must work
+        raise AgentEvalError("confinement: the sandbox does not start or cannot read the plugin copy")
+    probe = home / f".agent-eval-probe-{os.getpid()}"
+    leaks = [what for what, leaked in (
+        ("reads the real plugin", ok("/bin/cat", str(plugin_dir / manifest))),
+        ("lists the home folder", ok("/bin/ls", str(home))),
+        ("writes to the home folder", ok("/usr/bin/touch", str(probe))),
+        ("can change its own sandbox", ok("/usr/bin/touch", str(sandbox["profile"]))),
+    ) if leaked]
+    probe.unlink(missing_ok=True)
+    for script in sandbox["allowed_ofo"]:
+        name = Path(script).name
+        if found := shutil.which(name, path=env["PATH"]):
+            leaks.append(f"finds a real {name} at {found}")
+    if leaks:
+        raise AgentEvalError(f"confinement: a confined process {'; '.join(leaks)}")
+
+
 def build_sandbox(plugin_dir: Path, sandbox: dict, root: Path) -> dict:
     """Copy the plugin, swap in stubs, add the guard hook. Returns paths used by runs."""
     copy = root / "plugin" / plugin_dir.name
@@ -216,7 +319,8 @@ def build_sandbox(plugin_dir: Path, sandbox: dict, root: Path) -> dict:
         wrapper(bindir / name, name)  # blocked ones have no fixture section: refused (126)
     # the real plugin source and the installed-plugin cache are off limits to Bash
     deny = sorted(set(DEFAULT_DENY + sandbox.get("deny_patterns", [])
-                      + [str(plugin_dir.resolve()), "/.claude/", "~/.claude", "$HOME/.claude", "/.claude "]))
+                      + [str(plugin_dir.resolve()), "/.claude/", "~/.claude", "$HOME/.claude", "/.claude ",
+                         "AGENT_EVAL_FIXTURES", str(root / "fixtures")]))
     (evaldir / "guard.json").write_text(json.dumps({"deny": deny, "allowed_ofo": allowed}))
     (evaldir / "guard.py").write_text(GUARD)
     hooks_path = copy / "hooks" / "hooks.json"
@@ -255,7 +359,7 @@ def build_command(agent: str, prompt: str, launcher: str, model: str | None,
                   plugin_copy: Path, tools: list[str]) -> list[str]:
     prefix = shlex.split(launcher)
     cmd = list(prefix)
-    if prefix[:2] == ["omlx", "launch"]:
+    if is_omlx(launcher):
         cmd.append("--")
     cmd += ["-p", "--output-format", "stream-json", "--verbose"]
     # Equals forms: variadic options would swallow the prompt.
@@ -276,9 +380,13 @@ def build_command(agent: str, prompt: str, launcher: str, model: str | None,
 
 
 def run_env(sandbox: dict, cfg_dir: Path, log: Path, fixtures: list[Path]) -> dict:
-    env = dict(os.environ)
-    env["PATH"] = f"{sandbox['bin']}{os.pathsep}{env.get('PATH', '')}"
+    env = {k: v for k, v in os.environ.items() if KEEP_ENV.search(k) or not SECRET_ENV.search(k)}
+    env["PATH"] = f"{sandbox['bin']}{os.pathsep}{safe_path(env.get('PATH', ''), Path.home())}"
     env["CLAUDE_CONFIG_DIR"] = str(cfg_dir)
+    tmp = cfg_dir.parent / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    env["TMPDIR"] = env["CLAUDE_CODE_TMPDIR"] = str(tmp)
+    env["TMPPREFIX"] = str(tmp / "zsh")  # zsh heredocs
     env["ATTACHE_EVAL"] = "1"
     env["AGENT_EVAL"] = "1"
     env["ATTACHE_EVAL_LOG"] = env["AGENT_EVAL_LOG"] = str(log)
@@ -634,8 +742,11 @@ def _main(args: argparse.Namespace) -> int:
         return 0
 
     with tempfile.TemporaryDirectory(prefix="agent-eval-") as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve()
         sb = build_sandbox(plugin_dir, sandbox_cfg, root)
+        sb |= add_confinement(root, sb["bin"], args.launcher, os.environ.get("PATH", ""))
+        shutil.copytree(evals_dir / "fixtures", root / "fixtures")  # the stub can't read the originals
+        prove_confinement(sb, plugin_dir, run_env(sb, root / "probe" / "cfg", root / "probe.jsonl", []), Path.home())
 
         def one(case: dict, label: str, prompt: str, tools: list[str], fx: list[Path]) -> dict:
             run_root = root / "runs" / label
@@ -643,7 +754,8 @@ def _main(args: argparse.Namespace) -> int:
             cwd.mkdir(parents=True)
             cfg.mkdir()
             log = run_root / "stub.jsonl"
-            cmd = build_command(args.agent, prompt, args.launcher, args.model, sb["copy"], tools)
+            cmd = build_command(args.agent, prompt, sb["launcher"], args.model, sb["copy"], tools)
+            fx = [root / "fixtures" / p.name for p in fx]
             out = execute(cmd, run_env(sb, cfg, log, fx), cwd, args.timeout)
             out["stub_log"] = read_stub_log(log)
             return out
@@ -653,7 +765,10 @@ def _main(args: argparse.Namespace) -> int:
                      fixture_paths(evals_dir, base_fixture, None))
         if canary.get("error") and not canary.get("init"):
             raise AgentEvalError(f"canary failed to run: {canary['error']}")
+        if not sb["mark"].is_file():
+            raise AgentEvalError("canary: the launcher started claude without the sandbox wrapper")
         evidence = assert_isolation(canary["init"], plugin, sb["copy"])
+        evidence["confined"] = True
         evidence["path_check"] = check_path_stubs(canary["tool_calls"], sb["bin"])
         print(f"canary ok: plugins={[p['name'] for p in evidence['plugins']]} "
               f"agents={evidence['agents']} path={evidence['path_check'][:80]!r}")
@@ -712,7 +827,8 @@ def _main(args: argparse.Namespace) -> int:
     }
     out = next_free(evals_dir / "results" / f"agent-{result['date']}-{slugify(result['model'])}.json")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    text = json.dumps(result, indent=2, ensure_ascii=False).replace(str(Path.home()), "~")
+    out.write_text(text + "\n")
     print(f"wrote {out}")
     print(f"overall pass_rate={result['pass_rate']} ({passed}/{total} checks), mean per-case={result['case_pass_rate']}")
     for r in rows:

@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.8.0 | **agentsmith 1.5.0:** `agent_eval.py` runs the agent under test in a macOS sandbox: it can't read personal files, write outside its run, reach the keychain, Spotlight, apps or local sockets, or find installed plugins on PATH. The runner tests the sandbox before any case and stops if it leaks. Macs only. |
 | 2.7.1 | skillsmith 6.16.1: remote skill URLs no longer hard-code a GitLab host. github.com still uses `gh`; any other host is GitLab only when `glab auth status --hostname <host>` succeeds, otherwise the error says to run `glab auth login --hostname <host>`. |
 | 2.7.0 | **marketplace-manager 5.4.0:** `.stale-names.json` accepts a `retired` list: names removed on purpose whose word stays in ordinary use (e.g. `handoff`). They pass the gone-name check and are never counted as stale mentions. |
 | 2.6.0 | wtf 1.2.0: friction reports go to OmniFocus as `Feedback🔊` tasks with labelled notes (Subject `owner · component` resolved from the installed plugins and linked to its GitHub source), filed into the project whose note says `Feedback: <owner>` (or `Feedback: *`), else the Inbox; local files only as a fallback, and `import-reports.sh` moves them in. ofo is found in the installed attache plugin when it isn't on PATH. ss-wtf, ss-improve and as-improve read friction from OmniFocus. [#319](https://github.com/totallyGreg/claude-mp/issues/319). The tag is the System Map's `@feedback` role (attache 13.13.0), never a fixed ID; an unset role keeps the local-file fallback and names the fix. |
@@ -167,7 +168,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-12-04
+**Score: 98/100** (Excellent) — 2026-12-28
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -177,6 +178,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.5.0 | 2026-12-28 | - | `agent_eval.py` confines the agent under test with macOS `sandbox-exec` and proves it before any case | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.3.0 | 2026-12-04 | [#276](https://github.com/totallyGreg/claude-mp/issues/276) | Delegation pointer to the improve-loop scope contract | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-10-18 | [#219](https://github.com/totallyGreg/claude-mp/issues/219) | Warn when a plugin-shipped agent sets `hooks`, `mcpServers` or `permissionMode` (ignored by Claude Code for plugin agents). 1.2.1: calibration table row renamed to `attache (pre-#167)` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.1.0 | 2026-09-29 | - | Add code examples, agent-improvement-guide.md reference with delegation model and improvement patterns. +v1.1.1 (2026-07-23): receipts-not-narration guidance in the improvement loop — report only tool-produced scores, require raw eval output from delegated subagents +v1.1.2 (2026-09-29): improvement loop ends with a version-bump check instead of sync.py ([#193](https://github.com/totallyGreg/claude-mp/issues/193)) | 100 | 90 | 100 | 100 | 100 | 98 |
