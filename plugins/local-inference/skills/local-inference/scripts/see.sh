@@ -16,7 +16,7 @@
 # additionalProperties, x-order, required) are filled in. Every listed field is required — a field the
 # image doesn't have gets invented (an absent "tip" came back as the tax), so ask only for what is printed.
 # Exit: 0 ok, 1 model failed, refused, or (--text/--code) fm's tool read nothing, 2 usage,
-#       3 no backend available (fm missing and oMLX down or not chosen).
+#       3 no backend available (fm missing or unlicensed, and oMLX down or not chosen).
 set -u
 mode=pixels schema= with_text=0 backend=auto
 OMLX=http://127.0.0.1:8000
@@ -91,9 +91,10 @@ if [[ $backend != fm ]]; then
   (( rc == 3 )) || print -u2 "see: $reason; using fm"
 fi
 
-if [[ ! -x /usr/bin/fm ]] || ! /usr/bin/fm available >/dev/null 2>&1; then
-  print -u2 "see: Apple's fm is unavailable (needs macOS 27 and, once, \`sudo fm license\`)"; exit 3
-fi
+# fm.sh fails on a missing or unlicensed fm. Not `fm available`: it exits 1 wherever
+# Private Cloud Compute is unreachable (agent sessions), with the on-device model fine.
+fm=${0:A:h}/fm.sh
+$fm license --status >/dev/null || exit 3
 args=(--no-stream --greedy --image $image --save-transcript $tmp/t.json)
 case $mode in
   text) args+=(--tool ocr); : ${prompt:=Extract the fields from this image.} ;;
@@ -101,23 +102,13 @@ case $mode in
   pixels) : ${prompt:=Describe this image.} ;;
 esac
 if [[ -n $schema ]]; then
-  # fm treats `title` as a type name: two objects with the same title become one type, so each
-  # nested object is titled by its path (Result, ResultItems, ...).
-  /usr/bin/jq 'def cap: (.[:1] | ascii_upcase) + .[1:];
-    def fix($t): if type != "object" then .
-      elif has("properties") then
-        .type = "object" | .additionalProperties = false | .title = $t
-        | .["x-order"] //= (.properties | keys_unsorted) | .required //= (.properties | keys_unsorted)
-        | .properties |= with_entries(.key as $k | .value |= fix($t + ($k | cap)))
-      elif has("items") then .items |= fix($t)
-      else . end;
-    del(.["$schema"]) | fix("Result")' $schema > $tmp/schema.json || { print -u2 "see: schema is not valid JSON"; exit 2; }
+  /usr/bin/jq -f ${0:A:h}/fm_schema.jq $schema > $tmp/schema.json || { print -u2 "see: schema is not valid JSON"; exit 2; }
   args+=(--schema $tmp/schema.json)
 fi
 
 # The OCR tool fails intermittently; with greedy decoding a refusal repeats, so 3 tries is plenty.
 for try in 1 2 3; do
-  NO_COLOR=1 /usr/bin/fm respond $args -- $prompt > $tmp/out 2> $tmp/err && break
+  NO_COLOR=1 $fm respond $args -- $prompt > $tmp/out 2> $tmp/err && break
   [[ $mode == pixels ]] && break
 done
 if [[ ! -s $tmp/out ]] || grep -q '^Error:' $tmp/err; then
