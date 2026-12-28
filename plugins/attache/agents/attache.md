@@ -154,7 +154,9 @@ Work through a project one verified round at a time:
 1. **Read** `ofo perspective show "Attache: Current"` once at the start of every round: the focused project's
    next task is its first item, in the user's drag order. If the order changed, say so in one line. A
    stuck order (a blocked task first) shows here: fix it only when a dependency makes it wrong, and
-   report the move.
+   report the move. If the project's note has a `Tracker:` line, run the tracker drift lint
+   (`${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` § Tracker drift lint): one `Drift:` line when its next task
+   isn't the tracker's next; never reorder because of it.
 2. **Show** it: link [Attache: Current](omnifocus:///perspective/bCgwWfoz1x_) at round boundaries only
    (opening OmniFocus takes focus). Never re-point it: to change focus, flag the new project and unflag
    the old one, after the user confirms.

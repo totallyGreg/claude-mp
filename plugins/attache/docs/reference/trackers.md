@@ -111,6 +111,22 @@ An OmniFocus project names its tracker with a note line: `Tracker: github:owner/
 it to pick the container for `trk list`/`capture`. A task links its item with the `noteLine` from
 `trk link`.
 
+## Tracker drift lint
+
+Found 2026-12-17 in AudiobookOCD: the repo's BACKLOG § Now, the OmniFocus order and the progress pane each
+named a different next step. The lint catches that.
+
+- **When:** in the round's Read step, for the focused project only, when its note has a `Tracker:` line.
+  No `Tracker:` line, no lint.
+- **The tracker's next:** the repo's `BACKLOG.md` § Now, first item, when the repo has one (read it in the
+  checkout, or through the forge API). Otherwise the forge's next issue as the repo's planning docs define
+  it (milestone order, a `next` label). If nothing defines one, there is no tracker's next: skip silently.
+- **The match:** the OmniFocus next task links that item (its `Issue:` note line, from `trk link`) or names it.
+- **Output:** on a mismatch, one line: `Drift: <project>'s next task is <task>; <tracker> says <item> is next.`
+  Then carry on with the round.
+- **Never** reorder, edit or complete anything because of it. The user decides which side is right; a
+  stuck order is still fixed only under the Read step's existing rule.
+
 ## Backend references
 
 Read **only** the file for the repo's tracker (`trk detect`, or the ref's prefix). A session for one
