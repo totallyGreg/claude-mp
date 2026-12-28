@@ -96,7 +96,7 @@ Tiers are defined by task; the model behind each changes as better ones arrive. 
 
 ### Current Metrics
 
-**Score: 94/100** (Good) — 2026-12-05
+**Score: 94/100** (Good) — 2026-12-28
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -106,6 +106,7 @@ Tiers are defined by task; the model behind each changes as better ones arrive. 
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.12.0 | 2026-12-28 | - | Unlicensed `fm` fails naming `sudo fm license` (`scripts/fm.sh`); `see.sh` no longer fails where Private Cloud Compute is unreachable; `decide.py --schema`/`--chat` work on Splash via `response_format`, with an `fm` fallback for `--schema`; engines re-measured on oMLX 0.8.9 + Splash 1.9.3 (tiers.md derivation 22), incl. the 16K context cap after a `decide` load | 83 | 88 | 100 | 100 | 100 | 94 |
 | 2.11.0 | 2026-12-22 | - | `references/apple-fm.md`: Apple's on-device model has 8,192 tokens on macOS 27 (4,096 on 26) and Attache sizes AI prompts at 2.4 chars/token, measured with `fm count-tokens`. | 83 | 88 | 100 | 100 | 100 | 94 |
 | 2.10.0 | 2026-12-12 | | fm-first rule: tiers.md "fm first" section and a SKILL.md tier row (docs only; not re-evaluated). | — | — | — | — | — | — |
 | 2.9.0 | 2026-12-09 | [#284](https://github.com/totallyGreg/claude-mp/issues/284) | Qwen 4 runs through Splash 1.8.0 + Inco's DFlash2 draft on Mach5 (tiers.md derivation 20, oMLX 0.8.6rc1): decode 151 / 131 tok/s at 11K / 30K prompts vs 101 / 91 on MTP, 23 GB resident vs 35 GB; thinking budgets held (`code` stopped at 4,095 reasoning tokens); sandboxed refactor 8/8 in 11 s and 17 s. Set per host in the tier spec (`external_engine`). Splash has no structured output, so `decide.py --schema`/`--chat` exit 1 with that reason there; server errors now show the server's reason. `apply_tiers.py` also manages oMLX server settings (`[server]`, per-host), waits up to 10 min for a model-folder change, and tiers.md notes the Documents-folder privacy prompt on a new Mac. | 83 | 88 | 100 | 100 | 100 | 94 |
@@ -149,6 +150,7 @@ Scores for 1.0.0–1.2.0 were measured on 2026-10-02 against each release's comm
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.16.0 | 2026-12-28 | `local-inference` 2.12.0: unlicensed `fm` now fails with the fix instead of its legal notice passing as the answer; `decide.py --schema` works on Splash and names the backend that answered; notes updated to oMLX 0.8.9 and Splash 1.9.3 (tiers.md derivation 22). After a `decide` request loads a Splash model, every tier is capped at 16K until it unloads |
 | 2.15.0 | 2026-12-22 | `local-inference` 2.11.0: Apple `fm` context window (8,192 tokens on macOS 27) and measured characters per token in `references/apple-fm.md`; Attache sizes its AI prompts from it. |
 | 2.14.0 | 2026-12-12 | `local-inference` 2.10.0: documented rule to consider Apple Foundation Models (`fm`) before an oMLX tier for small structured output that fits 8K (tiers.md "fm first"); Attache routing follows. Derivation 21 ([#287](https://github.com/totallyGreg/claude-mp/issues/287)): d3-flash 50/52 vs `fm` 38/44 of 62 on fixed labels, so `decide --choices` stays for classification; `fm` first for descriptive-name picks with `none` (4/4 vs 3/4, indicative). |
 | 2.13.0 | 2026-12-09 | `local-inference` 2.9.0 ([#284](https://github.com/totallyGreg/claude-mp/issues/284)): Qwen 4 through Splash 1.8.0 on Mach5, ~1.5× decode and 12 GB less resident; `decide.py --schema`/`--chat` fail clearly where Splash has no structured output; `apply_tiers.py` manages oMLX server settings per host. |
