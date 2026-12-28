@@ -47,4 +47,14 @@ that milestone that is not pinned**. Planning on a dated milestone therefore los
 
 ## Where templates live
 
-Added with the template step.
+- Issues: `.gitlab/issue_templates/*.md` (`Default.md` is the default). Merge requests:
+  `.gitlab/merge_request_templates/*.md` (`Default.md` is the default).
+- Local checkout: `ls .gitlab/issue_templates .gitlab/merge_request_templates` (a missing directory means no
+  template of that kind).
+- No checkout: `glab api "projects/<url-encoded path>/repository/tree?path=.gitlab/issue_templates"`
+  lists them; read one with
+  `glab api "projects/<url-encoded path>/repository/files/<url-encoded file path>/raw?ref=<default branch>"`.
+  Reads only.
+- Creating: `glab issue create --template <name>` applies one; with a filled body, pass it as the
+  description. Check `glab issue create --help` and `glab mr create --help` for the installed flags.
+- A group can also set a template project; if the project has none, ask whether the group does.

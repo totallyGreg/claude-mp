@@ -60,6 +60,22 @@ version rules) decide.
 Attache asks the user before running `capture` or `complete` without `--dry-run`. Show the
 `--dry-run` command first.
 
+## Templates: look before creating
+
+`gh` and `glab` apply an issue or MR template only in the web UI or when asked; `--body`, `--body-file`,
+`--description` and the API skip it. So before `capture` (or any issue, MR or PR creation):
+
+1. **List the repo's templates**, issue or MR/PR as needed. Local checkout first; else the forge API,
+   read-only. Locations and commands: the backend file (`trackers/<tracker>.md` § Where templates live).
+2. **Pick the one that fits.** Several fit: ask one closed question with a default. None fits: ask.
+3. **Fill every section the template asks for.** A section that does not apply gets "n/a" and a reason, not a
+   deletion. Then create with the CLI, passing the filled text as the body.
+4. **No template, but the repo's docs define a shape** (for example Outcome / Why / Done when / How /
+   Related): use that shape.
+5. **Neither:** use the plain title and body, and say there was no template.
+
+Template problems are reported, never fixed silently: see the next section.
+
 ## Output
 
 One compact JSON object on stdout.
