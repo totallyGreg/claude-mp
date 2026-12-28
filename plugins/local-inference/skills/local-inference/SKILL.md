@@ -42,7 +42,7 @@ Call a tier by name (`omlx/<tier>`); the model behind it changes.
 | `omlx/deep` | One hard question: design reasoning, tricky analysis. Slow: thinks up to 16K tokens first | 128K | on, 16K budget |
 | `decide` | System-1 calls: pick one label, yes/no, or fill a small JSON schema. Not through Pi — see below | 16K | off |
 | `see` | Images → text or JSON via `scripts/see.sh`, Pi's `see`: oMLX `:fast` if up, else `fm`; codes `fm` — [apple-fm.md](references/apple-fm.md) | 64K / 8K | off |
-| `fm` first | Small structured output that fits 8K: `fm respond -g --schema f.json`, always available and free; see tiers.md "fm first" | 8K | off |
+| `fm` first | Small structured output that fits 8K: `scripts/fm.sh respond -g --schema f.json`, free, no server; see tiers.md "fm first" | 8K | off |
 | review | Not a model: build, lint, tests first; `omlx/deep` only for a second opinion | — | — |
 
 The current model behind each tier, how the tiers were derived, and the

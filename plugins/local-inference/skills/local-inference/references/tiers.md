@@ -97,7 +97,7 @@ Sampling is per model family, which is why it lives in the profile, not the temp
 ## fm first (Apple Foundation Models)
 
 **Rule:** before reaching for an oMLX tier, consider `fm`
-(`fm respond --no-stream -g [--schema f.json]`): always available, on-device,
+(`scripts/fm.sh respond --no-stream -g [--schema f.json]`): on-device,
 free, no server to start, and reproducible with `-g` (greedy).
 
 - **Use `fm` first for** small structured output from short input that fits
@@ -115,9 +115,8 @@ free, no server to start, and reproducible with `-g` (greedy).
   4/4 vs d3-flash's 3/4 on a small set (indicative; re-test on 20+ items).
 - **Prerequisites and failure modes.** Each Mac needs a one-time
   `sudo fm license` (user-run). Without it `fm` prints a legal notice and
-  **exits 0**, so check that the output is the expected JSON, not the exit
-  code. `--schema` takes Apple's schema dialect
-  ([apple-fm.md](apple-fm.md)). oMLX can lack xgrammar ("Structured output is
+  **exits 0**; `scripts/fm.sh` turns that into exit 3 with the fix.
+  `--schema` takes Apple's schema dialect ([apple-fm.md](apple-fm.md)). oMLX can lack xgrammar ("Structured output is
   unavailable: xgrammar failed to load in this build"), which makes chat-model
   `--schema` and `--chat` return 400; `fm --schema` is then the working
   structured-JSON path.
