@@ -30,7 +30,7 @@ The mapping above lives in one spec, `~/.config/local-inference/tiers.toml`,
 tracked with yadm so every Mac gets it: per model, its Pi label and the
 model settings to manage; per tier, its model, profile settings and whether
 Pi lists it; `[launch]` for `omlx launch claude`'s slots and `[pi]` for Pi's
-default tier. A `[host.<short hostname>]` table is merged over the rest on
+default tier. A `[host.<local hostname>]` table is merged over the rest on
 that Mac (e.g. `[host.ds5.models."<model>".settings]` for a 32 GB Mac).
 
 ```bash
@@ -853,8 +853,10 @@ Recover by unloading the model (`POST /admin/api/models/<model>/unload`) and
 sending the long request again. A lasting fix is the same
 `max_context_window` on every profile of the model, in the tier spec.
 
-A related trap: `[host.<name>]` tables match the Mac's short hostname. If it
-changes, the table stops applying and `--check` reports no drift.
+A related trap: `[host.<name>]` tables match the Mac's local hostname
+(`scutil --get LocalHostName`; before 2.12.0 the short hostname, which a
+network can change). If no table matches, `--check` reports no drift: read the
+host on its first line.
 
 ## Gotcha: sampling lives in oMLX profiles, not Pi
 
