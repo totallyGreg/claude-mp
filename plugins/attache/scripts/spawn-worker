@@ -18,7 +18,8 @@ close NAME [--agents-dir D]
     Sends /exit to the worker's pane, then runs transcript-errors on the worker's own transcript (spawn
     gives each worker a --session-id, so workers sharing a worktree are told apart) and prints JSON.
 
-D defaults to $ATTACHE_AGENTS_DIR, else $TMPDIR/attache-agents. Attache passes <scratchpad>/agents.
+D defaults to $ATTACHE_AGENTS_DIR, else ~/.claude/scratch/<project>/agents, where <project> is the
+repository of the directory the lead runs in (all its worktrees agree), else that directory's name.
 Never calls OmniFocus. Doc: docs/reference/orchestration.md.
 """
 
@@ -44,11 +45,22 @@ def rex_bin():
     return os.environ.get("SPAWN_WORKER_REX", "rex")
 
 
+def project():
+    """The lead's repository name, the same from every worktree; outside git, the directory name."""
+    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode != 0:
+        return os.path.basename(os.getcwd())
+    common = os.path.realpath(r.stdout.strip())
+    if os.path.basename(common) == ".git":
+        common = os.path.dirname(common)
+    return os.path.basename(common).removesuffix(".git")
+
+
 def agents_dir(arg):
     if arg:
         return arg
-    return os.environ.get("ATTACHE_AGENTS_DIR") or os.path.join(
-        os.environ.get("TMPDIR", "/tmp"), "attache-agents")
+    return os.environ.get("ATTACHE_AGENTS_DIR") or os.path.expanduser(
+        "~/.claude/scratch/{}/agents".format(project()))
 
 
 def slug(path):

@@ -210,6 +210,78 @@ class SendTest(unittest.TestCase):
         self.assertEqual(self.send("--clipboard", payload=" \n")[0], 1)
 
 
+class DefaultFolderTest(unittest.TestCase):
+    """Without --agents-dir: a folder under HOME, named for the repo, found again by send and close."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name).resolve()
+        self.repo = self.root / "myrepo"
+        self.tree = self.root / "myrepo-feature"
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C"]
+        self.repo.mkdir()
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"],
+                     ["worktree", "add", "-q", str(self.tree)]):
+            # no user config: signing or global hooks would fail the throwaway commit
+            subprocess.run(git + [str(self.repo), *args], check=True, capture_output=True,
+                           env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull))
+        self.brief = self.root / "brief.md"
+        self.brief.write_text("Do the thing.\n")
+        fake = self.root / "rex"
+        fake.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = run ]; then echo \'{"block_ids":["block:abc-123"]}\'; fi\n'
+            'if [ "$1" = send ]; then for last; do :; done; echo "$last" > "%s"; fi\n'
+            'if [ "$1" = capture ]; then cat "%s"; fi\n' % ((self.root / "screen",) * 2))
+        fake.chmod(0o755)
+        self.env = dict(os.environ, SPAWN_WORKER_REX=str(fake), SPAWN_WORKER_WAIT="0",
+                        REX_BLOCK="block:lead-1", HOME=str(self.root / "home"),
+                        TMPDIR=str(self.root / "tmpdir"))
+        self.env.pop("ATTACHE_AGENTS_DIR", None)
+        (self.root / "tmpdir").mkdir()
+        self.default = self.root / "home" / ".claude" / "scratch" / "myrepo" / "agents"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_sw(self, lead, *args):
+        r = subprocess.run([sys.executable, str(SCRIPT), *args], input="more work\n", cwd=lead,
+                           capture_output=True, text=True, env=self.env)
+        return r.returncode, json.loads(r.stdout)
+
+    def spawn(self, lead, *extra):
+        code, out = self.run_sw(lead, "spawn", "w1", "--cwd", str(lead), "--brief", str(self.brief),
+                                *extra)
+        self.assertEqual(code, 0, out)
+        return Path(out["dir"])
+
+    def test_default_is_under_home_and_the_same_from_every_worktree(self):
+        sub = self.tree / "sub"
+        sub.mkdir()
+        for lead in (self.repo, self.tree, sub):
+            self.assertEqual(self.spawn(lead, "--dry-run"), self.default / "w1")
+        self.assertFalse((self.root / "tmpdir" / "attache-agents").exists())
+
+    def test_outside_git_the_directory_names_the_project(self):
+        plain = self.root / "plain"
+        plain.mkdir()
+        self.assertEqual(self.spawn(plain, "--dry-run"),
+                         self.root / "home" / ".claude" / "scratch" / "plain" / "agents" / "w1")
+
+    def test_flag_beats_environment_beats_default(self):
+        self.env["ATTACHE_AGENTS_DIR"] = str(self.root / "from-env")
+        self.assertEqual(self.spawn(self.repo, "--dry-run"), self.root / "from-env" / "w1")
+        self.assertEqual(self.spawn(self.repo, "--dry-run", "--agents-dir", str(self.root / "flag")),
+                         self.root / "flag" / "w1")
+
+    def test_send_and_close_find_a_worker_spawned_with_defaults(self):
+        self.spawn(self.repo)
+        code, out = self.run_sw(self.tree, "send", "w1")
+        self.assertEqual((code, out["file"]), (0, str(self.default / "w1" / "inbox.md")))
+        code, out = self.run_sw(self.tree, "close", "w1")
+        self.assertEqual((code, out["closed"]), (0, True))
+
+
 class SlugTest(unittest.TestCase):
     def test_slug_matches_claude_project_folders(self):
         import importlib.machinery, importlib.util
