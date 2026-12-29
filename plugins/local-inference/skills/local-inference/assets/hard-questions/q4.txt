@@ -1,0 +1,20 @@
+An inference server on a Mac runs one model with speculative decoding (multi-token prediction) on. An engineer sent N identical-size requests at once (each with a unique prefix so no cache is shared; 400 output tokens each) and measured:
+
+| Prompt ~2K tokens | x1 | x2 | x3 | x4 |
+|---|---|---|---|---|
+| aggregate decode tok/s | 92 | 92 | 95 | 103 |
+| per-request decode tok/s | 118 | 57 | 42 | 33 |
+
+| Prompt ~16K tokens | x1 | x2 | x3 | x4 |
+|---|---|---|---|---|
+| aggregate decode tok/s | 33 | 30 | 30 | 30 |
+| median time to first token | 7.6 s | 14.6 s | 20.8 s | 27.3 s |
+
+At x4 with ~16K prompts the four requests' individual times to first token were 7.8, 20.6, 33 and 46 s.
+
+A blog post measured on a much larger machine says "2 parallel requests ≈ 2x aggregate throughput" and the team's guide currently says "run at most 2 agents in parallel".
+
+Questions:
+1. What do these numbers say about how the server schedules prefill and decode across concurrent requests? Be specific about what the TTFT sequence implies.
+2. Should the guide keep "at most 2 in parallel" for this machine? What should it say instead, and is there any case where a second concurrent request is fine?
+3. What one further measurement or log would confirm your explanation?

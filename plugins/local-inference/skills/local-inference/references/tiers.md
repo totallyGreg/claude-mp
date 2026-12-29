@@ -931,7 +931,8 @@ add an explicit verification step and tell the user what you checked.
 2. **Measure** against the incumbent, with other models unloaded
    (`POST /admin/api/models/<m>/unload`): `scripts/bench_decode.py <real file> <old> <new>`
    for prefill and decode speed (medians of 3; decode excludes prefill),
-   `scripts/eval_decide.py` for decide, `scripts/eval_refactor.sh` for an agent
+   `scripts/eval_decide.py` for decide, `scripts/eval_hard.py` for `deep` (4 hard
+   questions, scored by hand against `assets/hard-questions/rubric.md`), `scripts/eval_refactor.sh` for an agent
    tier (the sandboxed Pi refactor, scored with hidden tests; run each model
    twice). Enable MTP on the new model and bench
    again. Record both in "How the choices were derived".

@@ -1,0 +1,13 @@
+A 64 GB Mac serves local models with an inference server whose memory guard aborts any request once the process's memory passes a hard limit of 45.0 GB (decimal GB, 1 GB = 10^9 bytes).
+
+Two models, both hybrid-attention: only the "full attention" layers keep a KV cache (the other layers keep a fixed-size state, ignore it). The KV cache is stored in 16-bit (2 bytes per value) and holds a key and a value per layer.
+
+Model A (MoE): 40 layers, 10 of them full attention; 2 KV heads; head_dim 256. Loaded weights: 35.2 GB.
+Model B (dense): 64 layers, 16 of them full attention; 4 KV heads; head_dim 256. Loaded weights: 16.7 GB.
+
+Questions (show each calculation):
+1. KV-cache bytes per token for A and for B.
+2. KV cache in GB for each at a 131,072-token context.
+3. Can A and B both stay loaded while each serves one full 131,072-token request? Give the total.
+4. Which of these fit under the hard limit on their own: A at 131,072 tokens, B at 131,072 tokens?
+5. The operator wants A for fast agent work and B for occasional deep questions. Given your numbers, what happens in practice when they alternate, and what would you recommend?
