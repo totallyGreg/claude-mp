@@ -1,0 +1,384 @@
+Below are functions from a Python tool that scores a "skill" folder (SKILL.md plus scripts and references). Users run:
+
+    evaluate_skill.py <skill> --store-metrics --write-receipt     # prints "Overall: 98/100"
+    evaluate_skill.py <skill> --verify --expect-score 98          # immediately after: FAILS, re-evaluation gives 97
+
+No file was edited between the two commands. Running the first command a second time prints 97, and from then on it is stable at 97.
+
+Questions:
+1. What is the root cause? Name the functions and lines involved and the mechanism.
+2. Why does the score settle at 97 after one more run?
+3. Propose the minimal fix (code), and say what the stable score should then be for this skill: 97 or 98? Explain.
+
+----- evaluate_skill.py (excerpts) -----
+def count_lines(file_path):
+    """Count lines in a file"""
+    with open(file_path) as f:
+        return len(f.readlines())
+
+
+def estimate_tokens(text):
+    """Estimate token count (word-count based: ~1.3 tokens per word for English prose)"""
+    return int(len(text.split()) * 1.3)
+
+
+def read_skill_md(skill_path):
+    """Read SKILL.md and separate frontmatter from body"""
+    skill_md = skill_path / 'SKILL.md'
+
+    if not skill_md.exists():
+        raise Exception(f"SKILL.md not found in {skill_path}")
+
+    with open(skill_md) as f:
+        content = f.read()
+
+    # Extract frontmatter
+    if not content.startswith('---'):
+        raise Exception("SKILL.md missing frontmatter")
+
+    parts = content.split('---', 2)
+    if len(parts) < 3:
+        raise Exception("SKILL.md has malformed frontmatter")
+
+    frontmatter = parts[1].strip()
+    body = parts[2].strip()
+
+    return frontmatter, body, content
+
+
+def calculate_basic_metrics(skill_path):
+    """Calculate basic metrics about the skill"""
+    frontmatter, body, content = read_skill_md(skill_path)
+
+    # SKILL.md metrics
+    skill_md_lines = count_lines(skill_path / 'SKILL.md')
+    skill_md_tokens = estimate_tokens(content)
+
+    # Bundled resources
+    scripts_count = count_files_recursive(skill_path / 'scripts')
+    scripts_lines = count_total_lines_recursive(skill_path / 'scripts')
+
+    references_count = count_files_recursive(skill_path / 'references')
+    references_lines = count_total_lines_recursive(skill_path / 'references')
+
+    assets_count = count_files_recursive(skill_path / 'assets')
+
+    total_resource_files = scripts_count + references_count + assets_count
+    total_resource_lines = scripts_lines + references_lines
+
+    return {
+        'skill_md_lines': skill_md_lines,
+        'skill_md_tokens': skill_md_tokens,
+        'scripts_count': scripts_count,
+        'scripts_lines': scripts_lines,
+        'references_count': references_count,
+        'references_lines': references_lines,
+        'assets_count': assets_count,
+        'total_resource_files': total_resource_files,
+        'total_resource_lines': total_resource_lines
+    }
+
+
+def calculate_conciseness_score(basic_metrics):
+    """Calculate conciseness score (0-100) with tiered scoring and reference offloading bonus"""
+    lines = basic_metrics['skill_md_lines']
+    tokens = basic_metrics['skill_md_tokens']
+    has_references = basic_metrics['references_count'] > 0
+    reference_lines = basic_metrics['references_lines']
+
+    # Line score (0-50 points) - tiered scoring
+    if lines <= 150:
+        line_score = 50  # Excellent: very concise
+    elif lines <= GUIDELINE_RECOMMENDED_LINES:  # 250
+        line_score = 48  # Very good: within recommended
+    elif lines <= 350:
+        line_score = 45  # Good: slightly over recommended
+    elif lines <= GUIDELINE_MAX_LINES:  # 500
+        line_score = 40  # Acceptable: approaching max
+    elif lines <= 750:
+        line_score = 25  # Poor: significantly over max
+    else:
+        line_score = max(0, 10 - ((lines - 750) / 500) * 10)  # Very poor: way over
+
+    # Token score (0-50 points) - stricter token limits
+    token_limit = GUIDELINE_MAX_TOKENS  # 2000
+    if tokens <= 1500:
+        token_score = 50
+    elif tokens <= token_limit:
+        token_score = 45
+    elif tokens <= 3000:
+        token_score = 30
+    else:
+        token_score = max(0, 30 - ((tokens - 3000) / 2000) * 30)
+
+    # Bonus for reference offloading (+5 points if substantial references exist)
+    reference_bonus = 0
+    if has_references and reference_lines > 500:
+        reference_bonus = 5  # Bonus for moving content to references
+
+    total_score = min(100, int(line_score + token_score + reference_bonus))
+
+    return {
+        'score': total_score,
+        'line_score': int(line_score),
+        'token_score': int(token_score),
+        'reference_bonus': reference_bonus,
+        'lines_vs_guideline': f"{lines}/{GUIDELINE_RECOMMENDED_LINES} (recommended)",
+        'tokens_vs_guideline': f"{tokens}/{GUIDELINE_MAX_TOKENS} (max)",
+        'reference_lines': reference_lines
+    }
+
+
+def write_receipt(skill_path, metrics):
+    """Write a .skillsmith-receipt.json capturing score + content hash + provenance."""
+    sp = Path(skill_path).resolve()
+    desc_q = metrics.get('description_quality', {}).get('score', '-')
+    receipt = {
+        'skill_name': sp.name,
+        'content_hash': _skill_content_hash(sp),
+        'score': int(metrics['overall_score']),
+        'metrics': {
+            'conciseness': int(metrics['conciseness']['score']),
+            'complexity': int(metrics['complexity']['score']),
+            'spec_compliance': int(metrics['spec_compliance']['score']),
+            'progressive_disclosure': int(metrics['progressive_disclosure']['score']),
+            'description_quality': int(desc_q) if desc_q != '-' else None,
+        },
+        'tool_version': _skillsmith_tool_version(),
+        'date': datetime.now().strftime('%Y-%m-%d'),
+    }
+    path = sp / RECEIPT_FILENAME
+    path.write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+    return path, receipt
+
+
+def verify_receipt(skill_path, expect_score=None):
+    """Verify a skill's eval receipt against current content and (if present) the
+    plugin README. Returns (ok: bool, lines: list[str])."""
+    sp = Path(skill_path).resolve()
+    lines = []
+    receipt_path = sp / RECEIPT_FILENAME
+    if not receipt_path.exists():
+        return False, [f"❌ No {RECEIPT_FILENAME} for {sp.name}. "
+                       "Run --update-readme or --write-receipt to create one — "
+                       "an eval score without a receipt is unverified."]
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+    except Exception as e:
+        return False, [f"❌ Unreadable receipt: {e}"]
+
+    metrics = calculate_all_metrics(sp)
+    current_score = int(metrics['overall_score'])
+    ok = True
+
+    if receipt.get('content_hash') != _skill_content_hash(sp):
+        ok = False
+        lines.append("❌ Content changed since the receipt was written (hash "
+                     "mismatch) — recorded score is stale. Re-evaluate.")
+    else:
+        lines.append("✅ Content hash matches the receipt.")
+
+    if receipt.get('score') != current_score:
+        ok = False
+        lines.append(f"❌ Recomputed score {current_score} ≠ receipt score {receipt.get('score')}.")
+    else:
+        lines.append(f"✅ Score matches the receipt ({current_score}/100).")
+
+    if expect_score is not None:
+        if int(expect_score) != current_score:
+            ok = False
+            lines.append(f"❌ Claimed score {expect_score} ≠ recomputed score {current_score}.")
+        else:
+            lines.append(f"✅ Claimed score {expect_score} matches recomputed score.")
+
+    readme_score = _readme_current_score(sp)
+    if readme_score is not None and readme_score != current_score:
+        ok = False
+        lines.append(f"❌ Plugin README Current Metrics score {readme_score} "
+                     f"≠ recomputed score {current_score}.")
+    elif readme_score is not None:
+        lines.append(f"✅ Plugin README Current Metrics score matches ({readme_score}/100).")
+
+    return ok, lines
+
+
+def store_metrics_in_metadata(skill_path, metrics):
+    """
+    Store metrics in SKILL.md frontmatter under metadata
+
+    Updates frontmatter with:
+        metadata:
+          conciseness: <score>
+          complexity: <score>
+          spec_compliance: <score>
+          progressive: <score>
+    """
+    skill_md = skill_path / 'SKILL.md'
+
+    with open(skill_md, 'r') as f:
+        content = f.read()
+
+    # Parse frontmatter
+    parts = content.split('---', 2)
+    if len(parts) < 3:
+        raise Exception("Malformed frontmatter")
+
+    frontmatter = parts[1]
+    body = parts[2]
+
+    # Parse existing frontmatter
+    frontmatter_dict = parse_frontmatter(frontmatter)
+
+    # Add/update metrics in metadata
+    metrics_data = {
+        'conciseness': metrics['conciseness']['score'],
+        'complexity': metrics['complexity']['score'],
+        'spec_compliance': metrics['spec_compliance']['score'],
+        'progressive': metrics['progressive_disclosure']['score'],
+        'overall': metrics['overall_score'],
+        'last_evaluated': datetime.now().strftime('%Y-%m-%d')
+    }
+    if 'reference_currency' in metrics and metrics['reference_currency'].get('tracked', 0) > 0:
+        metrics_data['reference_currency'] = metrics['reference_currency']['score']
+
+    # Build new frontmatter (preserve existing fields)
+    new_frontmatter_lines = []
+    in_metadata = False
+    metadata_written = False
+
+    for line in frontmatter.split('\n'):
+        if line.strip().startswith('metadata:'):
+            in_metadata = True
+            new_frontmatter_lines.append(line)
+            # Add metrics under metadata
+            for key, value in metrics_data.items():
+                new_frontmatter_lines.append(f"  {key}: {value}")
+            metadata_written = True
+        elif in_metadata and line.startswith('  ') and ':' in line:
+            # Skip existing metadata fields that we're updating
+            key = line.split(':')[0].strip()
+            if key not in metrics_data:
+                new_frontmatter_lines.append(line)
+        elif in_metadata and not line.startswith(' '):
+            in_metadata = False
+            new_frontmatter_lines.append(line)
+        else:
+            new_frontmatter_lines.append(line)
+
+    # If no metadata section existed, add it
+    if not metadata_written:
+        new_frontmatter_lines.append('metadata:')
+        for key, value in metrics_data.items():
+            new_frontmatter_lines.append(f"  {key}: {value}")
+
+    # Reconstruct file
+    new_content = '---\n' + '\n'.join(new_frontmatter_lines) + '\n---' + body
+
+    # Write back
+    with open(skill_md, 'w') as f:
+        f.write(new_content)
+
+    return True
+
+
+def calculate_all_metrics(skill_path):
+    """
+    Calculate all quality metrics for a skill
+
+    Returns: Complete metrics dict
+    """
+    skill_path = Path(skill_path)
+
+    if not skill_path.exists():
+        raise Exception(f"Skill path does not exist: {skill_path}")
+
+    # Read skill files
+    frontmatter, body, content = read_skill_md(skill_path)
+    frontmatter_dict = parse_frontmatter(frontmatter)
+
+    # Calculate metrics
+    basic = calculate_basic_metrics(skill_path)
+    conciseness = calculate_conciseness_score(basic)
+    complexity = calculate_complexity_score(skill_path, body)
+    conciseness['qualitative_warnings'] = check_qualitative_conciseness(skill_path, body)
+    spec_compliance = calculate_spec_compliance_score(frontmatter_dict, basic)
+    # Warn if legacy IMPROVEMENT_PLAN.md exists without README.md
+    if (skill_path / 'IMPROVEMENT_PLAN.md').exists() and not (skill_path / 'README.md').exists():
+        spec_compliance['warnings'].append(
+            "IMPROVEMENT_PLAN.md found without README.md — "
+            "run /ss-improve to migrate to README.md format"
+        )
+    progressive = calculate_progressive_disclosure_score(basic)
+    description_quality = validate_description_quality(frontmatter_dict)
+    reference_currency = calculate_reference_currency_score(skill_path)
+    overall = calculate_overall_score(conciseness, complexity, spec_compliance, progressive,
+                                     description_quality, reference_currency)
+
+    result = {
+        'skill_name': frontmatter_dict.get('name', skill_path.name),
+        'basic_metrics': basic,
+        'conciseness': conciseness,
+        'complexity': complexity,
+        'spec_compliance': spec_compliance,
+        'progressive_disclosure': progressive,
+        'description_quality': description_quality,
+        'reference_currency': reference_currency,
+        'overall_score': overall
+    }
+    return result
+
+
+def evaluate_skill(skill_path, compare_with=None, validate_func=False, store_metrics=False, quiet=False):
+    """
+    Comprehensive skill evaluation
+
+    Args:
+        skill_path: Path to skill to evaluate
+        compare_with: Optional path to original skill for comparison
+        validate_func: Whether to run functionality validation
+        store_metrics: Whether to store metrics in SKILL.md metadata
+        quiet: Suppress status messages (for JSON output)
+
+    Returns: Complete evaluation results
+    """
+    skill_path = Path(skill_path)
+
+    # Baseline metrics
+    if not quiet:
+        print(f"Evaluating skill: {skill_path.name}", file=sys.stderr)
+    metrics = calculate_all_metrics(skill_path)
+
+    # Enhanced spec validation
+    frontmatter, body, content = read_skill_md(skill_path)
+    frontmatter_dict = parse_frontmatter(frontmatter)
+    spec_validation = validate_agentskills_spec(skill_path, frontmatter_dict, metrics['basic_metrics'], body)
+
+    # Comparison (if requested)
+    comparison = None
+    if compare_with:
+        if not quiet:
+            print(f"Comparing with original: {compare_with}", file=sys.stderr)
+        comparison = compare_skills(skill_path, Path(compare_with))
+
+    # Functionality validation (if requested)
+    functionality = None
+    if validate_func:
+        if not quiet:
+            print("Validating functionality...", file=sys.stderr)
+        functionality = validate_functionality(skill_path)
+
+    # Store metrics (if requested)
+    if store_metrics:
+        if not quiet:
+            print("Storing metrics in SKILL.md metadata...", file=sys.stderr)
+        store_metrics_in_metadata(skill_path, metrics)
+
+    return {
+        'skill_path': str(skill_path),
+        'timestamp': datetime.now().isoformat(),
+        'metrics': metrics,
+        'spec_validation': spec_validation,
+        'comparison': comparison,
+        'functionality': functionality,
+        'metrics_stored': store_metrics
+    }
