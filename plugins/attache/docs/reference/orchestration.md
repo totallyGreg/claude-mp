@@ -22,7 +22,7 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
 | tab | `window` | one view: the panes that cooperate, all visible | by the lead only: `main`, `servers` |
 | pane | `block` | one workstream (agent or process) | `role:topic`: `lead:attache`, `builder:editor-dev`, `review:plan.md`, `logs:api` |
 
-- **Names:** a worker's name is its pane label, its folder `<scratchpad>/agents/<role-topic>/` and its
+- **Names:** a worker's name is its pane label, its folder (§ The report contract) and its
   spawn name. A worker labels only its own pane and never renames the session or a tab. `spawn-worker`
   starts builders with `ATTACHE_WORKER=1`; the user's Rex session-start hook then drops its rename request.
 - **Channels, best first:**
@@ -34,7 +34,7 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
   | any → an already-running agent | `/handoff`: SendMessage, else a payload file and one pointer line, else clipboard |
   | worker → lead | `report.txt` (the completion signal; a message is a bonus). Never type into the lead's pane |
   | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
-  | lead → user | OmniFocus (`Your Review 👀` task) plus a review pane; chat for the round report |
+  | lead → user | chat, or a `Your Review 👀` task (§ The report contract), plus a review pane |
 
 - **Review panes:** a document the user can review now opens in a `review:<file>` pane beside the work,
   not a task: `mdd <file>` for prose markdown (reloads on save), `nvim -R <file>` for YAML, TOML or
@@ -62,7 +62,7 @@ output. Pi: `pi_team.sh ask`, and its session transcript. Claude subagents: Send
 returned reply (may be truncated) as a fallback to `report.txt`. A Claude teammate in a Rex pane gets
 **no SendMessage and watches no mailbox**; the lifecycle is:
 
-1. **Start:** `scripts/spawn-worker spawn NAME --cwd WORKTREE --brief FILE --agents-dir <scratchpad>/agents`
+1. **Start:** `scripts/spawn-worker spawn NAME --cwd WORKTREE --brief FILE`, run from the lead's directory,
    splits a pane beside the lead (no focus change) and starts `claude --model sonnet "<brief>"`. The brief is
    the first prompt, read from a file; nothing is typed into the pane.
 2. **Hear:** run the printed `watch` command in the background; the harness wakes the lead when
@@ -73,9 +73,8 @@ returned reply (may be truncated) as a fallback to `report.txt`. A Claude teamma
 4. **Verify:** rerun every check yourself; a report is a claim.
 5. **Close:** `spawn-worker close NAME` sends `/exit` and runs `transcript-errors` on the worker's session.
 
-Workers never call
-`ofo`: Attache alone writes to OmniFocus; the worker's `friction:` lines are filed by the lead. A worker's
-checkpoint is committing early on its branch. After an API or network failure Attache reads the branch and
+Workers never call `ofo`: Attache alone writes to OmniFocus, and files the worker's `friction:` lines.
+A worker's checkpoint is committing early on its branch. After an API or network failure Attache reads the branch and
 resumes the worker once (re-creating a removed worktree if needed); a second failure goes to the user.
 
 ## Shell-heavy work and model choice
@@ -86,8 +85,7 @@ repo before hand-writing a command. No profile: suggest `/terminal-guru:workflow
 
 **Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
 eval sweeps; verify their output. `fm` first for small structured tasks, `decide` (d3-flash) where
-classification accuracy matters, a Sonnet worker for building from a clear brief. Design decisions, root
-causes, security and anything whose failure would be silent stay on the hosted main model.
+classification accuracy matters. Anything whose failure would be silent stays on the hosted main model.
 
 ## The brief
 
@@ -96,32 +94,27 @@ Every brief is complete on its own (the worker doesn't share Attache's conversat
 - for code edits, the editing rule from terminal-guru `editor-dev`: rename a code symbol with its LSP rename (`scripts/nvim-rename.lua`), change text only in strings, comments or one node kind with treesitter (`scripts/ts-sub.lua`), and keep `rg` plus `sed`/`perl` for literal text with no look-alikes; the builder loads the editor-dev skill first; tracked files are edited in place (git is the undo), never via a proposal copy, backup or file swap; a reviewed diff that already exists is applied with `git apply` (sed renamed 10 of 15 call sites wrong in the spike, LSP rename 15 of 15);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
 - provenance for any write: `user confirmed <what> via <how> on <date>`;
-- limits: no push/install, no `~/.claude` or `~/.config` edits, vault only through the archivist, tests in
+- limits: no push/install, no `~/.claude` or `~/.config` edits (its own folder aside), vault only through the archivist, tests in
   the Sandbox Vault, tool-native operations that leave nothing to clean up;
 - for vault work, no shell inside the vault folder (no `cd`, no interpreter or `sed`/`cut` on its files, even
   read-only; the archivist guard asks the user to confirm each). Read with Read/Grep or a standalone
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
 - the naming rule: label only your own pane; never rename the session or a tab (Rex's session-start hook asks
   every Claude to; a worker sits in the lead's session);
-- the coordination folder `<scratchpad>/agents/<name>/`, the instruction to reread `inbox.md` between jobs
-  and before each commit, and the report contract below;
+- the coordination folder `{{AGENT_DIR}}/` (`spawn` fills it in), the instruction to reread
+  `{{AGENT_DIR}}/inbox.md` between jobs and before each commit, and the report contract below;
 - for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a
   screenshot or the live pane, not tests or text captures) before reporting done;
-- in a shared worktree: commit only your own paths (`git commit -- <paths>`; a new file needs `git add <file>` first, since `--` skips untracked files).
+- its own worktree and branch, which the lead merges. A shared worktree is the exception: commit only your own
+  paths (`git commit -- <paths>`; `git add <file>` a new one first, since `--` skips untracked files);
+- a PR body with `Closes #N` for each issue it finishes, once the repo's closing rule (checkboxes) is met.
 
 ### Brief to a running agent (handoff)
 
 The same brief, for an agent that already runs (`/handoff`), so it picks up without asking what is going on:
 
-| Section | Holds |
-|---|---|
-| Goal | one sentence: what the receiver does or continues |
-| Current state | 5-15 bullets: done, in flight, blocked |
-| Decisions made | the choice and each rejected alternative, with why |
-| Next steps | an ordered list, first action first |
-| Additional context (optional) | commands to inspect state, links, open questions |
-
-Section guidance: [`handoff-payload.md`](handoff-payload.md). Deliver by the first that applies:
+Its sections, in order: Goal, Current state, Decisions made, Next steps, and optionally Additional context
+([`handoff-payload.md`](handoff-payload.md)). Deliver by the first that applies:
 
 1. **Subagent or teammate:** SendMessage, the payload as the message.
 2. **Agent in a Rex pane:** `scripts/spawn-worker send TARGET`: the payload goes to its `inbox.md` (spawned
@@ -131,14 +124,18 @@ Section guidance: [`handoff-payload.md`](handoff-payload.md). Deliver by the fir
 
 ## The report contract
 
-Written to `<scratchpad>/agents/<name>/report.txt`: plain text, outside the vault and every write zone, so no
-hook asks. Writing it is part of every agent's job and overrides any rule against report files. Fields, in order:
+The worker folder `{{AGENT_DIR}}` is `~/.claude/scratch/<project>/agents/<name>/` (`--agents-dir`, else
+`$ATTACHE_AGENTS_DIR`, overrides): it survives a reboot, and nothing a next session needs lives in `/tmp`. Findings a
+later decision needs go to the repo or the vault; remove the folder when the task consuming it completes.
+The report is `{{AGENT_DIR}}/report.txt`, plain text, outside every write zone. Writing it is part of every
+agent's job and overrides any rule against report files. Fields, in order:
 
 ```
 status: done | partial | blocked
 changed: commits (hash, branch), files, vault paths with snapshot ids
 verified: commands run and their results (counts, pass/fail)
-needs-user: decisions or actions only the user can take (Attache makes each a Your Review 👀 task at once)
+needs-user: what only the user can do. Attache asks a small choice or one-step chore in chat; a bulk change,
+            a lasting decision or anything that must outlive the session becomes a Your Review 👀 task
 deviations: where and why the work differs from the brief
 friction: anything that slowed it (tools, docs, hooks), one line each; Attache files these
 leftovers: still running, files left behind, anything to clean up
