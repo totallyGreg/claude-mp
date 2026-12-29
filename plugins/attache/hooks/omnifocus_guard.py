@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.9"
 # dependencies = []
 # ///
 """
@@ -35,6 +35,8 @@ silence defers to the normal permission flow; a crash or timeout fails open, so 
 OmniFocus-related command is turned into a deny here; plugin hooks also fire inside subagents; a Bash
 matcher also covers Monitor commands (deny applies there; allow does not).
 """
+
+from __future__ import annotations  # hooks.json runs bare python3, which can be macOS's 3.9
 
 import json
 import os

@@ -196,3 +196,22 @@ def test_link_is_looked_up_by_bare_id(monkeypatch):
     asked = fake_omnifocus(monkeypatch, task(["Robot"]))
     decide("ofo complete omnifocus:///task/abc")
     assert ("info", "abc") in asked
+
+
+SYSTEM_PYTHON = Path("/usr/bin/python3")
+
+
+@pytest.mark.skipif(not SYSTEM_PYTHON.exists(), reason="no system python3")
+@pytest.mark.parametrize("command,expected", [
+    ("ofo drop abc123", "ask"),
+    ("osascript -e 'tell application \"OmniFocus\" to activate'", "deny"),
+    ("ls", None),
+])
+def test_guard_decides_under_the_system_python(command, expected):
+    """hooks.json runs bare `python3`: without a login shell that is Apple's 3.9, where a crash at
+    import lets every command through unguarded."""
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(PLUGIN)})
+    r = subprocess.run([str(SYSTEM_PYTHON), str(GUARD)], input=payload, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    decision = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout.strip() else None
+    assert decision == expected
