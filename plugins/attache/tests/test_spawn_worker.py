@@ -61,6 +61,18 @@ class SpawnWorkerTest(unittest.TestCase):
         self.assertIn(str(d / "report.txt"), out["watch"])
         self.assertFalse(self.log.exists(), "dry run calls no rex")
 
+    def test_brief_copy_names_the_real_folder_and_the_source_is_unchanged(self):
+        text = "Report to {{AGENT_DIR}}/report.txt; reread {{AGENT_DIR}}/inbox.md.\n"
+        self.brief.write_text(text)
+        code, out = self.run_sw("spawn", "w1", "--cwd", str(self.cwd), "--brief", str(self.brief),
+                                "--agents-dir", os.path.relpath(self.agents), "--dry-run")
+        self.assertEqual(code, 0)
+        d = os.path.abspath(os.path.relpath(self.agents) + "/w1")
+        self.assertEqual(out["report"], d + "/report.txt")
+        self.assertEqual(Path(d, "brief.md").read_text(),
+                         "Report to %s/report.txt; reread %s/inbox.md.\n" % (d, d))
+        self.assertEqual(self.brief.read_text(), text)
+
     def test_spawn_records_block_and_close_exits_it(self):
         code, out = self.spawn("--model", "opus")
         self.assertEqual((code, out["block"]), (0, "block:abc-123"))

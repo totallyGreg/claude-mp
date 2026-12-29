@@ -2,9 +2,9 @@
 """spawn-worker: start a Claude worker in a Rex pane beside the lead, hand it work, and close it.
 
 spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
-    Makes D/NAME/ (brief.md, an empty inbox.md, meta.json; removes an old report.txt), then splits a
-    Rex pane beside $REX_BLOCK without taking focus and starts `claude --model M "<brief>"` there in a
-    login zsh. The brief is the worker's first prompt, read from the file: no typing into the pane, so
+    Makes D/NAME/ (brief.md with {{AGENT_DIR}} replaced by that folder, an empty inbox.md, meta.json;
+    removes an old report.txt), then splits a Rex pane beside $REX_BLOCK without taking focus and starts
+    `claude --model M "<brief>"` there in a login zsh. The brief is the worker's first prompt, read from the file: no typing into the pane, so
     no text/Enter race. Prints JSON with the block id, the report path, and `watch`: a command for the
     lead to run in the background, so the harness wakes it when report.txt appears (no polling).
 send (TARGET | --clipboard | --file PATH) [--payload F] [--from WHO] [--agents-dir D]
@@ -88,11 +88,13 @@ def cmd_spawn(a):
         die("No such working directory: " + cwd)
     if not os.path.isfile(a.brief):
         die("No such brief: " + a.brief)
-    d = os.path.join(agents_dir(a.agents_dir), a.name)
+    d = os.path.abspath(os.path.join(agents_dir(a.agents_dir), a.name))
     os.makedirs(d, exist_ok=True)
     brief = os.path.join(d, "brief.md")
-    if os.path.abspath(a.brief) != brief:
-        shutil.copyfile(a.brief, brief)
+    with open(a.brief, "rb") as f:
+        text = f.read()
+    with open(brief, "wb") as f:
+        f.write(text.replace(b"{{AGENT_DIR}}", os.fsencode(d)))
     open(os.path.join(d, "inbox.md"), "a").close()
     report = os.path.join(d, "report.txt")
     if os.path.exists(report):
