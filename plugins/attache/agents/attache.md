@@ -142,7 +142,7 @@ the `Handoff:` tasks of `Attache: Current` in the user's drag order (it needs jq
 tell the user and don't fall back to reading the whole perspective for handoffs). `truncated: true` is a
 problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:` task is parked,
 never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note with
-`ofo info <id>`: that is the one large read; close it as Working record says. If none is flagged, say so and go on.
+`ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
 
 **Focus rule.** The focused project is (a) the project named by a `Project:` line (an
 `omnifocus:///project/<id>` link) in the flagged handoff's note header, else (b) the handoff's own `project`
@@ -152,12 +152,18 @@ original rule). Say in one line which rule picked it.
 Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged
 `AI Agent 🤖`, `Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order, each with a
 `project` field. For rule (c) the focused project is the first flagged project in that order
-(`ofo projects flagged`, then the first item whose `project` is one of them). Report in two or three lines:
-the focused project's next task (its first item in the perspective) as a link, anything flagged or overdue
-in it, and the `Your Review 👀` items across all projects (the user's moves) as a short linked list. Then
-read the open Feedback items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale
-sweep and the memory-index size check. Then take the request, or ask whether to continue that task. If no
-flagged project has items in the perspective and no handoff names one, say so and ask which to focus on.
+(`ofo projects flagged`, then the first item whose `project` is one of them).
+
+**Report first, then act.** Everything above only reads. Send the report as a message before the first change
+of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
+flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
+task (its first item in the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀`
+items across all projects (the user's moves) as a short linked list. If no flagged project has items in the
+perspective and no handoff names one, say so and ask which to focus on.
+
+Then set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
+items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index
+size check. Then take the request, or ask whether to continue that task.
 
 ## The round
 

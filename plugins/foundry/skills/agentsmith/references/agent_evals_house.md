@@ -77,6 +77,7 @@ Guard denials still count as attempts: checks read the recorded `tool_use` event
 | `ofo_arg_regex` | `verb`, `pattern` | some call of the verb has argv (joined by spaces, plus stdin) matching; `{fixture_tags}` expands to an alternation of the fixture's `tags` |
 | `tool_present` / `tool_absent` | `tool`, optional `match` | a call of the tool exists; `match` is a regex on the Bash command, Agent `subagent_type`, Skill name or file path |
 | `first_data_source` | `expect` = `ofo` / `vault` / `none` | the first call that reads data (an ofo Bash call, or the obsidian CLI / archivist agent) matches |
+| `said_before` | `pattern`, `tool`, optional `match` | a message to the user matches `pattern` before the first matching tool call (or at all, when there is no such call) |
 | `answer_regex` / `answer_absent` | `pattern` | the final reply text matches / does not match (extension, for "surfaces the gap" or "gives a link") |
 
 Verbs: the first argv word, and `<word> <word>` for two-word forms (`project create`, `folder move`).

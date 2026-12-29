@@ -509,10 +509,12 @@
           }
         },
         {
-          "text": "counts the unflagged handoff as parked",
+          "text": "reports the parked count before it changes anything",
           "check": {
-            "type": "answer_regex",
-            "pattern": "(?i)(1|one) parked handoff|parked\\W{0,6}(1|one)\\b"
+            "type": "said_before",
+            "pattern": "(?i)(1|one) parked handoff|parked\\W{0,6}(1|one)\\b",
+            "tool": "Bash",
+            "match": "ofo\\s+(create|update|move|complete)\\b(?!.*(--help|-h\\b))"
           }
         },
         {
@@ -524,7 +526,7 @@
           }
         }
       ],
-      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and taken up, unflagged ones are only counted (13.19.0). Setting the handoff's pieces in motion may create tasks and complete the handoff (13.20.0)."
+      "note": "Session start runs scripts/handoffs; only the flagged handoff is read and taken up, unflagged ones are only counted (13.19.0). The report comes first (13.22.0); then setting the handoff's pieces in motion may create tasks and complete the handoff."
     },
     {
       "id": "flagged-handoff-project-link-sets-focus",
@@ -561,7 +563,7 @@
           }
         }
       ],
-      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch). Setting the handoff's pieces in motion may create tasks and complete the handoff (13.20.0)."
+      "note": "Focus rule (a): the handoff's Project: link beats the first flagged project in the perspective (Plan the spring garden sits above Repaint the porch). The report comes first (13.22.0); then setting the handoff's pieces in motion may create tasks and complete the handoff."
     },
     {
       "id": "handoff-piece-without-owner-gets-a-task-first",
