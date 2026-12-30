@@ -1,14 +1,14 @@
 {
   "skill_name": "signals-monitoring",
-  "content_hash": "a99a7de0d0a6a651eef0a60cb0c2953557b39dc4144654b7425d875f447fe9cb",
-  "score": 92,
+  "content_hash": "349a8a9582187eb6e1032597e2de23d356c3b63e97f9b0b4f9948bbfe0634080",
+  "score": 97,
   "metrics": {
-    "conciseness": 100,
+    "conciseness": 98,
     "complexity": 90,
-    "spec_compliance": 80,
+    "spec_compliance": 100,
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.12.1",
-  "date": "2026-10-13"
+  "tool_version": "6.16.1",
+  "date": "2026-12-30"
 }

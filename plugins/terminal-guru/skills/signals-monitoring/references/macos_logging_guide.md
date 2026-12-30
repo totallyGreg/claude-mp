@@ -120,16 +120,16 @@ Understand which processes or senders generate the most log traffic.
 
 ```bash
 # Overview of last hour
-log stats --last 1h --overview
+/usr/bin/log stats --last 1h --overview
 
 # Per-process breakdown, sorted by event count
-log stats --last 1h --per-process --sort events
+/usr/bin/log stats --last 1h --per-process --sort events
 
 # Per-sender (library/framework) breakdown
-log stats --last 1h --per-sender --sort bytes
+/usr/bin/log stats --last 1h --per-sender --sort bytes
 
 # Stats for an archive
-log stats --archive ~/Desktop/system.logarchive --overview
+/usr/bin/log stats --archive ~/Desktop/system.logarchive --overview
 ```
 
 Useful for identifying noisy processes before narrowing with predicates.
@@ -223,24 +223,26 @@ sudo log stream --predicate 'p=Safari|Finder and type=error'
 
 ## Writing Logs from Shell
 
+> **zsh:** `log` is a shell builtin there, so a bare `log show` fails with "too many arguments". Type `/usr/bin/log`; `sudo log` is fine.
+
 ### `logger` — BSD Syslog Interface
 
 `logger` writes entries into the unified logging system via the syslog interface. Entries appear with `process == "logger"` and are searchable.
 
 ```bash
-# Basic — tag identifies the source
-logger -t "my-script" "task started"
+# Basic — a marker at the start of the message identifies the source
+logger "my-script: task started"
 
 # With priority/facility
-logger -t "my-script" -p user.info "processing $# items"
-logger -t "my-script" -p user.debug "variable value: $var"
-logger -t "my-script" -p user.error "something failed: exit $?"
+logger -p user.info "my-script: processing $# items"
+logger -p user.debug "my-script: variable value: $var"
+logger -p user.error "my-script: something failed: exit $?"
 
 # Also print to stderr (useful during development)
-logger -t "my-script" -s "visible in terminal AND in log"
+logger -s "my-script: visible in terminal AND in log"
 
 # Read from file
-logger -t "my-script" -f /tmp/output.txt
+logger -f /tmp/output.txt
 ```
 
 **Priority/facility format** `-p facility.level`:
@@ -251,16 +253,16 @@ logger -t "my-script" -f /tmp/output.txt
 **Finding your entries:**
 ```bash
 # All logger entries from last hour
-log show --last 1h --predicate 'process=="logger"'
+/usr/bin/log show --last 1h --predicate 'process=="logger"'
 
-# Your tagged entries
-log show --last 1h --predicate 'process=="logger" and eventMessage contains "my-script"'
+# Your entries
+/usr/bin/log show --last 1h --predicate 'process=="logger" and eventMessage contains "my-script"'
 
 # Real-time stream of your script's logs
-log stream --predicate 'process=="logger" and eventMessage contains "my-script"'
+/usr/bin/log stream --predicate 'process=="logger" and eventMessage contains "my-script"'
 ```
 
-> **Note on subsystem/category**: `logger` uses the BSD syslog interface and does not support `subsystem` or `category` (those are `os_log` API concepts available to Swift/C/Obj-C code). Use the `-t` tag as your identifier and filter with `eventMessage contains "your-tag"`.
+> **Note on subsystem/category**: `logger` uses the BSD syslog interface and does not support `subsystem` or `category` (those are `os_log` API concepts available to Swift/C/Obj-C code). The `-t` tag is not searchable either: it appears in no field of the stored entry. Put your marker in the message and filter with `eventMessage contains "your-marker"`.
 
 ### `_log` — Consistent Helper Pattern for Zsh Functions
 
@@ -272,7 +274,7 @@ _log() {
     local level="${1:-info}"; shift
     # Use calling function name as tag, fall back to "zsh"
     local tag="${funcstack[2]:-zsh}"
-    logger -t "$tag" -p "user.$level" "$*"
+    logger -p "user.$level" "$tag: $*"
 }
 
 # Usage inside any zsh function:
@@ -285,7 +287,7 @@ my_deploy() {
 }
 
 # Watch in real time while it runs:
-# log stream --predicate 'process=="logger" and eventMessage contains "my_deploy"'
+# /usr/bin/log stream --predicate 'process=="logger" and eventMessage contains "my_deploy"'
 ```
 
 ---

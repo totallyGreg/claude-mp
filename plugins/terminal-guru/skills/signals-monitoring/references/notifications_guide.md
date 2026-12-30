@@ -123,14 +123,13 @@ terminal-notifier -title "Deployment done" -message "Click to check logs" \
 
 ### Checking If Installed
 
-Always fall back to `osascript` if `terminal-notifier` isn't available:
+Always fall back to `osascript` if `terminal-notifier` is missing or fails:
 
 ```zsh
 notify() {
     local title="$1" message="$2" sound="${3:-Glass}"
-    if command -v terminal-notifier &>/dev/null; then
-        terminal-notifier -title "$title" -message "$message" -sound default
-    else
+    # exits 3 when macOS doesn't allow its notifications (System Settings > Notifications)
+    if ! terminal-notifier -title "$title" -message "$message" -sound default &>/dev/null; then
         osascript -e "display notification \"$message\" with title \"$title\" sound name \"$sound\""
     fi
 }
@@ -154,17 +153,17 @@ notify_when_done() {
 
     local cmd_display="$*"
     "$@"
-    local status=$?
+    local rc=$?
 
-    if (( status == 0 )); then
+    if (( rc == 0 )); then
         osascript -e "display notification \"$cmd_display\" \
             with title \"Done ✓\" sound name \"Glass\""
     else
-        osascript -e "display notification \"$cmd_display (exit $status)\" \
+        osascript -e "display notification \"$cmd_display (exit $rc)\" \
             with title \"Failed ✗\" sound name \"Basso\""
     fi
 
-    return $status
+    return $rc
 }
 
 # Usage:

@@ -174,7 +174,8 @@ One capable lead briefs task-specific workers, each in its own pane, then checks
 rex run --split right --focus=false --label NAME --json -b "$REX_BLOCK" -- \
   zsh -lic 'cd DIR && claude --model sonnet "$(cat brief.md)"'      # .block_ids[0] is the worker's block
 
-# 2. Wait for the report file, not the screen (run in the background so the harness wakes the lead)
+# 2. Wait for the report file, not the screen (run in the background so the harness wakes the lead).
+#    To also hear "blocked" and "idle": signals-monitoring references/agent_signals_guide.md
 until test -s report.txt; do sleep 30; done; head -1 report.txt
 
 # 3. Check once that it started
