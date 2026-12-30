@@ -82,6 +82,10 @@ def decide(command, cwd=None):
     ("BODY=$(cat <<'EOF'\nit can't wait\nEOF\n)\ntrk capture gitlab:a/b --title T --body \"$BODY\"", "ask"),
     ("trk capture a/b --title T --dry-run && trk capture a/b --title T", "ask"),
     ("trk capture github:a/b --title T --dry-run", None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works" \\\n  --dry-run', None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works"', "ask"),
+    ("ofo \\\n  drop abc", "ask"),
+    ("ofo search \"trk capture dry-run\"", None),
     ("trk capture --help", None),
     ("trk list github:a/b", None),
 ])

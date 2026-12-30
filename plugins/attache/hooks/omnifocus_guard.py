@@ -66,7 +66,8 @@ GAP = ("Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; 
 
 
 def segments(command: str) -> list[list[str]]:
-    lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    one_line = command.replace("\\\n", " ").replace("\n", " ; ")  # a trailing backslash continues the command
+    lex = shlex.shlex(one_line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     out, cur = [], []
     try:
