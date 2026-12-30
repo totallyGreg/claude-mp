@@ -42,6 +42,22 @@ test('dispatch script embeds args as a JSON literal and returns, never touches P
   assert.doesNotThrow(() => new Function(js));
 });
 
+test('a write is saved to disk; a read or a failed write is not, and a failed save is reported', async () => {
+  const run = (result, save, saver) => {
+    let saves = 0;
+    const PlugIn = { find: () => ({ library: () => ({ dispatch: () => result }) }) };
+    const document = { save: () => { saves++; saver?.(); } };
+    const out = new Function('PlugIn', 'document', 'return ' + buildDispatchScript(ID, '{}', save))(PlugIn, document);
+    return Promise.resolve(out).then((o) => ({ out: JSON.parse(o), saves }));
+  };
+  assert.deepEqual(await run({ success: true }, true), { out: { success: true }, saves: 1 });
+  assert.deepEqual(await run(Promise.resolve({ success: true }), true), { out: { success: true }, saves: 1 });
+  assert.deepEqual(await run({ success: true }, false), { out: { success: true }, saves: 0 });
+  assert.deepEqual(await run({ success: false }, true), { out: { success: false }, saves: 0 });
+  const failed = await run({ success: true }, true, () => { throw new Error('disk full'); });
+  assert.deepEqual(failed.out, { success: true, saveError: 'Error: disk full' });
+});
+
 test('AppleScript wrapper escapes backslashes and quotes, does not activate', () => {
   const js = 'var a = "x\\ny";';
   const as = buildAppleScript(js);

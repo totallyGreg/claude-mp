@@ -171,7 +171,7 @@ function sendAction(stub: string, argJson: string, timeoutMs?: number): string {
     return transport({
       urlScript: stub,
       argJson,
-      returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
+      returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson, WRITE_CALL),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       write: WRITE_CALL,
     });

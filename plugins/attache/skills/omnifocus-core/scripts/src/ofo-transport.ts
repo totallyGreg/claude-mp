@@ -17,8 +17,15 @@ export function transportName(env: NodeJS.ProcessEnv = process.env): TransportNa
   return env.OFO_TRANSPORT === 'url' ? 'url' : 'applescript';
 }
 
-/** JS evaluated inside OmniFocus: the stub's dispatch with args embedded as a JSON literal; returns the JSON string. */
-export function buildDispatchScript(pluginId: string, argJson: string): string {
+/**
+ * JS evaluated inside OmniFocus: the stub's dispatch with args embedded as a JSON literal; returns the JSON string.
+ * `save`: a successful change is written to disk at once, which also requests a sync. Otherwise OmniFocus keeps it in
+ * memory for a minute or more, unseen by agent-watch and other devices. A failed save is reported as `saveError`:
+ * the change itself did land. The URL channel can't do this, because its stub never changes.
+ */
+export function buildDispatchScript(pluginId: string, argJson: string, save = false): string {
+  const saveJs = (v: string): string => save
+    ? `if (${v} && ${v}.success) { try { document.save(); } catch (e) { ${v}.saveError = String(e); } }\n      ` : '';
   return `(function () {
   var args = ${JSON.stringify(JSON.parse(argJson))};
   try {
@@ -26,9 +33,9 @@ export function buildDispatchScript(pluginId: string, argJson: string): string {
     if (!p) return JSON.stringify({ success: false, error: "Attache plugin not installed. Run: ofo bundle install Attache" });
     var r = p.library("ofoCore").dispatch(args);
     if (r && typeof r.then === "function") {
-      return r.then(function (x) { return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });
+      return r.then(function (x) { ${saveJs('x')}return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });
     }
-    return JSON.stringify(r);
+    ${saveJs('r')}return JSON.stringify(r);
   } catch (e) {
     return JSON.stringify({ success: false, error: e.toString() });
   }
