@@ -314,6 +314,7 @@ completely, and take its `report.txt` as the completion signal (a message is a b
   Before the first commit that touches `plugins/<p>/`, its versions are bumped and validated (the brief says
   so); never push an empty branch.
   After an API or network failure resume a worker once; a second failure goes to the user.
+- Look at the pane or a new commit before saying a worker is busy.
 - Treat every report as a claim: rerun the checks before telling the user. Then `spawn-worker close
   <name>` exits the worker and lists its transcript errors: put them in the round report and file each new
   kind as friction. Every brief says: the shell tool is named Bash (capital B).

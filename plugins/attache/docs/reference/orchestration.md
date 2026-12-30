@@ -130,7 +130,8 @@ The worker folder `{{AGENT_DIR}}` is `~/.claude/scratch/<project>/agents/<name>/
 `$ATTACHE_AGENTS_DIR`, overrides): it survives a reboot, and nothing a next session needs lives in `/tmp`. Findings a
 later decision needs go to the repo or the vault; remove the folder when the task consuming it completes.
 The report is `{{AGENT_DIR}}/report.txt`, plain text, outside every write zone. Writing it is part of every
-agent's job and overrides any rule against report files. Fields, in order:
+agent's job and overrides any rule against report files or
+for another folder (a repo's `/tmp` rule). Fields, in order:
 
 ```
 status: done | partial | blocked
