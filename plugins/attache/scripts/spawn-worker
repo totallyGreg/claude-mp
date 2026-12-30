@@ -32,7 +32,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 
@@ -207,7 +206,9 @@ def cmd_send(a):
         line = ("[{} from {}] Read the section with that heading in {} now and carry it out, "
                 "continuing your current work. No reply needed.").format(token, a.sender, path)
     else:
-        path = os.path.join(tempfile.gettempdir(), token + ".md")
+        d = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "attache", "handoffs")
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        path = os.path.join(d, token + ".md")
         write_private(path, text)
         line = "[{} from {}] Read {} now and carry it out, continuing your current work. No reply needed.".format(
             token, a.sender, path)

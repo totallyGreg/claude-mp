@@ -65,14 +65,15 @@ Build a JSON structure:
 
 Write the JSON structure to a temporary file:
 ```bash
-cat > /tmp/of-plan-bulk-create.json << 'JSONEOF'
+mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/attache"
+cat > "${XDG_CACHE_HOME:-$HOME/.cache}/attache/of-plan-bulk-create.json" << 'JSONEOF'
 <the JSON structure>
 JSONEOF
 ```
 
 Then create the project:
 ```bash
-cd "${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core" && osascript -l JavaScript scripts/manage_omnifocus.js bulk-create --json-file /tmp/of-plan-bulk-create.json
+cd "${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core" && osascript -l JavaScript scripts/manage_omnifocus.js bulk-create --json-file "${XDG_CACHE_HOME:-$HOME/.cache}/attache/of-plan-bulk-create.json"
 ```
 
 Parse the output JSON to get the `taskMapping` (task names → OmniFocus IDs).

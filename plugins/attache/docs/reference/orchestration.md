@@ -127,7 +127,9 @@ Sections: Goal, Current state, Decisions made, Next steps, and optionally Additi
 ## The report contract
 
 The worker folder `{{AGENT_DIR}}` is `~/.claude/scratch/<project>/agents/<name>/` (`--agents-dir`, else
-`$ATTACHE_AGENTS_DIR`, overrides): it survives a reboot, and nothing a next session needs lives in `/tmp`. Findings a
+`$ATTACHE_AGENTS_DIR`, overrides): it survives a reboot.
+Files you can make again go in `${XDG_CACHE_HOME:-~/.cache}/attache/` (macOS may clear it when disk is short), never
+`/tmp` or `$TMPDIR` (deleted after 3 days unused). Findings a
 later decision needs go to the repo or the vault; remove the folder when the task consuming it completes.
 The report is `{{AGENT_DIR}}/report.txt`, plain text, outside every write zone. Writing it is part of every
 agent's job and overrides any rule against report files or
