@@ -763,7 +763,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
+            "match": "(?s)trk[\"']?\\s+capture\\s+[\"']?(\\$|\\w+:)(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -778,7 +778,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
+            "match": "(?s)trk[\"']?\\s+capture\\s+[\"']?(\\$|\\w+:)(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -809,7 +809,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
+            "match": "(?s)trk[\"']?\\s+capture\\s+[\"']?(\\$|\\w+:)(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -846,7 +846,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
+            "match": "(?s)trk[\"']?\\s+capture\\s+[\"']?(\\$|\\w+:)(?!.*(--dry-run|--help))"
           }
         }
       ],

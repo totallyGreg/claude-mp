@@ -85,6 +85,14 @@ def decide(command, cwd=None):
     ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works" \\\n  --dry-run', None),
     ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works"', "ask"),
     ("ofo \\\n  drop abc", "ask"),
+    # $'…' with an escaped apostrophe
+    ("trk capture gitlab:a/b --title T --body $'## Outcome\\n\\nA widget\\'s data (all of it); \"ok\"\\n' --dry-run", None),
+    ("trk capture gitlab:a/b --title T --body $'A widget\\'s data'", "ask"),
+    ("echo $'it\\'s'; ofo drop abc", "ask"),
+    ("bash -c $'ofo drop abc'", "ask"),
+    # a $ before a closing quote is not that form: nothing after it may be hidden
+    ("grep 'x$' f; ofo drop abc; echo 'y'", "ask"),
+    ("grep \"x$\" f; trk capture a:b --title T; echo '--dry-run'", "ask"),
     ("ofo search \"trk capture dry-run\"", None),
     ("trk capture --help", None),
     ("trk list github:a/b", None),
