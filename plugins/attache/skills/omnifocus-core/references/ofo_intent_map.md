@@ -12,7 +12,7 @@ What to run for a request, once Attache has routed it to OmniFocus. Every row is
 `/ofo-*` command; JXA scripts are not a route (see "Legacy JXA" at the end). Run `ofo help` for flags.
 `ofo` is on the Bash tool's PATH while Attache is enabled (`bin/ofo`); call it by name.
 Naming: bare verbs act on tasks (`info`, `create`, `update`, …); other nouns are `ofo <noun> <verb>` (`project next`, `perspective show`, `bundle install Attache`); a plural noun lists (`projects stalled`, `perspectives`). Old names (`tag`, `tagged`, `stalled`, `plugin-install`, …) still work but aren't documented.
-Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c` to any read verb, and filter with `--only-flagged`, `--only-tag NAME`, `--only-status next,available` instead of piping through jq. Heavy reads wait 60 s; `--timeout S` overrides.
+Keep output small: add `--brief` (id, name, status, project, flagged) or `--fields a,b,c` to any read verb, and filter with `--only-flagged`, `--only-tag NAME`, `--only-status next,available` instead of piping through jq. Heavy reads wait 60 s; `--timeout S` overrides.
 `OFO="${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo"`
 
 ## Queries (safe, no confirmation)
@@ -23,7 +23,7 @@ Keep output small: add `--brief` (id, name, status, project) or `--fields a,b,c`
 | Install or update the Attache OmniFocus bundle (after a Claude plugin update, `ofo stats` shows `pluginWarning`, new Mac, work Mac) | `ofo bundle install Attache` (ships prebuilt: never `npm run build` outside a checkout). It opens the bundle; the user clicks Install, or Replace when the version is newer (a `Your Review 👀` task). It reads no Plug-Ins folder and never quits OmniFocus. Then `ofo stats` and `ofo ai check --schemas` to confirm. If `ofo stats` shows `pluginCopiesWarning` (two Attache copies) or `staleOfoCore`, the user removes the extras in OmniFocus (Automation > Configure) |
 | Check that an Attache AI action's model calls work, without clicking through its form (read-only, background) | `ofo ai check analyzeHierarchy --folder <name\|id> [--depth folders\|folders-projects\|complete]` prints per batch: level, prompt chars, error text or an answer summary; `verdict` and `frontmost` say whether it passed and whether the front app stayed put (`unchanged: null` = not measured). `ofo ai check --schemas` compiles every action's response schema inside OmniFocus with no model call: run it after each plug-in install; `probes` shows which number/boolean schema types this OmniFocus accepts. Other actions: `weeklyReview`, `dailyReview`, `monthlyReview` (first Area in the System Map), `horizonsReview`, `processInbox` (first inbox item), `discoverSystem`, `reviewAssist --project <id>`, `analyzeSelected [--project <id>]` (first open task, else the first inbox task); each reports `answer.keys/chars`, and an empty or key-less answer fails the batch |
 | Snapshot, "how's my system" | `ofo stats`, then `ofo health` or `/ofo-health` for detail |
-| Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` |
+| Today / flagged / overdue / due soon | `ofo list today\|flagged\|overdue\|due-soon [N]` or `/ofo-today`, `/ofo-overdue` (`flagged` and `inbox` list every remaining task, Blocked ones too; `--only-status next,available` narrows) |
 | What becomes available soon (deferred) | `ofo list deferred-soon [N]` (default 7 days, soonest first) |
 | Projects on hold | `ofo projects on-hold` (id, name, folder) |
 | Inbox | `ofo list inbox` or `/ofo-inbox` |

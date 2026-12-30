@@ -233,6 +233,21 @@ function enumName(v) {
     const m = s.match(/:\s*(\w+)\]$/);
     return m ? (m[1] ?? s) : s;
 }
+/** Not completed or dropped. OmniFocus calls such a task Available, Next, Blocked, DueSoon or Overdue. */
+function isRemaining(t) {
+    if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
+        return false;
+    return !(t.completed || t.effectivelyCompleted || t.effectivelyDropped);
+}
+/** Can be worked on now: every remaining status but Blocked. */
+function isActionable(t) {
+    const s = t.taskStatus;
+    return s === Task.Status.Available || s === Task.Status.Next || s === Task.Status.DueSoon || s === Task.Status.Overdue;
+}
+/** A remaining flagged task; a project's root task is the project, not a task to list. */
+function isFlaggedTask(t) {
+    return t.flagged && !t.project && isRemaining(t);
+}
 /**
  * normalizeTask — single canonical task shape used by getTask, searchTasks, and listTasks.
  * Eliminates field-set drift across the three query functions.
@@ -927,7 +942,7 @@ function listTasks(args) {
         inbox.forEach(function (t) {
             if (results.length >= limit)
                 return;
-            if (t.taskStatus !== Task.Status.Available)
+            if (!isRemaining(t))
                 return;
             results.push(taskSummary(t));
         });
@@ -936,7 +951,7 @@ function listTasks(args) {
         flattenedTasks.forEach(function (t) {
             if (results.length >= limit)
                 return;
-            if (t.flagged && t.taskStatus === Task.Status.Available) {
+            if (isFlaggedTask(t)) {
                 results.push(taskSummary(t));
             }
         });
@@ -1140,7 +1155,7 @@ function evalTaskRule(t, rule, unsupported) {
                 const s = String(v).toLowerCase().replace(/[-_ ]/g, '');
                 if (s === 'stalled') {
                     matched = !!proj && effectiveStatus(proj) === Project.Status.Active &&
-                        proj.flattenedTasks.every(function (x) { return x.taskStatus !== Task.Status.Available; });
+                        !proj.flattenedTasks.some(isActionable);
                 }
                 else if (s === 'active')
                     matched = !!proj && effectiveStatus(proj) === Project.Status.Active;
@@ -1225,12 +1240,8 @@ function getPerspective(args) {
             }
             if (effectiveStatus(p) !== Project.Status.Active)
                 return;
-            const remaining = p.flattenedTasks.filter(function (t) {
-                return t.taskStatus === Task.Status.Available || t.taskStatus === Task.Status.Blocked;
-            });
-            const available = p.flattenedTasks.filter(function (t) {
-                return t.taskStatus === Task.Status.Available;
-            });
+            const remaining = p.flattenedTasks.filter(isRemaining);
+            const available = p.flattenedTasks.filter(isActionable);
             if (remaining.length > 0 && available.length === 0) {
                 results.push({
                     id: p.id.primaryKey, name: p.name, type: 'project',
@@ -1555,7 +1566,7 @@ function getStats(_args) {
     let withEstimate = 0;
     let plannedToday = 0;
     inbox.forEach(function (t) {
-        if (t.taskStatus === Task.Status.Available)
+        if (isRemaining(t))
             inbox_count++;
     });
     flattenedTasks.forEach(function (t) {
@@ -1564,7 +1575,7 @@ function getStats(_args) {
         if (t.effectivelyCompleted || t.effectivelyDropped)
             return;
         totalActive++;
-        if (t.flagged && t.taskStatus === Task.Status.Available)
+        if (isFlaggedTask(t))
             flagged++;
         if (t.dueDate && t.dueDate < todayStart)
             overdue++;
@@ -1639,9 +1650,7 @@ function stalledProjects(args) {
     const stalled = projects
         .filter(function (p) { return effectiveStatus(p) === Project.Status.Active; })
         .filter(function (p) {
-        const hasNextAction = p.flattenedTasks.some(function (t) {
-            return t.taskStatus === Task.Status.Available;
-        });
+        const hasNextAction = p.flattenedTasks.some(isActionable);
         return !hasNextAction || (p.modified !== null && p.modified < cutoff);
     })
         .map(function (p) {
@@ -1653,15 +1662,15 @@ function stalledProjects(args) {
 function getHealth(args) {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    // Inbox: available tasks in inbox
+    // Inbox: remaining tasks in inbox
     const inboxTasks = [];
     inbox.forEach(function (t) {
-        if (t.taskStatus === Task.Status.Available)
+        if (isRemaining(t))
             inboxTasks.push(normalizeTask(t));
     });
     // Overdue: past due date, not completed/dropped
     const overdueTasks = [];
-    // Flagged: available + flagged, not completed/dropped
+    // Flagged: remaining + flagged, without project root tasks
     const flaggedTasks = [];
     flattenedTasks.forEach(function (t) {
         if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped)
@@ -1671,7 +1680,7 @@ function getHealth(args) {
         if (t.dueDate && t.dueDate < todayStart) {
             overdueTasks.push(normalizeTask(t));
         }
-        if (t.flagged && t.taskStatus === Task.Status.Available) {
+        if (isFlaggedTask(t)) {
             flaggedTasks.push(normalizeTask(t));
         }
     });

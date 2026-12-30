@@ -1615,7 +1615,7 @@ Filters for 'list':
 
 Output options (any read verb):
   --fields a,b,c            Keep only these keys on each listed item (and on info's task/project)
-  --brief                   Keep id, name, status (taskStatus|status), project
+  --brief                   Keep id, name, status (taskStatus|status), project, flagged
   --only-flagged            Keep flagged items
   --only-tag NAME           Keep items carrying this tag
   --only-status next,available   Keep items with one of these statuses

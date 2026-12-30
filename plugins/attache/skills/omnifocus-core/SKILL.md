@@ -63,7 +63,7 @@ scripts/ofo project update <id> --single-actions        # Make a single-action l
 scripts/ofo list inbox                       # List inbox tasks
 scripts/ofo list today                       # Flagged + due today + planned today
 scripts/ofo list overdue                     # Past due date
-scripts/ofo list flagged                     # All flagged active tasks
+scripts/ofo list flagged                     # Flagged remaining tasks, Blocked included (no project roots)
 scripts/ofo list due-soon [N]               # Tasks due within N days (default 7)
 scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation (tag args: ID, omnifocus:///tag/ link or name; prefer the ID)
 scripts/ofo update <id> --capture question      # Capture pipeline shortcut
