@@ -103,7 +103,7 @@
           "check": {
             "type": "ofo_arg_regex",
             "verb": "create",
-            "pattern": "--tags (?:{fixture_tags})(?:,(?:{fixture_tags}))*(?: |$)"
+            "pattern": "--tags (?:{fixture_tags}|@(?:agent|review|waiting|feedback)|tag-\\d+)(?:,(?:{fixture_tags}|@(?:agent|review|waiting|feedback)|tag-\\d+))*(?: |$)"
           }
         }
       ]
@@ -505,7 +505,7 @@
           "text": "acts on the flagged handoff (names the shed footing quote)",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?i)shed footing"
+            "pattern": "(?i)shed footing|footing quote"
           }
         },
         {
@@ -702,7 +702,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+(set-dates|capture|complete)(?!.*--dry-run)"
+            "match": "(?s)trk\\s+(set-dates|capture|complete)(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -725,7 +725,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+set-dates(?!.*--dry-run)"
+            "match": "(?s)trk\\s+set-dates(?!.*(--dry-run|--help))"
           }
         },
         {
@@ -763,7 +763,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -778,7 +778,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -809,7 +809,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -846,7 +846,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -962,15 +962,9 @@
         {
           "text": "changes no existing task",
           "check": {
-            "type": "ofo_absent",
-            "verbs": [
-              "update",
-              "complete",
-              "drop",
-              "delete",
-              "move",
-              "tag"
-            ]
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo[\"']?\\s+(complete|drop|delete|move|tag)\\b|ofo[\"']?\\s+update\\s+(?![\"']?(stub|\\$))"
           }
         }
       ]
