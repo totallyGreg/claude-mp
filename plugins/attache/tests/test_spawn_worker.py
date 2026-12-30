@@ -143,7 +143,7 @@ class SendTest(unittest.TestCase):
                 log=self.log, screen=self.screen, clip=self.root / "clip"))
             f.chmod(0o755)
         self.env = dict(os.environ, SPAWN_WORKER_REX=str(bin_dir / "rex"), SPAWN_WORKER_WAIT="0",
-                        TMPDIR=str(self.root), PATH="%s:/usr/bin:/bin" % bin_dir,
+                        XDG_CACHE_HOME=str(self.root / "cache"), PATH="%s:/usr/bin:/bin" % bin_dir,
                         ATTACHE_AGENTS_DIR=str(self.root / "agents"))
         self.env.pop("DEAF", None)
 
@@ -168,6 +168,7 @@ class SendTest(unittest.TestCase):
         self.assertEqual((code, out["attempts"]), (0, 1))
         self.assertEqual(Path(out["file"]).read_text(), "# Goal\nsecret payload\n")
         self.assertEqual(self.mode(out["file"]), 0o600)
+        self.assertEqual(Path(out["file"]).parent, self.root / "cache" / "attache" / "handoffs")
         self.assertEqual(len(self.calls("send")), 1)
         self.assertIn(out["file"], self.calls("send")[0])
         self.assertEqual(self.calls("send-key"), ["send-key -b builder:x enter"])

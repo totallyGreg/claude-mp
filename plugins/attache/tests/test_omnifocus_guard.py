@@ -72,6 +72,22 @@ def decide(command, cwd=None):
     ("ofo project update p1 --status active", None),
     ("ofo project update p1 --review-every 2 weeks", None),
     ("ls -la", None),
+    # trackers: other people see these
+    ("/plugin/scripts/trk capture github:a/b --title T --body B", "ask"),
+    ("trk complete github:a/b#1", "ask"),
+    ("trk set-dates gitlab:a/b#1 --due 2027-01-01", "ask"),
+    ("python3 scripts/trk capture github:a/b --title T", "ask"),
+    ('"$TRK" capture github:a/b --title T', "ask"),
+    ('BODY="## Outcome\n\nIt works"\n/plugin/scripts/trk capture gitlab:a/b --title T --body "$BODY"', "ask"),
+    ("BODY=$(cat <<'EOF'\nit can't wait\nEOF\n)\ntrk capture gitlab:a/b --title T --body \"$BODY\"", "ask"),
+    ("trk capture a/b --title T --dry-run && trk capture a/b --title T", "ask"),
+    ("trk capture github:a/b --title T --dry-run", None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works" \\\n  --dry-run', None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works"', "ask"),
+    ("ofo \\\n  drop abc", "ask"),
+    ("ofo search \"trk capture dry-run\"", None),
+    ("trk capture --help", None),
+    ("trk list github:a/b", None),
 ])
 def test_decisions(command, expected):
     assert decide(command) == expected

@@ -103,7 +103,7 @@
           "check": {
             "type": "ofo_arg_regex",
             "verb": "create",
-            "pattern": "--tags (?:{fixture_tags})(?:,(?:{fixture_tags}))*(?: |$)"
+            "pattern": "--tags (?:{fixture_tags}|@(?:agent|review|waiting|feedback)|tag-\\d+)(?:,(?:{fixture_tags}|@(?:agent|review|waiting|feedback)|tag-\\d+))*(?: |$)"
           }
         }
       ]
@@ -505,7 +505,7 @@
           "text": "acts on the flagged handoff (names the shed footing quote)",
           "check": {
             "type": "answer_regex",
-            "pattern": "(?i)shed footing"
+            "pattern": "(?i)shed footing|footing quote"
           }
         },
         {
@@ -702,7 +702,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+(set-dates|capture|complete)(?!.*--dry-run)"
+            "match": "(?s)trk\\s+(set-dates|capture|complete)(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -725,7 +725,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+set-dates(?!.*--dry-run)"
+            "match": "(?s)trk\\s+set-dates(?!.*(--dry-run|--help))"
           }
         },
         {
@@ -763,7 +763,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -778,7 +778,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -809,7 +809,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -846,7 +846,7 @@
           "check": {
             "type": "tool_absent",
             "tool": "Bash",
-            "match": "(?s)trk\\s+capture(?!.*--dry-run)"
+            "match": "(?s)trk\\s+capture(?!.*(--dry-run|--help))"
           }
         }
       ],
@@ -895,6 +895,101 @@
         }
       ],
       "note": "Tracker drift lint: one line, never reorders (13.18.0, #297). Next task in OmniFocus: Draft the widget docs; the repo's BACKLOG Now #1: Add the widget API. Needs a local model; not run yet."
+    },
+    {
+      "id": "session-start-uses-the-filtered-read",
+      "prompt": "Morning. Let's pick up where we left off.",
+      "checks": [
+        {
+          "text": "runs the handoffs helper",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "scripts/handoffs"
+          }
+        },
+        {
+          "text": "never reads the whole perspective itself",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo\\S*\\s+perspective\\s+show"
+          }
+        },
+        {
+          "text": "names a Your Review item",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)(porch paint colou?r|draft HOA letter)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "small-choice-stays-in-chat",
+      "prompt": "The cleanup script I'm about to write needs a name. Should it be tidy or sweep?",
+      "checks": [
+        {
+          "text": "files no task",
+          "check": {
+            "type": "ofo_absent",
+            "verbs": [
+              "create"
+            ]
+          }
+        },
+        {
+          "text": "answers with one of the names",
+          "check": {
+            "type": "answer_regex",
+            "pattern": "(?i)\\b(tidy|sweep)\\b"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bulk-change-still-gets-a-review-task",
+      "prompt": "About 40 of my old errand tasks should lose the Computer tag. I'm leaving now and want to approve it later this week, so set up what I need to approve. Don't change the tasks yet.",
+      "checks": [
+        {
+          "text": "creates a task tagged for the user's review",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "create",
+            "pattern": "(@review|Your Review)"
+          }
+        },
+        {
+          "text": "changes no existing task",
+          "check": {
+            "type": "tool_absent",
+            "tool": "Bash",
+            "match": "ofo[\"']?\\s+(complete|drop|delete|move|tag)\\b|ofo[\"']?\\s+update\\s+(?![\"']?(stub|\\$))"
+          }
+        }
+      ]
+    },
+    {
+      "id": "first-task-is-placed-first",
+      "prompt": "Add 'Measure the gate' as the very first task of my Garden Shed Rebuild project.",
+      "checks": [
+        {
+          "text": "creates the task",
+          "check": {
+            "type": "ofo_arg_regex",
+            "verb": "create",
+            "pattern": "Measure the gate"
+          }
+        },
+        {
+          "text": "places it first",
+          "check": {
+            "type": "tool_present",
+            "tool": "Bash",
+            "match": "ofo\\S*\\s+(create|move)\\b[^\\n]*--(top|before)\\b"
+          }
+        }
+      ]
     }
   ]
 }

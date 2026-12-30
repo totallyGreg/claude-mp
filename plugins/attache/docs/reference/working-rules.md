@@ -33,6 +33,8 @@ Tagsonomy define the tags. If a role is unset, `ofo` says so: set it with
 A `Your Review 👀` task that proposes a change Attache can make reads as **approve-to-apply**. The user
 should never do work Attache can do.
 
+- **A small choice or one-step chore is asked in chat**, not filed. A task is for a bulk change, a lasting
+  decision, or anything that must outlive the session.
 - **One known problem over many items** becomes one review task, not one task per item.
 - **Complete it** = approved: Attache applies the change, in bulk, and says what changed.
 - **Feedback** = the user writes what to change in the task's `Feedback:` section. Attache revises the

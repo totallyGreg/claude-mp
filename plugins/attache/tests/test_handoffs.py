@@ -25,6 +25,11 @@ def run(*args, ofo_body=None, path=None):
         return subprocess.run(["/bin/bash", str(SCRIPT), *args], capture_output=True, text=True, env=env)
 
 
+def show(items):
+    """An ofo stub whose perspective holds these items."""
+    return "#!/bin/sh\ncat <<'EOF'\n" + json.dumps({"truncated": False, "items": items}) + "\nEOF\n"
+
+
 class HandoffsTests(unittest.TestCase):
     def test_lists_handoffs_in_order_with_count(self):
         r = run()
@@ -40,7 +45,7 @@ class HandoffsTests(unittest.TestCase):
         r = run()
         self.assertEqual(len(r.stdout.strip().splitlines()), 1)
         self.assertLessEqual(len(json.loads(r.stdout)["handoffs"][0]["name"]), 60)
-        self.assertLess(len(r.stdout), 600)
+        self.assertLess(len(r.stdout), 800)
 
     def test_prefix_only_at_start(self):
         ids = [h["id"] for h in json.loads(run().stdout)["handoffs"]]
@@ -61,8 +66,39 @@ class HandoffsTests(unittest.TestCase):
     def test_next_with_no_item_is_null(self):
         self.assertIsNone(json.loads(run("next", "No such project").stdout)["next"])
 
-    def test_next_needs_a_project(self):
-        self.assertEqual(run("next").returncode, 2)
+    def test_lists_the_users_review_items_with_their_count(self):
+        review = json.loads(run().stdout)["review"]
+        self.assertEqual(review["n"], 1)
+        self.assertEqual(review["items"], [{"id": "t3", "name": "Approve the porch paint colour", "project": "Repaint the porch"}])
+
+    def test_review_list_stops_at_ten_and_still_counts_all(self):
+        items = [{"id": f"r{i}", "name": f"Review {i}", "project": "P", "flagged": False, "dueDate": None,
+                  "tags": ["Your Review 👀"]} for i in range(12)]
+        review = json.loads(run(ofo_body=show(items)).stdout)["review"]
+        self.assertEqual(review["n"], 12)
+        self.assertEqual([i["id"] for i in review["items"]], [f"r{i}" for i in range(10)])
+
+    def test_next_without_a_project_takes_the_first_flagged_project_in_the_users_order(self):
+        for flagged in ('{"projects": [{"name": "Repaint the porch"}, {"name": "Elsewhere"}]}', '[{"name": "Repaint the porch"}]'):
+            body = f"#!/bin/sh\nif [ \"$1\" = projects ]; then echo '{flagged}'; else cat '{FIXTURE}'; fi\n"
+            out = json.loads(run("next", ofo_body=body).stdout)
+            self.assertEqual((out["project"], out["next"]["id"]), ("Repaint the porch", "h2"))
+
+    def test_next_without_a_project_and_none_flagged_is_null(self):
+        body = f"#!/bin/sh\nif [ \"$1\" = projects ]; then echo '{{\"projects\": []}}'; else cat '{FIXTURE}'; fi\n"
+        out = json.loads(run("next", ofo_body=body).stdout)
+        self.assertEqual((out["project"], out["next"]), (None, None))
+
+    def test_next_reports_flagged_and_overdue_items_and_skips_the_project_row(self):
+        def item(i, name, flagged=False, due=None):
+            return {"id": i, "name": name, "project": "P", "flagged": flagged, "dueDate": due, "tags": []}
+        out = json.loads(run("next", "P", ofo_body=show([
+            item("p", "P"), item("a", "First"), item("b", "Flagged one", flagged=True),
+            item("c", "Late one", due="2020-01-01T00:00:00.000Z"), item("d", "Later", due="2999-01-01T00:00:00.000Z"),
+        ])).stdout)
+        self.assertEqual(out["next"]["id"], "a")
+        self.assertEqual([i["id"] for i in out["flagged"]], ["b"])
+        self.assertEqual([i["id"] for i in out["overdue"]], ["c"])
 
     def test_missing_jq_stops_without_fallback(self):
         r = run(path="/nonexistent")
