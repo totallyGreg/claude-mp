@@ -307,8 +307,9 @@ Follow `${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md` (its Quick card f
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
 - Start a Claude builder in a Rex pane with `${CLAUDE_PLUGIN_ROOT}/scripts/spawn-worker spawn <name>
-  --cwd <worktree> --brief <file>`, never a hand-typed `rex` command; run
-  the `watch` it prints in the background, so you are woken when `report.txt` lands.
+  --cwd <worktree> --brief <file>`, never a hand-typed `rex` command. First arm
+  `${CLAUDE_PLUGIN_ROOT}/scripts/agent-watch --omnifocus` under Monitor (once for all workers): it wakes you with
+  one line when a worker reports, blocks, idles, fails or exits, so run several at once and never poll a pane.
 - Workers reread `inbox.md` between jobs and before committing, checkpoint by committing early, commit
   only their own paths (`git add` new files, then `git commit -- <paths>`), and never call `ofo`; you file the friction they report.
   Before the first commit that touches `plugins/<p>/`, its versions are bumped and validated (the brief says

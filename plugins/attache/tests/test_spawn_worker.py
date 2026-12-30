@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "spawn-worker"
+sys.path.insert(0, str(SCRIPT.parent))
 
 
 class SpawnWorkerTest(unittest.TestCase):
@@ -48,7 +49,11 @@ class SpawnWorkerTest(unittest.TestCase):
         (d / "report.txt").write_text("status: done\n")
         code, out = self.spawn("--dry-run")
         self.assertEqual(code, 0)
-        self.assertEqual((d / "brief.md").read_text(), "Do the thing.\n")
+        brief = (d / "brief.md").read_text()
+        self.assertTrue(brief.endswith("\n\nDo the thing.\n"))
+        for path in ("report.txt", "inbox.md"):
+            self.assertIn(str(d / path), brief)
+        self.assertIn("spawn-worker signal blocked", brief)
         self.assertTrue((d / "inbox.md").exists())
         self.assertFalse((d / "report.txt").exists(), "an old report would end the watch at once")
         argv = out["argv"]
@@ -69,8 +74,8 @@ class SpawnWorkerTest(unittest.TestCase):
         self.assertEqual(code, 0)
         d = os.path.abspath(os.path.relpath(self.agents) + "/w1")
         self.assertEqual(out["report"], d + "/report.txt")
-        self.assertEqual(Path(d, "brief.md").read_text(),
-                         "Report to %s/report.txt; reread %s/inbox.md.\n" % (d, d))
+        self.assertTrue(Path(d, "brief.md").read_text().endswith(
+            "\n\nReport to %s/report.txt; reread %s/inbox.md.\n" % (d, d)))
         self.assertEqual(self.brief.read_text(), text)
 
     def test_spawn_records_block_and_close_exits_it(self):
@@ -87,6 +92,67 @@ class SpawnWorkerTest(unittest.TestCase):
         self.assertIn("send -b block:abc-123 /exit", lines)
         self.assertIn("send-key -b block:abc-123 enter", lines)
         self.assertFalse(proj.exists())
+
+    def trust(self, *folders):
+        (self.root / ".claude.json").write_text(json.dumps(
+            {"projects": {str(f): {"hasTrustDialogAccepted": True} for f in folders}}))
+
+    def test_an_untrusted_folder_is_reported_and_trust_is_inherited(self):
+        self.trust(self.root / "elsewhere")
+        code, out = self.spawn("--dry-run")
+        self.assertEqual((code, out["trusted"]), (0, False))
+        self.assertIn(str(self.cwd), out["warning"])
+        self.trust(self.root)
+        self.assertTrue(self.spawn("--dry-run")[1]["trusted"], "from a parent folder")
+        repo = self.root / "repo"
+        for args in (["init", "-q", str(repo)],
+                     ["-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                      "--allow-empty", "-m", "x"],
+                     ["-C", str(repo), "worktree", "add", "-q", str(self.root / "tree")]):
+            subprocess.run(["git", *args], check=True, capture_output=True,
+                           env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull))
+        self.trust(repo)
+        self.cwd = self.root / "tree"
+        out = self.spawn("--dry-run")[1]
+        self.assertTrue(out["trusted"], "a worktree, from its main repository")
+        self.assertNotIn("trust", out["warning"])
+
+    def test_spawn_warns_until_a_watcher_runs(self):
+        self.trust(self.root)
+        out = self.spawn("--dry-run")[1]
+        self.assertFalse(out["watching"])
+        self.assertIn("agent-watch", out["warning"])
+        self.assertIn(str(self.agents), out["monitor"])
+        env = dict(self.env, REX_BLOCK="")
+        cmd = out["monitor"].replace("--omnifocus", "--no-notify")
+        p = subprocess.Popen(cmd, shell=True, env=env, stdout=subprocess.PIPE, text=True)
+        try:
+            assert p.stdout is not None
+            p.stdout.readline()  # its first line: it is watching
+            out = self.spawn("--dry-run")[1]
+            self.assertTrue(out["watching"])
+            self.assertNotIn("warning", out)
+            second = subprocess.run(cmd, shell=True, env=env, capture_output=True, text=True, timeout=10)
+            self.assertEqual((second.returncode, second.stdout), (1, ""))
+        finally:
+            p.terminate()
+            p.communicate(timeout=10)
+        self.assertFalse(self.spawn("--dry-run")[1]["watching"], "the lock ends with the watcher")
+
+    def test_a_worker_signals_through_its_folder_and_close_marks_it(self):
+        self.spawn()
+        d = self.agents / "w1"
+        self.assertIn("ATTACHE_AGENT_DIR=" + str(d), self.log.read_text())
+        del self.env["REX_BLOCK"]
+        self.env["ATTACHE_AGENT_DIR"] = str(d)
+        code, out = self.run_sw("signal", "error", "gate red:\nlint")
+        self.assertEqual((code, out["file"], out["rex"]), (0, True, False))
+        line = json.loads((d / "signals.jsonl").read_text())
+        self.assertEqual((line["kind"], line["detail"]), ("error", "gate red: lint"))
+        del self.env["ATTACHE_AGENT_DIR"]
+        self.assertEqual(self.run_sw("signal", "note", "x")[0], 1)
+        self.run_sw("close", "w1", "--agents-dir", str(self.agents))
+        self.assertTrue(json.loads((d / "meta.json").read_text())["closed"])
 
     def test_missing_brief_and_unknown_worker_fail(self):
         code, out = self.run_sw("spawn", "w2", "--cwd", str(self.cwd), "--brief", "/nope",

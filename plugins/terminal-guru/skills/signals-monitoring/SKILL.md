@@ -1,8 +1,10 @@
 ---
 name: signals-monitoring
-description: This skill should be used when working with Unix process signals, shell trap handlers, macOS unified logging, file watching, process monitoring, and terminal notifications. Use when users ask to "check system logs", "debug my app", "fix script cleanup on Ctrl+C", "add signal handling to a script", "configure log streaming", "build a file watcher", "send a notification from the terminal", or "open a log stream in tmux".
+description: This skill should be used when working with Unix process signals, shell trap handlers, macOS unified logging, file watching, process monitoring, and terminal notifications. Use when users ask to "check system logs", "debug my app", "fix script cleanup on Ctrl+C", "add signal handling to a script", "configure log streaming", "build a file watcher", "send a notification from the terminal", "open a log stream in tmux", "know when an agent is blocked", "watch rex events", or "signal another process". Do NOT use for composing Rex or tmux layouts (use environment-composition or tmux-dev).
+license: MIT
+compatibility: macOS. Rex, fswatch, entr, terminal-notifier and tmux are optional; each has a documented fallback.
 metadata:
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # Signals & Monitoring
@@ -44,10 +46,10 @@ sudo log stream --predicate 'process=="Safari" and type=error'
 sudo log stream --predicate 's=com.apple.networking and type=error|fault'
 
 # Write a log entry from a script
-logger -t "my-script" -p user.info "task started"
+logger -p user.notice "my-script: task started"
 
 # Find your entries later
-log show --last 1h --predicate 'process=="logger" and eventMessage contains "my-script"'
+/usr/bin/log show --last 1h --predicate 'process=="logger" and eventMessage contains "my-script"'
 ```
 
 **When to use**: Diagnosing macOS app or system behavior, instrumenting shell scripts, post-mortem investigation of crashes or unexpected behavior.
@@ -119,13 +121,13 @@ terminal-notifier -title "Deploy" -message "Production live" -sound default
 ```zsh
 notify_when_done() {
     "$@"
-    local status=$?
-    if (( status == 0 )); then
+    local rc=$?
+    if (( rc == 0 )); then
         osascript -e "display notification \"$*\" with title \"Done ✓\" sound name \"Glass\""
     else
-        osascript -e "display notification \"$* (exit $status)\" with title \"Failed ✗\" sound name \"Basso\""
+        osascript -e "display notification \"$* (exit $rc)\" with title \"Failed ✗\" sound name \"Basso\""
     fi
-    return $status
+    return $rc
 }
 
 # Usage: notify_when_done make build
@@ -133,6 +135,14 @@ notify_when_done() {
 ```
 
 **When to use**: Long-running commands (builds, deploys, test suites) where you want to be alerted when done so you can context-switch away.
+
+### 5. Agent and Program Signals
+
+Let a program say "blocked", "done" or "failed", and hear it as an event instead of polling. **Read
+`references/agent_signals_guide.md` first** for any Rex event, agent-status or cross-process signal: it has the
+tested commands, the traps, and the fallback for each tool that may be missing (Rex, `fswatch`, `terminal-notifier`).
+
+**When to use**: Several agents or jobs run at once and one watcher should wake you only for what needs action.
 
 ## `logwatch` — tmux Log Stream Pane
 
@@ -159,6 +169,7 @@ The script is at `scripts/logwatch`. When inside tmux, it opens a new split pane
 | Want to rebuild/test automatically on file save | File Watching | `references/file_watching_guide.md` |
 | Alert when long command finishes | Notifications | `references/notifications_guide.md` |
 | Need to kill or pause a process | Signals | `references/signals_guide.md` |
+| Agent or job stuck, finished or failed unnoticed | Agent signals | `references/agent_signals_guide.md` |
 
 ## Common Use Cases
 
@@ -193,6 +204,7 @@ The script is at `scripts/logwatch`. When inside tmux, it opens a new split pane
 - **`macos_logging_guide.md`** — macOS unified log command, predicate filtering, writing logs from shell
 - **`signals_guide.md`** — Unix signal table, kill/pkill, trap patterns for shell scripts
 - **`file_watching_guide.md`** — fswatch, entr, process inspection (pgrep, lsof)
+- **`agent_signals_guide.md`** — Rex program status (OSC 7501) and events, Claude's own signals, Darwin notifications, fallbacks per missing tool
 - **`notifications_guide.md`** — osascript notifications, terminal-notifier, notify_when_done pattern
 
 ## Advanced / Future Capabilities

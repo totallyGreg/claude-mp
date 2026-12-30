@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""agent-watch: one line of JSON for each thing the lead should act on. Run it under Monitor.
+
+agent-watch [--omnifocus] [--agents-dir D] [--no-notify] [--for SECONDS]
+    Follows the workers started by spawn-worker, until stopped. Each line: at, name, kind, detail.
+
+    Source      Kinds                                  From
+    rex         blocked, idle, error, exited, closed   `rex events` on the lead's session
+    files       report, and the worker's own signals   D/<name>/report.txt, D/<name>/signals.jsonl
+    ci          checks_passed, checks_failed, review,  GitHub PR URLs, one per line, in D/ci.txt
+                merged, closed                         (a merged or closed PR's line is removed)
+    omnifocus   review_done, feedback                  --omnifocus: ofo, only after the database changed
+
+    blocked: a permission, question, login or folder-trust prompt. idle: a turn ended with no new report.
+    Both must last a few seconds, so a prompt that answers itself stays silent. watching and source_lost
+    say what is and isn't being heard: without Rex, only files, ci and omnifocus work.
+
+Every line is also appended to D/events.jsonl and, except blocked (Rex shows that itself), shown to the
+user as a notification. What was already reported is kept in D/.watch-state.json: restarting the watch
+(Monitor ends it after 30 minutes) repeats nothing and reports what happened in between.
+Doc: docs/reference/orchestration.md § Hearing from workers.
+"""
+
+import argparse
+import datetime
+import glob
+import json
+import os
+import queue
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from agent_signals import SIGNAL_ID, agents_dir, clean, notify, watch_lock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OFO = os.path.join(HERE, "..", "skills", "omnifocus-core", "scripts", "ofo")
+OF_DB = os.path.expanduser("~/Library/Containers/com.omnigroup.OmniFocus4/Data/Library/"
+                           "Application Support/OmniFocus/OmniFocus.ofocus")
+GRACE = float(os.environ.get("AGENT_WATCH_GRACE", "4"))
+TICK = float(os.environ.get("AGENT_WATCH_TICK", "1"))
+CI_PENDING, CI_SETTLED = 30, 300
+
+
+def run_json(argv, timeout=60):
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def stamp(iso):
+    try:
+        return datetime.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except (AttributeError, ValueError):
+        return time.time()
+
+
+class Watch:
+    def __init__(self, root, notify_user=True, rex=None, block=None, omnifocus=False):
+        self.root, self.notify_user = root, notify_user
+        self.rex, self.block, self.omnifocus = rex, block, omnifocus
+        self.path = os.path.join(root, ".watch-state.json")
+        os.makedirs(root, exist_ok=True)
+        try:
+            with open(self.path) as f:
+                self.state = json.load(f)
+        except (OSError, ValueError):
+            self.state = {}
+        self.first = not self.state
+        self.seen = self.state.setdefault("seen", {})
+        self.pending = {}   # (block, record id) -> (due, kind, detail, reported at)
+        self.turn = {}      # block -> when its latest turn began
+        self.working = set()  # blocks in a turn (blocked counts)
+        self.queue = queue.Queue()
+        self.lost = set()
+        self.fails = {}
+        self.ci_due = {}
+        self.of_mtime, self.of_due = None, None
+
+    # output
+
+    def emit(self, name, kind, detail=""):
+        event = {"at": time.strftime("%H:%M:%S"), "name": name, "kind": kind, "detail": clean(detail, 200)}
+        line = json.dumps(event, ensure_ascii=False)
+        with open(os.path.join(self.root, "events.jsonl"), "a") as f:
+            f.write(json.dumps(dict(event, at=time.strftime("%Y-%m-%dT%H:%M:%S%z")), ensure_ascii=False) + "\n")
+        print(line, flush=True)
+        if self.notify_user and kind not in ("blocked", "watching"):
+            notify(name, "{}: {}".format(kind, detail) if detail else kind)
+
+    def save(self):
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.state, f)
+        os.replace(tmp, self.path)
+
+    def health(self, source, ok, why=""):
+        """Say once that a source went quiet, and once that it is back: silence must not look like success."""
+        self.fails[source] = 0 if ok else self.fails.get(source, 0) + 1
+        if self.fails[source] == 3:
+            self.lost.add(source)
+            self.emit("agent-watch", "source_lost", "{}: {}".format(source, why))
+        elif ok and source in self.lost:
+            self.lost.discard(source)
+            self.emit("agent-watch", "watching", source + " is back")
+
+    # workers
+
+    def workers(self):
+        """name -> meta of each worker not closed."""
+        found = {}
+        for p in glob.glob(os.path.join(glob.escape(self.root), "*", "meta.json")):
+            try:
+                with open(p) as f:
+                    meta = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not meta.get("closed"):
+                found[os.path.basename(os.path.dirname(p))] = meta
+        return found
+
+    def name_of(self, block):
+        return next((n for n, m in self.workers().items() if m.get("block") == block), None)
+
+    def report_time(self, name):
+        try:
+            st = os.stat(os.path.join(self.root, name, "report.txt"))
+            return st.st_mtime if st.st_size else 0
+        except OSError:
+            return 0
+
+    # rex
+
+    def read_rex(self):
+        """Thread: queue each event line; None when the stream ends."""
+        while True:
+            try:
+                self.proc = subprocess.Popen([self.rex, "events", "-s", self.block, "--json"],
+                                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                self.queue.put("start")
+                assert self.proc.stdout is not None
+                for line in self.proc.stdout:
+                    self.queue.put(line)
+                self.proc.wait()
+            except OSError:
+                pass
+            self.queue.put(None)
+            time.sleep(5)
+
+    def snapshot(self):
+        """The state each worker's pane is in now: what a stream only says when it changes."""
+        for name, meta in self.workers().items():
+            block = meta.get("block")
+            if not block:
+                continue
+            got = run_json([self.rex, "block", "call", "-s", block, "-b", block, "program_status"], 10)
+            for record in (got or {}).get("records") or []:
+                self.on_status(block, record.get("id", ""), record)
+
+    def on_status(self, block, rid, record):
+        if rid == SIGNAL_ID:
+            return  # the worker's own signal: signals.jsonl carries it
+        state, key, at = record.get("state"), (block, rid), stamp(record.get("updated_at"))
+        if state == "working":
+            self.pending.pop(key, None)
+            self.seen.pop(block + rid, None)
+            if not rid and block not in self.working:
+                self.working.add(block)
+                self.turn[block] = at
+        elif state in ("blocked", "error"):
+            detail = ": ".join(filter(None, (record.get("kind"), record.get("msg"))))
+            self.pending[key] = (time.time() + GRACE, state, detail, at)
+        elif state in ("idle", "done") and not rid:
+            self.working.discard(block)
+            self.pending[key] = (time.time() + GRACE, "idle", "turn ended without a new report", at)
+        else:
+            self.pending.pop(key, None)
+
+    def on_event(self, line):
+        try:
+            event = json.loads(line)["payload"]["event"]
+            body = event["payload"]
+            block = body.get("block_id")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return
+        if event.get("type") == "block_closed":
+            self.ended(block, "closed", "")
+        elif event.get("type") == "block_event":
+            data = body.get("payload") or {}
+            if body.get("name") == "program_status_changed":
+                self.on_status(block, data.get("id", ""), data.get("record") or {})
+            elif body.get("name") == "program_status_removed":
+                for rid in data.get("ids") or []:
+                    self.pending.pop((block, rid), None)
+            elif body.get("name") == "child_exited":
+                self.ended(block, "exited", "code {}".format(data.get("exit_code")))
+
+    def ended(self, block, kind, detail):
+        for key in [k for k in self.pending if k[0] == block]:
+            del self.pending[key]
+        name = self.name_of(block)
+        if name and self.seen.get("end:" + block) is None:
+            self.seen["end:" + block] = kind
+            self.emit(name, kind, detail)
+
+    def flush(self):
+        now = time.time()
+        for key, (due, kind, detail, at) in list(self.pending.items()):
+            if now < due:
+                continue
+            del self.pending[key]
+            block, rid = key
+            name = self.name_of(block)
+            if not name:
+                continue
+            if kind == "idle" and self.report_time(name) > self.turn.get(block, 0):
+                continue  # the report says it
+            old = self.seen.get(block + rid)
+            if old and old[0] == kind and old[1] == detail and at <= old[2] + 1:
+                continue
+            self.seen[block + rid] = [kind, detail, at]
+            self.emit(name, kind, detail)
+
+    # files
+
+    def check_files(self):
+        for name in self.workers():
+            now, key = self.report_time(name), "report:" + name
+            if now and now != self.seen.get(key) and time.time() - now >= TICK:  # settled
+                self.seen[key] = now
+                with open(os.path.join(self.root, name, "report.txt"), errors="replace") as f:
+                    self.emit(name, "report", f.readline())
+            self.check_signals(name)
+
+    def check_signals(self, name):
+        path, key = os.path.join(self.root, name, "signals.jsonl"), "signals:" + name
+        try:
+            size, at = os.path.getsize(path), self.seen.get(key, 0)
+            if size == at:
+                return
+            with open(path, "rb") as f:
+                f.seek(at if at < size else 0)
+                data = f.read()
+                whole = data.rfind(b"\n") + 1
+                self.seen[key] = f.tell() - len(data) + whole
+        except OSError:
+            return
+        for line in data[:whole].splitlines():
+            try:
+                item = json.loads(line)
+                self.emit(name, str(item["kind"]), str(item.get("detail", "")))
+            except (ValueError, KeyError, TypeError):
+                self.emit(name, "note", line.decode(errors="replace"))
+
+    # ci
+
+    def check_ci(self):
+        path = os.path.join(self.root, "ci.txt")
+        try:
+            with open(path) as f:
+                urls = [l.strip() for l in f if l.strip()]
+        except OSError:
+            return
+        for url in dict.fromkeys(urls):
+            if time.time() < self.ci_due.get(url, 0):
+                continue
+            pr = run_json(["gh", "pr", "view", url, "--json", "number,state,reviewDecision,statusCheckRollup"])
+            self.health("ci", pr is not None, "gh pr view fails for " + url)
+            self.ci_due[url] = time.time() + CI_PENDING
+            if pr is None:
+                continue
+            name, checks = "PR #{}".format(pr["number"]), pr.get("statusCheckRollup") or []
+            failed = [c.get("name") or c.get("context") for c in checks
+                      if (c.get("conclusion") or c.get("state")) in
+                      ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE")]
+            running = [c for c in checks if c.get("status", "COMPLETED") != "COMPLETED"
+                       or c.get("state") in ("PENDING", "EXPECTED")]
+            now = {"checks": "checks_failed " + ", ".join(failed) if failed else
+                   "" if running or not checks else "checks_passed",
+                   "review": "review " + pr["reviewDecision"].lower()
+                   if pr.get("reviewDecision") in ("APPROVED", "CHANGES_REQUESTED") else ""}
+            old = self.seen.get("ci:" + url, {})
+            for part, text in now.items():
+                if text and text != old.get(part):
+                    kind, _, detail = text.partition(" ")
+                    self.emit(name, kind, (detail + " " + url).strip())
+            self.seen["ci:" + url] = now
+            if pr["state"] != "OPEN":
+                self.emit(name, pr["state"].lower(), url)
+                self.seen.pop("ci:" + url, None)
+                with open(path) as f:
+                    keep = [l for l in f if l.strip() != url]
+                with open(path, "w") as f:
+                    f.writelines(keep)
+            elif not running:
+                self.ci_due[url] = time.time() + CI_SETTLED
+
+    # omnifocus
+
+    def check_omnifocus(self):
+        """One stat a tick; ofo runs only once the database has been quiet for GRACE seconds."""
+        try:
+            mtime = os.stat(os.environ.get("AGENT_WATCH_OF_DB", OF_DB)).st_mtime
+        except OSError:
+            self.health("omnifocus", False, "cannot read the database folder")
+            return
+        if mtime != self.of_mtime:
+            self.of_mtime, self.of_due = mtime, time.time() + GRACE
+        if self.of_due is None or time.time() < self.of_due:
+            return
+        self.of_due = None
+        ofo = os.environ.get("ATTACHE_OFO", OFO)
+        since = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        done = run_json([ofo, "completed", "--since", since])
+        tagged = run_json([ofo, "list", "tagged", "Feedback🔊", "--active-only"])
+        self.health("omnifocus", bool(done and tagged), "ofo fails")
+        if not done or not tagged:
+            self.of_due = time.time() + 30
+            return
+        now = {"review_done": {t["id"]: t["name"] for t in done["tasks"] if "Your Review 👀" in t["tags"]},
+               "feedback": {t["id"]: t["name"] for g in tagged["groups"] for t in g["tasks"]
+                            if not t.get("completed")}}
+        old = self.state.get("omnifocus")
+        self.state["omnifocus"] = {k: list(v) for k, v in now.items()}
+        if old is None:
+            return
+        for kind, tasks in now.items():
+            for tid in tasks.keys() - set(old.get(kind, [])):
+                self.emit("omnifocus", kind, "[{}](omnifocus:///task/{})".format(tasks[tid], tid))
+
+    # loop
+
+    def start(self):
+        if self.rex:
+            threading.Thread(target=self.read_rex, daemon=True).start()
+            live = run_json([self.rex, "block", "ls", "-A", "--json"], 10) or {}
+            blocks = {b.get("block_id") for b in live.get("blocks") or []}
+            for name, meta in self.workers().items():  # leftovers from before the first watch
+                if self.first and blocks and meta.get("block") not in blocks:
+                    self.seen["report:" + name] = self.report_time(name)
+        if self.first or not self.rex:
+            sources = ["rex"] * bool(self.rex) + ["files", "ci"] + ["omnifocus"] * self.omnifocus
+            self.emit("agent-watch", "watching", ", ".join(sources) + (
+                "" if self.rex else ". No Rex: a worker stuck at a prompt is NOT heard, only its files"))
+
+    def step(self):
+        try:
+            item = self.queue.get(timeout=TICK)
+            while True:
+                if item == "start":
+                    self.snapshot()
+                elif item is None:
+                    self.health("rex", False, "rex events keeps ending")
+                else:
+                    self.health("rex", True)
+                    self.on_event(item)
+                item = self.queue.get_nowait()
+        except queue.Empty:
+            pass
+        self.flush()
+        self.check_files()
+        self.check_ci()
+        if self.omnifocus:
+            self.check_omnifocus()
+        before = getattr(self, "saved", None)
+        self.saved = json.dumps(self.state, sort_keys=True)
+        if self.saved != before:
+            self.save()
+
+
+def main():
+    p = argparse.ArgumentParser(prog="agent-watch", description=__doc__.split("\n")[0])
+    p.add_argument("--agents-dir")
+    p.add_argument("--omnifocus", action="store_true", help="also report completed reviews and new feedback")
+    p.add_argument("--no-notify", action="store_true", help="no notifications to the user")
+    p.add_argument("--for", dest="seconds", type=float, help="stop after this many seconds")
+    a = p.parse_args()
+    block = os.environ.get("REX_BLOCK")
+    rex = shutil.which(os.environ.get("SPAWN_WORKER_REX", "rex")) if block else None
+    root = os.path.abspath(agents_dir(a.agents_dir))
+    lock = watch_lock(root)  # held until exit; a second watcher would report everything twice
+    if not lock:
+        sys.exit("agent-watch already runs for " + root)
+    w = Watch(root, not a.no_notify, rex, block, a.omnifocus)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    end = time.time() + a.seconds if a.seconds else None
+    try:
+        w.start()
+        while end is None or time.time() < end:
+            w.step()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        if getattr(w, "proc", None):
+            w.proc.terminate()
+
+
+if __name__ == "__main__":
+    main()

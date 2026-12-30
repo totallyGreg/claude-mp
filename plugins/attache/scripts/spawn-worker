@@ -4,7 +4,10 @@
 spawn NAME --cwd DIR --brief FILE [--model sonnet] [--agents-dir D]
     Makes D/NAME/ (brief.md with {{AGENT_DIR}} replaced by that folder, an empty inbox.md, meta.json;
     removes an old report.txt), then splits a Rex pane beside $REX_BLOCK without taking focus and starts
-    `claude --model M "<brief>"` there in a login zsh. The brief is the worker's first prompt, read from the file: no typing into the pane, so
+    `claude --model M "<brief>"` there in a login zsh. The copy of the brief starts with the worker's own
+    report, inbox and signal paths. `trusted` in the output says whether Claude will first ask to trust DIR.
+    `monitor` is the agent-watch command to run under Monitor, and `watching` says whether one already runs.
+    The brief is the worker's first prompt, read from the file: no typing into the pane, so
     no text/Enter race. Prints JSON with the block id, the report path, and `watch`: a command for the
     lead to run in the background, so the harness wakes it when report.txt appears (no polling).
 send (TARGET | --clipboard | --file PATH) [--payload F] [--from WHO] [--agents-dir D]
@@ -14,6 +17,9 @@ send (TARGET | --clipboard | --file PATH) [--payload F] [--from WHO] [--agents-d
     pane is captured to confirm the pointer shows, with one resend. Rex can't tell what a pane runs:
     check that TARGET is a Claude pane first. --clipboard and --file (mode 600) are for the user to
     paste. Teammates and subagents get SendMessage instead, not this.
+signal KIND MESSAGE [--dir D]
+    Run by a worker: appends to D/signals.jsonl (D defaults to $ATTACHE_AGENT_DIR), which agent-watch
+    reports, and shows the state on the worker's Rex pane. KIND: blocked, error, done, note.
 close NAME [--agents-dir D]
     Sends /exit to the worker's pane, then runs transcript-errors on the worker's own transcript (spawn
     gives each worker a --session-id, so workers sharing a worktree are told apart) and prints JSON.
@@ -35,8 +41,17 @@ import sys
 import time
 import uuid
 
+from agent_signals import agents_dir, clean, status, watch_lock
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECTS = os.path.expanduser("~/.claude/projects")
+PATHS = """Your worker folder: {d}/
+- Report, when finished: {d}/report.txt
+- Inbox, reread between jobs and before each commit: {d}/inbox.md
+- To tell the lead something before the report (blocked, a red check, a milestone):
+  {me} signal blocked|error|done|note "<one line>"
+
+"""
 CLIPBOARDS = (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"])
 
 
@@ -44,22 +59,27 @@ def rex_bin():
     return os.environ.get("SPAWN_WORKER_REX", "rex")
 
 
-def project():
-    """The lead's repository name, the same from every worktree; outside git, the directory name."""
-    r = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True)
-    if r.returncode != 0:
-        return os.path.basename(os.getcwd())
-    common = os.path.realpath(r.stdout.strip())
-    if os.path.basename(common) == ".git":
-        common = os.path.dirname(common)
-    return os.path.basename(common).removesuffix(".git")
-
-
-def agents_dir(arg):
-    if arg:
-        return arg
-    return os.environ.get("ATTACHE_AGENTS_DIR") or os.path.expanduser(
-        "~/.claude/scratch/{}/agents".format(project()))
+def trusted(cwd):
+    """Will Claude start in cwd without asking "trust this folder"? Trust is inherited from a parent
+    folder, and by a worktree from its main repository. Reads ~/.claude.json, never changes it."""
+    try:
+        with open(os.path.expanduser("~/.claude.json")) as f:
+            known = json.load(f).get("projects", {})
+    except (OSError, ValueError):
+        return False
+    yes = {os.path.realpath(p) for p, v in known.items() if v.get("hasTrustDialogAccepted")}
+    starts = [os.path.realpath(cwd)]
+    r = subprocess.run(["git", "-C", cwd, "rev-parse", "--git-common-dir"], capture_output=True, text=True)
+    if r.returncode == 0:
+        starts.append(os.path.dirname(os.path.realpath(os.path.join(cwd, r.stdout.strip()))))
+    for path in starts:
+        while True:
+            if path in yes:
+                return True
+            if path == os.path.dirname(path):
+                break
+            path = os.path.dirname(path)
+    return False
 
 
 def slug(path):
@@ -73,8 +93,8 @@ def die(msg):
 
 
 def spawn_argv(name, cwd, brief, model, anchor, session):
-    inner = "cd {} && ATTACHE_WORKER=1 claude --model {} --session-id {} \"$(cat {})\"".format(
-        shlex.quote(cwd), shlex.quote(model), session, shlex.quote(brief))
+    inner = "cd {} && ATTACHE_WORKER=1 ATTACHE_AGENT_DIR={} claude --model {} --session-id {} \"$(cat {})\"".format(
+        shlex.quote(cwd), shlex.quote(os.path.dirname(brief)), shlex.quote(model), session, shlex.quote(brief))
     argv = [rex_bin(), "run", "--split", "right", "--focus=false", "--label", name, "--json"]
     if anchor:
         argv += ["-b", anchor]
@@ -93,6 +113,7 @@ def cmd_spawn(a):
     with open(a.brief, "rb") as f:
         text = f.read()
     with open(brief, "wb") as f:
+        f.write(os.fsencode(PATHS.format(d=d, me=shlex.quote(os.path.abspath(__file__)))))
         f.write(text.replace(b"{{AGENT_DIR}}", os.fsencode(d)))
     open(os.path.join(d, "inbox.md"), "a").close()
     report = os.path.join(d, "report.txt")
@@ -120,10 +141,36 @@ def cmd_spawn(a):
         json.dump(meta, f)
     watch = "until test -s {0}; do sleep 30; done; head -1 {0}".format(shlex.quote(report))
     out = {"success": True, "name": a.name, "block": meta["block"], "dir": d, "report": report,
-           "watch": watch}
+           "watch": watch, "trusted": trusted(cwd)}
+    root = os.path.dirname(d)
+    out["monitor"] = "{} --agents-dir {} --omnifocus".format(
+        shlex.quote(os.path.join(HERE, "agent-watch")), shlex.quote(root))
+    lock = watch_lock(root)
+    out["watching"] = lock is None
+    warnings = []
+    if lock:
+        lock.close()
+        warnings.append("No agent-watch is running: run `monitor` under Monitor now, or a stuck worker stays unheard")
+    if not out["trusted"]:
+        warnings.append("Claude will ask to trust {}: the user answers in the worker's pane".format(cwd))
+    if warnings:
+        out["warning"] = ". ".join(warnings)
     if a.dry_run:
         out["argv"] = argv
     print(json.dumps(out))
+
+
+def cmd_signal(a):
+    d = a.dir or os.environ.get("ATTACHE_AGENT_DIR")
+    msg = clean(a.message)
+    if d:
+        with open(os.path.join(d, "signals.jsonl"), "a") as f:
+            f.write(json.dumps({"at": time.time(), "kind": a.kind, "detail": msg}, ensure_ascii=False) + "\n")
+    state = {"note": "working"}.get(a.kind, a.kind)
+    shown = status(state, msg, "question" if a.kind == "blocked" else None)
+    if not d and not shown:
+        die("Nowhere to signal: no ATTACHE_AGENT_DIR or --dir, and no Rex pane")
+    print(json.dumps({"success": True, "file": bool(d), "rex": shown}))
 
 
 def write_private(path, text):
@@ -239,6 +286,9 @@ def cmd_close(a):
             meta = json.load(f)
     except OSError:
         die("No worker named " + a.name + " in " + agents_dir(a.agents_dir))
+    meta["closed"] = True  # agent-watch stops following it
+    with open(os.path.join(d, "meta.json"), "w") as f:
+        json.dump(meta, f)
     closed = False
     if meta.get("block"):
         s = subprocess.run([rex_bin(), "send", "-b", meta["block"], "/exit"], capture_output=True)
@@ -277,8 +327,12 @@ def main():
     c = sub.add_parser("close", help="exit the worker and list its tool errors")
     c.add_argument("name")
     c.add_argument("--agents-dir")
+    g = sub.add_parser("signal", help="worker: tell the lead something now, without ending the turn")
+    g.add_argument("kind", choices=("blocked", "done", "error", "note"))
+    g.add_argument("message")
+    g.add_argument("--dir", help="the worker's folder; default $ATTACHE_AGENT_DIR")
     a = p.parse_args()
-    {"spawn": cmd_spawn, "send": cmd_send, "close": cmd_close}[a.cmd](a)
+    {"spawn": cmd_spawn, "send": cmd_send, "close": cmd_close, "signal": cmd_signal}[a.cmd](a)
 
 
 if __name__ == "__main__":

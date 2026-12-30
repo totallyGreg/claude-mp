@@ -11,6 +11,7 @@ Terminal and shell expert that diagnoses problems, composes tools into workflows
 
 | Version | Date | Trigger | Prompt | Coherence | Overall |
 |---------|------|---------|--------|-----------|---------|
+| 5.30.0 | **signals-monitoring 1.1.0: agents and programs signal each other natively.** New `references/agent_signals_guide.md`: the Program Status Protocol (OSC 7501), `rex events`, what Claude Code already reports by itself, sending from an agent's shell without `/dev/tty`, Darwin notifications, and a tested fallback for each tool that may be missing. **Fixed examples that failed:** bare `log` is a zsh builtin (now `/usr/bin/log`), `logger -t` tags can't be searched, `notify_when_done` assigned zsh's read-only `status`, and `notify` lost messages when `terminal-notifier` is installed but not allowed. environment-composition 2.8.2 points to the guide. |
 | 5.29.1 | terminal-emulation 4.2.2: the recording reference and the changelog name a generic examples repo. |
 | 5.29.0 | editor-dev 1.1.0: the decision table adds "a change already reviewed as a diff → `git apply` after `--check`"; tracked files are edited in place, never via a copy or backup. |
 | 5.28.0 | 2026-12-24 | 100 | 100 | 100 | **100** |
@@ -82,6 +83,7 @@ System observability and event-response:
 - Process inspection (pgrep, lsof, ps)
 - macOS notifications (osascript, terminal-notifier)
 - `logwatch` — tmux pane with filtered live log stream
+- Agent and program signals: Rex program status and events, fallbacks without Rex
 
 ### Skill: environment-composition
 Tool composition engine and workflow discovery:
@@ -178,7 +180,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 90/100** (Good) — 2026-12-24
+**Score: 90/100** (Good) — 2026-12-30
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -204,16 +206,17 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 92/100** (Good) — 2026-10-13
+**Score: 97/100** (Excellent) — 2026-12-30
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
-| 100 | 90 | 80 | 100 | 100 |
+| 98 | 90 | 100 | 100 | 100 |
 
 ### Version History
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.1.0 | 2026-12-30 | - | Agent and program signals guide with fallbacks per missing tool; four broken logging and notification examples fixed. | 98 | 90 | 100 | 100 | 100 | 97 |
 | 1.0.0 | - | [#86](https://github.com/totallyGreg/claude-mp/issues/86) | Initial release: macOS logging, Unix signals, file watching, notifications, logwatch tmux function | - | - | - | - | - | 88 |
 
 **Metric Legend:** Concs=Conciseness, Complx=Complexity, Spec=Spec Compliance, Progr=Progressive Disclosure, Descr=Description Quality (0-100 scale)

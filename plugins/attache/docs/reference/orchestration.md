@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-12-24
+last_verified: 2026-12-30
 status: draft
 ---
 
@@ -32,7 +32,8 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
   | lead → subagent | SendMessage |
   | lead → pane worker | append to its `inbox.md`; typing into its pane is the fallback |
   | any → an already-running agent | `/handoff`: SendMessage, else a payload file and one pointer line, else clipboard |
-  | worker → lead | `report.txt` (the completion signal; a message is a bonus). Never type into the lead's pane |
+  | worker → lead | `report.txt` when finished; `spawn-worker signal` before that. Never type into the lead's pane |
+  | any worker event → lead | `agent-watch` under Monitor (§ Hearing from workers) |
   | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
   | lead → user | chat, or a `Your Review 👀` task (§ The report contract), plus a review pane |
 
@@ -65,14 +66,56 @@ returned reply (may be truncated) as a fallback to `report.txt`. A Claude teamma
 1. **Start:** `scripts/spawn-worker spawn NAME --cwd WORKTREE --brief FILE`, run from the lead's directory,
    splits a pane beside the lead (no focus change) and starts `claude --model sonnet "<brief>"`. The brief is
    the first prompt, read from a file.
-2. **Hear:** run the printed `watch` command in the background; the harness wakes the lead when
-   `report.txt` appears. No polling, no screen reading. Check once that the worker started
-   (`rex capture -b <block> | tail`).
+   `trusted: false` in its output means Claude first asks to trust the folder: tell the user, who answers in the pane.
+2. **Hear:** `scripts/agent-watch` under Monitor, one for all workers (§ Hearing from workers). No polling, no
+   screen reading. Without Monitor, run the printed `watch` command in the background: it hears only the report.
 3. **Add work:** append to `inbox.md` (the brief has the worker reread it). Typing into the pane is the
    fallback. Send a plain instruction, never a request to acknowledge (the
    worker replies and stops). Look at the pane (`rex capture -b <label> --trim`) before calling a worker busy.
 4. **Verify:** rerun every check yourself; a report is a claim.
 5. **Close:** `spawn-worker close NAME` sends `/exit` and runs `transcript-errors` on the worker's session.
+
+### Hearing from workers
+
+Arm it once, before the first spawn, while anything is in flight:
+
+```
+Monitor  command: ${CLAUDE_PLUGIN_ROOT}/scripts/agent-watch --omnifocus   timeout_ms: 1800000
+```
+
+`spawn-worker spawn` prints this exact command as `monitor`, and warns while no watcher runs (`watching: false`).
+Only one runs per agents folder; a second one exits.
+
+Each event is one line, already filtered: `{"at", "name", "kind", "detail"}`. Start several workers, keep working,
+and act only on these:
+
+| Kind | Means | Do |
+|---|---|---|
+| `report` | `report.txt` was written; detail is its status line | verify it |
+| `blocked` | a prompt is waiting; Rex has already notified the user | answer through `inbox.md` if the worker signalled it; a permission or trust prompt is the user's: say which pane |
+| `idle` | the turn ended with no new report | read the pane once; send the next step |
+| `error`, `done`, `note` | the worker ran `spawn-worker signal` (`error` may also be Claude's own) | as the text says |
+| `exited`, `closed` | the pane ended before `spawn-worker close` | read the branch, resume once |
+| `checks_passed`, `checks_failed`, `review`, `merged`, `closed` | a GitHub PR listed in `ci.txt` | fix, or go on |
+| `review_done`, `feedback` | the user completed a `Your Review 👀` task, or tagged one `Feedback🔊` | read that task |
+| `watching`, `source_lost` | what is and isn't heard | on `source_lost`, use the fallback below |
+
+- **Follow a PR:** add its URL as a line to `<agents folder>/ci.txt` when you open it. GitLab isn't covered yet.
+- **Re-arm when Monitor expires** (30 minutes at most) if something is still in flight: nothing is repeated, and what
+  happened in between is reported. Nothing in flight: let it end.
+- **Reordering in OmniFocus sends nothing**: each round re-reads the order anyway.
+- **Log:** `<agents folder>/events.jsonl` keeps every event.
+
+**When a tool is missing:**
+
+| Missing | Still heard | Do instead |
+|---|---|---|
+| Rex (`$REX_BLOCK` unset) | files, `ci`, `omnifocus`; its first line says so | no pane workers: use subagents, which report by themselves |
+| Monitor | the report | the `watch` command `spawn` prints, in the background |
+| `gh`, or not logged in | all but `ci` (`source_lost`) | tell the user to log in |
+| Rex notifications | everything | nothing: it falls back to `terminal-notifier`, then `osascript` |
+
+How the signals work, and other fallbacks: terminal-guru signals-monitoring `references/agent_signals_guide.md`.
 
 Workers never call `ofo`: Attache alone writes to OmniFocus, and files the worker's `friction:` lines.
 A worker's checkpoint is committing early on its branch. After an API or network failure Attache reads the branch and
@@ -102,9 +145,8 @@ Every brief is complete on its own (the worker shares no conversation) and carri
   read-only; the archivist guard asks the user to confirm each). Read with Read/Grep or a standalone
   `obsidian read/search/base:query`; write only with `vault-write apply`, one call per file;
 - the naming rule: label only your own pane; never rename the session or a tab;
-- the coordination folder `{{AGENT_DIR}}/` (`spawn` fills it in), the instruction to reread
-  `{{AGENT_DIR}}/inbox.md` between jobs and before each commit, the full path `{{AGENT_DIR}}/report.txt`, and
-  the report contract below;
+- the report contract below. `spawn` itself puts the worker's report, inbox and signal paths at the top of the
+  brief (elsewhere write `{{AGENT_DIR}}`, which it fills in); say which checks to signal, such as a red gate;
 - for UI work (a pane, a page, a status board): mock it first, then look at the rendered output itself (a
   screenshot or the live pane, not tests or text captures) before reporting done;
 - its own worktree and branch, which the lead merges. A shared worktree is the exception: commit only your own
