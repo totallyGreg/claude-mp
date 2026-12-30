@@ -86,7 +86,8 @@ repo before hand-writing a command. No profile: suggest `/terminal-guru:workflow
 
 **Model choice:** local models (free, slower, wrong more often) for bulk reading, extraction, triage and
 eval sweeps; verify their output. `fm` first for small structured tasks, `decide` (d3-flash) where
-classification accuracy matters. Anything whose failure would be silent stays on the hosted main model.
+classification accuracy matters, a Sonnet worker for building from a clear brief. Design decisions, root
+causes, security and anything whose failure would be silent stay on the hosted main model.
 
 ## The brief
 
