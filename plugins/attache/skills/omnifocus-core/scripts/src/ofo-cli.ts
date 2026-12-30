@@ -280,23 +280,46 @@ function parseStdinInput(raw: string): Record<string, unknown> | Record<string, 
   }
 }
 
-/** Create, then apply --repeat through update (the plug-in's create has no repeat; #300). One JSON result. */
+/** --before/--after/--top/--bottom, shared by create and move: refuse a missing anchor or flags that can't go together. */
+function checkPlacement(o: Record<string, unknown>, usage: string): void {
+  for (const k of ['before', 'after']) {
+    if (k in o && !o[k]) die('--' + k + ' needs a value. ' + usage);
+  }
+  if (['before', 'after', 'top', 'bottom'].filter(k => k in o).length > 1) die('Give only one of --before, --after, --top, --bottom. ' + usage);
+  if (('before' in o || 'after' in o) && ('parent' in o || 'project' in o)) die('--before/--after cannot be combined with --parent/--project. ' + usage);
+}
+
+/**
+ * Create, then apply --repeat through update (the plug-in's create has no repeat; #300). One JSON result.
+ * A placement flag answered without `order` was ignored by an old bundle: say so (#329).
+ */
 function createThenRepeat(createArgs: Record<string, unknown>, repeat: Record<string, unknown>): void {
-  if (Object.keys(repeat).length === 0) { runAction('ofo-create', createArgs); return; }
-  if (repeat['repeat'] === undefined) die('--repeat-type, --anchor and --catch-up need --repeat');
+  const placed = ['before', 'after', 'top', 'bottom'].some(k => createArgs[k]);
+  const repeats = Object.keys(repeat).length > 0;
+  if (!placed && !repeats) { runAction('ofo-create', createArgs); return; }
+  if (repeats && repeat['repeat'] === undefined) die('--repeat-type, --anchor and --catch-up need --repeat');
   const raw = runActionCapture('ofo-create', createArgs);
   let created: { success?: boolean; task?: { id?: string } } & Record<string, unknown>;
   try { created = JSON.parse(raw); } catch { process.stdout.write(raw); process.exit(1); }
   const id = created.task?.id;
   if (!created.success || !id) { emit(raw); process.exit(1); }
-  const upd = runActionCapture('ofo-update', { id, ...repeat });
-  let updated: { success?: boolean; error?: string; task?: Record<string, unknown> };
-  try { updated = JSON.parse(upd); } catch { updated = { success: false, error: upd }; }
-  if (!updated.success) {
-    emit({ ...created, success: false, error: 'Created ' + id + ' but setting the repeat failed: ' + (updated.error ?? 'unknown error') });
+  let result: Record<string, unknown> = created;
+  if (repeats) {
+    const upd = runActionCapture('ofo-update', { id, ...repeat });
+    let updated: { success?: boolean; error?: string; task?: Record<string, unknown> };
+    try { updated = JSON.parse(upd); } catch { updated = { success: false, error: upd }; }
+    if (!updated.success) {
+      emit({ ...created, success: false, error: 'Created ' + id + ' but setting the repeat failed: ' + (updated.error ?? 'unknown error') });
+      process.exit(1);
+    }
+    result = { ...created, task: { ...(created.task ?? {}), ...(updated.task ?? {}) } };
+  }
+  if (placed && !created['order']) {
+    emit({ ...result, success: false, error: 'Created ' + id + ' but did not place it: the Attache bundle in OmniFocus is out of date. ' +
+      'Run `ofo bundle install Attache`, then place it with `ofo move ' + id + '`; do not create it again.' });
     process.exit(1);
   }
-  emit({ ...created, task: { ...(created.task ?? {}), ...(updated.task ?? {}) } });
+  emit(result);
 }
 
 function cmdCreate(args: string[]): void {
@@ -305,6 +328,8 @@ function cmdCreate(args: string[]): void {
   let flagged = false;
   let plainNote = false;
   const repeat: Record<string, unknown> = {};
+  const place: Record<string, unknown> = {};
+  const usage = 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--top | --bottom | --before <id> | --after <id>] [--tags t1,t2] [--due YYYY-MM-DD]';
 
   let i = 0;
   while (i < args.length) {
@@ -313,6 +338,10 @@ function cmdCreate(args: string[]): void {
       case '--name':    name = args[++i] || ''; break;
       case '--project': project = args[++i] || ''; break;
       case '--parent':  parent = parseOmniFocusUrl(args[++i] || ''); break;
+      case '--top':     place['top'] = true; break;
+      case '--bottom':  place['bottom'] = true; break;
+      case '--before':  place['before'] = parseOmniFocusUrl(args[++i] || ''); break;
+      case '--after':   place['after'] = parseOmniFocusUrl(args[++i] || ''); break;
       case '--note':    note = args[++i] || ''; break;
       case '--due':     due = args[++i] || ''; break;
       case '--defer':   defer_ = args[++i] || ''; break;
@@ -338,6 +367,7 @@ function cmdCreate(args: string[]): void {
 
     // JSON array: batch create
     if (Array.isArray(parsed)) {
+      if (Object.keys(place).length > 0) die('--top, --bottom, --before and --after place one task, not a batch.');
       // Merge CLI flags into each item
       const items = parsed.map(item => {
         const merged = { ...item };
@@ -377,13 +407,15 @@ function cmdCreate(args: string[]): void {
     if (estimate) stdinObj.estimate = parseInt(estimate, 10);
     if (plannedDate) stdinObj.plannedDate = plannedDate;
     if (tags) stdinObj.tags = tags.split(',').map(t => t.trim());
+    Object.assign(stdinObj, place);
+    checkPlacement(stdinObj, usage);
 
     createThenRepeat(stdinObj, repeat);
     return;
   }
 
   // No stdin: require --name
-  if (!name) usageDie('create', 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
+  if (!name) usageDie('create', usage);
 
   const argObj: Record<string, unknown> = { name };
   if (project) argObj.project = project;
@@ -396,6 +428,8 @@ function cmdCreate(args: string[]): void {
   if (plannedDate) argObj.plannedDate = plannedDate;
   if (flagged) argObj.flagged = true;
   if (tags) argObj.tags = tags.split(',').map(t => t.trim());
+  Object.assign(argObj, place);
+  checkPlacement(argObj, usage);
 
   createThenRepeat(argObj, repeat);
 }
@@ -439,6 +473,8 @@ function cmdUpdate(args: string[]): void {
       }
       case '--sequential': argObj.sequential = true; break;
       case '--parallel':   argObj.sequential = false; break;
+      case '--complete-with-last-action': argObj.completeWithLastAction = true; break;
+      case '--no-complete-with-last-action': argObj.completeWithLastAction = false; break;
       case '--estimate': argObj.estimate = parseInt(args[++i] || '0', 10); break;
       case '--repeat': {
         const val = args[++i] || '';
@@ -494,14 +530,11 @@ function cmdMove(args: string[]): void {
     i++;
   }
   if (ids.length === 0) usageDie('move', usage);
-  for (const k of ['before', 'after', 'parent', 'project']) {
+  for (const k of ['parent', 'project']) {
     if (k in argObj && !argObj[k]) die('--' + k + ' needs a value. ' + usage);
   }
+  checkPlacement(argObj, usage);
   const positions = ['before', 'after', 'top', 'bottom'].filter(k => k in argObj).length;
-  if (positions > 1) die('Give only one of --before, --after, --top, --bottom. ' + usage);
-  if (('before' in argObj || 'after' in argObj) && ('parent' in argObj || 'project' in argObj)) {
-    die('--before/--after cannot be combined with --parent/--project. ' + usage);
-  }
   if ('parent' in argObj && 'project' in argObj) die('Give --parent or --project, not both. ' + usage);
   if (positions === 0 && !('parent' in argObj) && !('project' in argObj)) usageDie('move', usage);
   argObj.ids = ids;
@@ -1302,9 +1335,9 @@ Commands:
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
-  project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]
-                                    Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder is given,
+  project create --name "..." (--folder NAME | --root) [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
+  project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]
+                                    Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder or --root is given,
                                     and starts it active with a fresh review date. A missing name is an error that lists it;
                                     names used only in tasks may stay and come back as unfilled
   project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
@@ -1344,7 +1377,7 @@ Filters for 'list':
 
 Output options (any read verb):
   --fields a,b,c            Keep only these keys on each listed item (and on info's task/project)
-  --brief                   Keep id, name, status (taskStatus|status), project
+  --brief                   Keep id, name, status (taskStatus|status), project, flagged
   --only-flagged            Keep flagged items
   --only-tag NAME           Keep items carrying this tag
   --only-status next,available   Keep items with one of these statuses
@@ -1354,6 +1387,9 @@ Create options:
   --name "Task name"        Task name (required)
   --project "Project"       Target project (ignored if --parent given)
   --parent <id|url>         Nest under an existing task (becomes action-group child)
+  --top | --bottom          First or last in the parent, project or inbox (default: last)
+  --before <id> | --after <id>  Next to that task, in its container (not with --parent/--project)
+                            With a placement flag the reply has order: the sibling order
   --tags "tag1,tag2"        Comma-separated tags
   --due YYYY-MM-DD          Due date
   --defer YYYY-MM-DD        Defer date
@@ -1375,6 +1411,8 @@ Update options:
   --capture <shortcut>      Add a capture tag: question, discontent, decide, routine, evening
   --sequential              Make this task's children run sequentially (action group)
   --parallel                Make this task's children run in parallel
+  --complete-with-last-action | --no-complete-with-last-action
+                            A task with children completes when its last child does (or not)
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
   --plain-note              Write --note/--note-append as plain text
   --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (Now, Next, ...) of the note in place;
@@ -1727,11 +1765,13 @@ function cmdSystemMap(args: string[]): void {
 /** `ofo project create --template <id|name>`: takes only its own flags, so nothing given is silently ignored. */
 function cmdProjectFromTemplate(args: string[]): void {
   let template = '', folder = '';
+  let root = false;
   const values: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--template': template = args[++i] || ''; break;
       case '--folder':   folder = args[++i] || ''; break;
+      case '--root':     root = true; break;
       case '--fill': {
         const pair = args[++i] || '';
         const eq = pair.indexOf('=');
@@ -1742,8 +1782,9 @@ function cmdProjectFromTemplate(args: string[]): void {
       default: die('Unknown flag with --template: ' + args[i]);
     }
   }
-  if (!template) die('Usage: ofo project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]');
-  runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}) });
+  if (!template) die('Usage: ofo project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]');
+  if (folder && root) die('Give --folder or --root, not both.');
+  runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}), ...(root ? { root } : {}) });
 }
 
 function cmdProjects(args: string[]): void {
@@ -1852,6 +1893,7 @@ function cmdProject(args: string[]): void {
     let sequential: boolean | undefined;
     let flagged = false;
     let createMissing = false;
+    let root = false;
     let reviewIntervalSteps = 0;
     let reviewIntervalUnit = 'weeks';
     for (let i = 1; i < args.length; i++) {
@@ -1865,6 +1907,7 @@ function cmdProject(args: string[]): void {
         case '--parallel':   sequential = false; break;
         case '--flagged':    flagged = true; break;
         case '--create-missing': createMissing = true; break;
+        case '--root':       root = true; break;
         case '--review-every': {
           // Format: "--review-every 1 week" or "--review-every 7 days"
           reviewIntervalSteps = parseInt(args[++i] || '0', 10);
@@ -1875,6 +1918,7 @@ function cmdProject(args: string[]): void {
       }
     }
     if (!name) die('--name is required');
+    if (!folder === !root) die('Give --folder NAME (where the project goes) or --root (top level), exactly one.');
     const payload: Record<string, unknown> = { name };
     if (folder) payload['folder'] = folder;
     if (note) payload['note'] = note;

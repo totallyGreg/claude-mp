@@ -31,7 +31,7 @@ declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
-const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Log', 'History',
+const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Tracker', 'Log', 'History',
   // Older names, still read in existing notes (see LABEL_NOW)
   'State', 'Next action', 'Verify',
   // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
@@ -226,6 +226,23 @@ function enumName(v: unknown): string {
   return m ? (m[1] ?? s) : s;
 }
 
+/** Not completed or dropped. OmniFocus calls such a task Available, Next, Blocked, DueSoon or Overdue. */
+function isRemaining(t: Task): boolean {
+  if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return false;
+  return !(t.completed || t.effectivelyCompleted || t.effectivelyDropped);
+}
+
+/** Can be worked on now: every remaining status but Blocked. */
+function isActionable(t: Task): boolean {
+  const s = t.taskStatus;
+  return s === Task.Status.Available || s === Task.Status.Next || s === Task.Status.DueSoon || s === Task.Status.Overdue;
+}
+
+/** A remaining flagged task; a project's root task is the project, not a task to list. */
+function isFlaggedTask(t: Task): boolean {
+  return t.flagged && !t.project && isRemaining(t);
+}
+
 /**
  * normalizeTask — single canonical task shape used by getTask, searchTasks, and listTasks.
  * Eliminates field-set drift across the three query functions.
@@ -321,6 +338,13 @@ function getTask(args: OfoArgs): OfoResult {
     if (!p) return { success: false, error: 'Project not found: ' + id };
     let projPlannedDate: string | null = null;
     try { projPlannedDate = p.plannedDate ? p.plannedDate.toISOString() : null; } catch (_) {}
+    const statusCounts: { [status: string]: number } = {};
+    const droppedTasks: Array<{ id: string; name: string }> = [];
+    p.flattenedTasks.forEach(function(t: Task) {
+      const status = enumName(t.taskStatus);
+      statusCounts[status] = (statusCounts[status] || 0) + 1;
+      if (status === 'Dropped') droppedTasks.push(briefTask(t));
+    });
     return {
       success: true,
       project: {
@@ -336,6 +360,8 @@ function getTask(args: OfoArgs): OfoResult {
         note: p.note,
         tags: p.tags.map(function(tag: Tag) { return tag.name; }),
         taskCount: p.flattenedTasks.length,
+        statusCounts: statusCounts,
+        droppedTasks: droppedTasks,
         sequential: p.sequential,
         completeWithLastAction: p.completedByChildren,
         parentFolder: p.parentFolder ? p.parentFolder.name : null,
@@ -521,24 +547,86 @@ function resolveTags(refs: string[]): { tags: Tag[]; error?: string } {
   return { tags };
 }
 
+// === PLACEMENT (create and move) ===
+
+/** Where a task goes: the insertion location, the container, and that container's children. */
+interface Place {
+  location: Task.ChildInsertionLocation;
+  container: { type: string; id: string; name: string };
+  childrenOf: () => Task[];
+}
+
+/** The placement flags that can't go together, or null. */
+function placementError(args: OfoArgs): string | null {
+  const given = [args.before, args.after, args.top, args.bottom].filter(function(v) { return v !== undefined && v !== false; }).length;
+  if (given > 1) return 'Give only one of --before, --after, --top, --bottom';
+  if ((args.before || args.after) && (args.parent || args.project)) return '--before/--after cannot be combined with --parent/--project';
+  return null;
+}
+
+function placeUnder(p: Task, atTop: boolean): Place {
+  return { location: atTop ? p.beginning : p.ending, container: { type: 'task', id: p.id.primaryKey, name: p.name }, childrenOf: function() { return p.children; } };
+}
+
+function placeInProject(p: Project, atTop: boolean): Place {
+  return { location: atTop ? p.task.beginning : p.task.ending, container: { type: 'project', id: p.id.primaryKey, name: p.name }, childrenOf: function() { return p.task.children; } };
+}
+
+function placeInInbox(atTop: boolean): Place {
+  return { location: atTop ? inbox.beginning : inbox.ending, container: { type: 'inbox', id: '', name: 'Inbox' }, childrenOf: function() { return Array.prototype.slice.call(inbox); } };
+}
+
+/** Right before or after an anchor task, in the anchor's own container. */
+function placeBeside(anchor: Task, before: boolean): Place {
+  const ap = anchor.parent;
+  const place = ap && !ap.project ? placeUnder(ap, false) : anchor.containingProject ? placeInProject(anchor.containingProject, false) : placeInInbox(false);
+  place.location = before ? anchor.before : anchor.after;
+  return place;
+}
+
+/** The anchor of --before/--after, or why it can't be one. */
+function resolveAnchor(id: string): { anchor?: Task; error?: string } {
+  const anchor = Task.byIdentifier(id);
+  if (!anchor) return { error: 'Anchor task not found: ' + id };
+  if (anchor.project) return { error: 'Anchor is a project root task: ' + id };
+  return { anchor: anchor };
+}
+
+/** A container's remaining children in order, short. */
+function siblingOrder(place: Place): Array<{ id: string; name: string }> {
+  return Array.prototype.slice.call(place.childrenOf()).filter(isRemaining).map(briefTask);
+}
+
+function briefTask(t: Task): { id: string; name: string } { return { id: t.id.primaryKey, name: t.name }; }
+
 // === CREATE ===
 
 function createTask(args: OfoArgs): OfoResult {
-  let location = inbox.ending;
-  // `parent` (task ID) wins over `project` when both are supplied — nesting
-  // a task under an existing parent implies that parent's containing project.
-  if (args.parent) {
+  const conflict = placementError(args);
+  if (conflict) return { success: false, error: conflict };
+  const atTop = args.top === true;
+  let place: Place;
+  if (args.before || args.after) {
+    const r = resolveAnchor((args.before || args.after) as string);
+    if (r.error) return { success: false, error: r.error };
+    place = placeBeside(r.anchor!, !!args.before);
+  } else if (args.parent) {
+    // `parent` (task ID) wins over `project` when both are supplied — nesting
+    // a task under an existing parent implies that parent's containing project.
     const parentTask = Task.byIdentifier(args.parent as string);
     if (!parentTask) return { success: false, error: 'Parent task not found: ' + args.parent };
-    location = parentTask.ending;
+    place = placeUnder(parentTask, atTop);
   } else if (args.project) {
     const r = resolveProject(args.project as string);
     if (r.error) return { success: false, error: r.error };
-    location = r.project!.task.ending;
+    place = placeInProject(r.project!, atTop);
+  } else {
+    place = placeInInbox(atTop);
   }
+  const placed = !!(args.before || args.after || args.top || args.bottom);
   const resolvedTags = resolveTags((args.tags as string[] | undefined) || []);
   if (resolvedTags.error) return { success: false, error: resolvedTags.error };
-  const t = new Task(args.name as string, location);
+  const t = new Task(args.name as string, place.location);
   let noteWarning: string | null = null;
   if (args.note) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
   if (args.flagged) t.flagged = true;
@@ -559,6 +647,7 @@ function createTask(args: OfoArgs): OfoResult {
       project: t.containingProject ? t.containingProject.name : 'Inbox',
       plannedDate: createPlannedDate
     },
+    ...(placed ? { order: siblingOrder(place) } : {}),
     ...(noteWarning ? { noteWarning } : {})
   };
 }
@@ -576,95 +665,60 @@ function moveTask(args: OfoArgs): OfoResult {
     tasks.push(t);
   }
   const movedIds = tasks.map(function(t: Task) { return t.id.primaryKey; });
-  const hasPos = [args.before, args.after, args.top, args.bottom].filter(function(v) { return v !== undefined && v !== false; }).length;
-  if (hasPos > 1) return { success: false, error: 'Give only one of --before, --after, --top, --bottom' };
-  if ((args.before || args.after) && (args.parent || args.project)) {
-    return { success: false, error: '--before/--after cannot be combined with --parent/--project' };
-  }
+  const conflict = placementError(args);
+  if (conflict) return { success: false, error: conflict };
   if (args.parent && args.project) return { success: false, error: 'Give --parent or --project, not both' };
-  if (hasPos === 0 && !args.parent && !args.project) {
+  if (!args.before && !args.after && !args.top && !args.bottom && !args.parent && !args.project) {
     return { success: false, error: 'Give one of --before, --after, --top, --bottom (or --parent/--project)' };
   }
 
   // Resolve the destination container and insertion location.
-  let container: { type: string; id: string; name: string };
-  let childrenOf: () => Task[];
-  let location: any;
+  let place: Place;
   const atTop = args.top === true;
-
-  function containerOfParentTask(p: Task) {
-    return { type: 'task', id: p.id.primaryKey, name: p.name };
-  }
-  function containerOfProject(p: Project) {
-    return { type: 'project', id: p.id.primaryKey, name: p.name };
-  }
 
   if (args.before || args.after) {
     const anchorId = (args.before || args.after) as string;
-    const anchor = Task.byIdentifier(anchorId);
-    if (!anchor) return { success: false, error: 'Anchor task not found: ' + anchorId };
-    if (movedIds.indexOf(anchor.id.primaryKey) >= 0) return { success: false, error: 'A moved task cannot be its own anchor: ' + anchorId };
-    if (anchor.project) return { success: false, error: 'Anchor is a project root task: ' + anchorId };
-    location = args.before ? anchor.before : anchor.after;
-    const ap = anchor.parent;
-    if (ap && !ap.project) { container = containerOfParentTask(ap); childrenOf = function() { return ap.children; }; }
-    else if (anchor.containingProject) { container = containerOfProject(anchor.containingProject); const acp = anchor.containingProject; childrenOf = function() { return acp.task.children; }; }
-    else { container = { type: 'inbox', id: '', name: 'Inbox' }; childrenOf = function() { return Array.prototype.slice.call(inbox); }; }
-  } else {
-    if (args.parent) {
-      const p = Task.byIdentifier(args.parent as string);
-      if (!p) return { success: false, error: 'Parent task not found: ' + args.parent };
-      if (movedIds.indexOf(p.id.primaryKey) >= 0) return { success: false, error: 'A task cannot be moved into itself: ' + args.parent };
-      for (let a = p.parent; a; a = a.parent) {
-        if (movedIds.indexOf(a.id.primaryKey) >= 0) return { success: false, error: 'Parent is a descendant of a moved task (cycle): ' + args.parent };
-      }
-      container = containerOfParentTask(p);
-      childrenOf = function() { return p.children; };
-      location = atTop ? p.beginning : p.ending;
-    } else if (args.project) {
-      const r = resolveProject(args.project as string);
-      if (r.error) return { success: false, error: r.error };
-      container = containerOfProject(r.project!);
-      const rp = r.project!; childrenOf = function() { return rp.task.children; };
-      location = atTop ? r.project!.task.beginning : r.project!.task.ending;
-    } else {
-      // Current container: all tasks must share it.
-      const keyOf = function(t: Task): string {
-        if (t.parent && !t.parent.project) return 't:' + t.parent.id.primaryKey;
-        if (t.containingProject) return 'p:' + t.containingProject.id.primaryKey;
-        return 'inbox';
-      };
-      const key = keyOf(tasks[0]!);
-      for (const t of tasks) {
-        if (keyOf(t) !== key) return { success: false, error: 'Tasks are in different containers; pass --parent or --project' };
-      }
-      const t0 = tasks[0]!;
-      if (t0.parent && !t0.parent.project) {
-        container = containerOfParentTask(t0.parent); const tp = t0.parent; childrenOf = function() { return tp.children; };
-        location = atTop ? t0.parent.beginning : t0.parent.ending;
-      } else if (t0.containingProject) {
-        container = containerOfProject(t0.containingProject); const tcp = t0.containingProject; childrenOf = function() { return tcp.task.children; };
-        location = atTop ? t0.containingProject.task.beginning : t0.containingProject.task.ending;
-      } else {
-        container = { type: 'inbox', id: '', name: 'Inbox' }; childrenOf = function() { return Array.prototype.slice.call(inbox); };
-        location = atTop ? inbox.beginning : inbox.ending;
-      }
+    const r = resolveAnchor(anchorId);
+    if (r.error) return { success: false, error: r.error };
+    if (movedIds.indexOf(r.anchor!.id.primaryKey) >= 0) return { success: false, error: 'A moved task cannot be its own anchor: ' + anchorId };
+    place = placeBeside(r.anchor!, !!args.before);
+  } else if (args.parent) {
+    const p = Task.byIdentifier(args.parent as string);
+    if (!p) return { success: false, error: 'Parent task not found: ' + args.parent };
+    if (movedIds.indexOf(p.id.primaryKey) >= 0) return { success: false, error: 'A task cannot be moved into itself: ' + args.parent };
+    for (let a = p.parent; a; a = a.parent) {
+      if (movedIds.indexOf(a.id.primaryKey) >= 0) return { success: false, error: 'Parent is a descendant of a moved task (cycle): ' + args.parent };
     }
+    place = placeUnder(p, atTop);
+  } else if (args.project) {
+    const r = resolveProject(args.project as string);
+    if (r.error) return { success: false, error: r.error };
+    place = placeInProject(r.project!, atTop);
+  } else {
+    // Current container: all tasks must share it.
+    const keyOf = function(t: Task): string {
+      if (t.parent && !t.parent.project) return 't:' + t.parent.id.primaryKey;
+      if (t.containingProject) return 'p:' + t.containingProject.id.primaryKey;
+      return 'inbox';
+    };
+    const key = keyOf(tasks[0]!);
+    for (const t of tasks) {
+      if (keyOf(t) !== key) return { success: false, error: 'Tasks are in different containers; pass --parent or --project' };
+    }
+    const t0 = tasks[0]!;
+    place = t0.parent && !t0.parent.project ? placeUnder(t0.parent, atTop)
+      : t0.containingProject ? placeInProject(t0.containingProject, atTop) : placeInInbox(atTop);
   }
 
   // Moving several tasks together keeps their given order (OmniFocus inserts
   // the array in order at the location).
-  moveTasks(tasks, location);
+  moveTasks(tasks, place.location);
 
-  const live = function(t: Task): boolean {
-    return !t.completed && !t.effectivelyCompleted && !t.effectivelyDropped;
-  };
-  const brief = function(t: Task) { return { id: t.id.primaryKey, name: t.name }; };
   return {
     success: true,
-    moved: tasks.map(brief),
-    container: container,
-    order: Array.prototype.slice.call(childrenOf()).filter(live).map(brief)
+    moved: tasks.map(briefTask),
+    container: place.container,
+    order: siblingOrder(place)
   };
 }
 
@@ -674,6 +728,9 @@ function updateTask(args: OfoArgs): OfoResult {
   const id = args.id as string;
   const t = Task.byIdentifier(id);
   if (!t) return { success: false, error: 'Task not found: ' + id };
+  if (args.completeWithLastAction !== undefined && t.children.length === 0) {
+    return { success: false, error: '--complete-with-last-action is for a task with children; this one has no children' };
+  }
   let sectionResult: { error?: string; created?: boolean } | null = null;
   if (args.noteSection !== undefined) {
     if (args.noteText === undefined) return { success: false, error: '--note-section needs --text' };
@@ -686,6 +743,7 @@ function updateTask(args: OfoArgs): OfoResult {
   if (args.noteAppend !== undefined) noteWarning = applyNote(t, args.noteAppend as string, true, args.plainNote === true) || noteWarning;
   if (args.flagged !== undefined) t.flagged = args.flagged as boolean;
   if (args.sequential !== undefined) t.sequential = args.sequential as boolean;
+  if (args.completeWithLastAction !== undefined) t.completedByChildren = args.completeWithLastAction as boolean;
   if (args.due !== undefined) t.dueDate = args.due === null ? null : parseDate(args.due as string);
   if (args.defer !== undefined) t.deferDate = args.defer === null ? null : parseDate(args.defer as string);
   if (args.estimate !== undefined) t.estimatedMinutes = args.estimate as number;
@@ -734,6 +792,7 @@ function updateTask(args: OfoArgs): OfoResult {
       project: t.containingProject ? t.containingProject.name : 'Inbox',
       flagged: t.flagged,
       sequential: t.sequential,
+      ...(args.completeWithLastAction !== undefined ? { completeWithLastAction: t.completedByChildren } : {}),
       dueDate: t.dueDate ? t.dueDate.toISOString() : null,
       deferDate: t.deferDate ? t.deferDate.toISOString() : null,
       plannedDate: updatePlannedDate,
@@ -827,13 +886,13 @@ function listTasks(args: OfoArgs): OfoResult {
   if (filter === 'inbox') {
     inbox.forEach(function(t: Task) {
       if (results.length >= limit) return;
-      if (t.taskStatus !== Task.Status.Available) return;
+      if (!isRemaining(t)) return;
       results.push(taskSummary(t));
     });
   } else if (filter === 'flagged') {
     flattenedTasks.forEach(function(t: Task) {
       if (results.length >= limit) return;
-      if (t.flagged && t.taskStatus === Task.Status.Available) {
+      if (isFlaggedTask(t)) {
         results.push(taskSummary(t));
       }
     });
@@ -992,7 +1051,7 @@ function evalTaskRule(t: Task, rule: any, unsupported: string[]): boolean | null
         const s = String(v).toLowerCase().replace(/[-_ ]/g, '');
         if (s === 'stalled') {
           matched = !!proj && effectiveStatus(proj) === Project.Status.Active &&
-            proj.flattenedTasks.every(function(x: Task) { return x.taskStatus !== Task.Status.Available; });
+            !proj.flattenedTasks.some(isActionable);
         } else if (s === 'active') matched = !!proj && effectiveStatus(proj) === Project.Status.Active;
         else if (s === 'onhold') matched = !!proj && effectiveStatus(proj) === Project.Status.OnHold;
         else if (s === 'dropped') matched = !!proj && effectiveStatus(proj) === Project.Status.Dropped;
@@ -1062,12 +1121,8 @@ function getPerspective(args: OfoArgs): OfoResult {
     flattenedProjects.forEach(function(p: Project) {
       if (limit > 0 && results.length >= limit) { truncated = true; return; }
       if (effectiveStatus(p) !== Project.Status.Active) return;
-      const remaining = p.flattenedTasks.filter(function(t: Task) {
-        return t.taskStatus === Task.Status.Available || t.taskStatus === Task.Status.Blocked;
-      });
-      const available = p.flattenedTasks.filter(function(t: Task) {
-        return t.taskStatus === Task.Status.Available;
-      });
+      const remaining = p.flattenedTasks.filter(isRemaining);
+      const available = p.flattenedTasks.filter(isActionable);
       if (remaining.length > 0 && available.length === 0) {
         results.push({
           id: p.id.primaryKey, name: p.name, type: 'project',
@@ -1398,14 +1453,14 @@ function getStats(_args: OfoArgs): OfoResult {
   let plannedToday = 0;
 
   inbox.forEach(function(t: Task) {
-    if (t.taskStatus === Task.Status.Available) inbox_count++;
+    if (isRemaining(t)) inbox_count++;
   });
 
   flattenedTasks.forEach(function(t: Task) {
     if (t.taskStatus === Task.Status.Completed || t.taskStatus === Task.Status.Dropped) return;
     if (t.effectivelyCompleted || t.effectivelyDropped) return;
     totalActive++;
-    if (t.flagged && t.taskStatus === Task.Status.Available) flagged++;
+    if (isFlaggedTask(t)) flagged++;
     if (t.dueDate && t.dueDate < todayStart) overdue++;
     if (t.estimatedMinutes != null && t.estimatedMinutes > 0) withEstimate++;
     try {
@@ -1476,9 +1531,7 @@ function stalledProjects(args: OfoArgs): OfoResult {
   const stalled = projects
     .filter(function(p) { return effectiveStatus(p) === Project.Status.Active; })
     .filter(function(p) {
-      const hasNextAction = p.flattenedTasks.some(function(t) {
-        return t.taskStatus === Task.Status.Available;
-      });
+      const hasNextAction = p.flattenedTasks.some(isActionable);
       return !hasNextAction || (p.modified !== null && p.modified < cutoff);
     })
     .map(function(p) {
@@ -1493,15 +1546,15 @@ function getHealth(args: OfoArgs): OfoResult {
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-  // Inbox: available tasks in inbox
+  // Inbox: remaining tasks in inbox
   const inboxTasks: object[] = [];
   inbox.forEach(function(t: Task) {
-    if (t.taskStatus === Task.Status.Available) inboxTasks.push(normalizeTask(t));
+    if (isRemaining(t)) inboxTasks.push(normalizeTask(t));
   });
 
   // Overdue: past due date, not completed/dropped
   const overdueTasks: object[] = [];
-  // Flagged: available + flagged, not completed/dropped
+  // Flagged: remaining + flagged, without project root tasks
   const flaggedTasks: object[] = [];
 
   flattenedTasks.forEach(function(t: Task) {
@@ -1510,7 +1563,7 @@ function getHealth(args: OfoArgs): OfoResult {
     if (t.dueDate && t.dueDate < todayStart) {
       overdueTasks.push(normalizeTask(t));
     }
-    if (t.flagged && t.taskStatus === Task.Status.Available) {
+    if (isFlaggedTask(t)) {
       flaggedTasks.push(normalizeTask(t));
     }
   });
@@ -1966,12 +2019,13 @@ function projectFromTemplate(args: OfoArgs): OfoResult {
   }
 
   const line = TEMPLATE_FOLDER_RE.exec(note);
+  const toRoot = args['root'] === true;
   const folderRef = (args['folder'] as string | undefined) || (line ? line[1]!.trim() : '');
-  if (!folderRef) return { success: false, error: 'The template names no $FOLDER=; pass --folder' };
-  const folder = resolveFolder(folderRef);
-  if (!folder) return { success: false, error: 'Folder not found: ' + folderRef };
+  if (!toRoot && !folderRef) return { success: false, error: 'The template names no $FOLDER=; pass --folder or --root' };
+  const folder = toRoot ? null : resolveFolder(folderRef);
+  if (!toRoot && !folder) return { success: false, error: 'Folder not found: ' + folderRef };
 
-  const p = duplicateSections([template], folder.ending)[0] as Project;
+  const p = duplicateSections([template], folder ? folder.ending : library.ending)[0] as Project;
   try {
     const noteText = (p as unknown as { noteText: Text }).noteText;
     const folderLine = line ? noteText.find(line[0]) : null;

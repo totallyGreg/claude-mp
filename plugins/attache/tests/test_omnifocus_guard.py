@@ -72,6 +72,30 @@ def decide(command, cwd=None):
     ("ofo project update p1 --status active", None),
     ("ofo project update p1 --review-every 2 weeks", None),
     ("ls -la", None),
+    # trackers: other people see these
+    ("/plugin/scripts/trk capture github:a/b --title T --body B", "ask"),
+    ("trk complete github:a/b#1", "ask"),
+    ("trk set-dates gitlab:a/b#1 --due 2027-01-01", "ask"),
+    ("python3 scripts/trk capture github:a/b --title T", "ask"),
+    ('"$TRK" capture github:a/b --title T', "ask"),
+    ('BODY="## Outcome\n\nIt works"\n/plugin/scripts/trk capture gitlab:a/b --title T --body "$BODY"', "ask"),
+    ("BODY=$(cat <<'EOF'\nit can't wait\nEOF\n)\ntrk capture gitlab:a/b --title T --body \"$BODY\"", "ask"),
+    ("trk capture a/b --title T --dry-run && trk capture a/b --title T", "ask"),
+    ("trk capture github:a/b --title T --dry-run", None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works" \\\n  --dry-run', None),
+    ('trk capture gitlab:a/b \\\n  --title "T" \\\n  --body "## Outcome\n\nIt works"', "ask"),
+    ("ofo \\\n  drop abc", "ask"),
+    # $'…' with an escaped apostrophe
+    ("trk capture gitlab:a/b --title T --body $'## Outcome\\n\\nA widget\\'s data (all of it); \"ok\"\\n' --dry-run", None),
+    ("trk capture gitlab:a/b --title T --body $'A widget\\'s data'", "ask"),
+    ("echo $'it\\'s'; ofo drop abc", "ask"),
+    ("bash -c $'ofo drop abc'", "ask"),
+    # a $ before a closing quote is not that form: nothing after it may be hidden
+    ("grep 'x$' f; ofo drop abc; echo 'y'", "ask"),
+    ("grep \"x$\" f; trk capture a:b --title T; echo '--dry-run'", "ask"),
+    ("ofo search \"trk capture dry-run\"", None),
+    ("trk capture --help", None),
+    ("trk list github:a/b", None),
 ])
 def test_decisions(command, expected):
     assert decide(command) == expected
@@ -196,3 +220,22 @@ def test_link_is_looked_up_by_bare_id(monkeypatch):
     asked = fake_omnifocus(monkeypatch, task(["Robot"]))
     decide("ofo complete omnifocus:///task/abc")
     assert ("info", "abc") in asked
+
+
+SYSTEM_PYTHON = Path("/usr/bin/python3")
+
+
+@pytest.mark.skipif(not SYSTEM_PYTHON.exists(), reason="no system python3")
+@pytest.mark.parametrize("command,expected", [
+    ("ofo drop abc123", "ask"),
+    ("osascript -e 'tell application \"OmniFocus\" to activate'", "deny"),
+    ("ls", None),
+])
+def test_guard_decides_under_the_system_python(command, expected):
+    """hooks.json runs bare `python3`: without a login shell that is Apple's 3.9, where a crash at
+    import lets every command through unguarded."""
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(PLUGIN)})
+    r = subprocess.run([str(SYSTEM_PYTHON), str(GUARD)], input=payload, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    decision = json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout.strip() else None
+    assert decision == expected

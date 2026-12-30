@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# requires-python = ">=3.11"
+# requires-python = ">=3.9"
 # dependencies = []
 # ///
 """
@@ -23,6 +23,7 @@ restrictive decision wins (deny > ask).
 - ofo folder move|rename                             -> ask
 - the same verbs after a shell variable in command position ("$OFO" complete, ${X} drop) -> ask:
   the guard can't see what the variable holds, so it treats it as ofo
+- trk capture|complete|set-dates without --dry-run    -> ask: other people see the result
 Everything else (reads, create, update, tag) defers to the normal permission flow.
 
 Applies to every caller, the main session included: the risk is the same whoever runs it.
@@ -35,6 +36,8 @@ silence defers to the normal permission flow; a crash or timeout fails open, so 
 OmniFocus-related command is turned into a deny here; plugin hooks also fire inside subagents; a Bash
 matcher also covers Monitor commands (deny applies there; allow does not).
 """
+
+from __future__ import annotations  # hooks.json runs bare python3, which can be macOS's 3.9
 
 import json
 import os
@@ -52,6 +55,8 @@ INTERPRETERS = re.compile(r"python3?(\.\d+)?|node|ruby|perl|deno|bun")
 TARGET = re.compile(r"omnifocus|system events", re.I)
 OSA_VALUE_OPTS = {"-l", "-s"}
 FINAL_STATUS = {"dropped", "done", "completed"}
+TRK_WRITES = {"capture", "complete", "set-dates"}
+TRK_WRITE = re.compile(r"\btrk[\"']?\s+(capture|complete|set-dates)\b")
 KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{"}  # a command can follow these
 OFO = PLUGIN / "skills" / "omnifocus-core" / "scripts" / "ofo"
 TASK_ID = re.compile(r"(?:omnifocus:///task/)?([A-Za-z0-9_-]+(?:\.\d+)*)")
@@ -60,8 +65,21 @@ GAP = ("Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; 
        "that is a gap: report what ofo is missing instead of scripting around it (\"When ofo can't do it\" in agents/attache.md).")
 
 
+QUOTED = re.compile(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*"|\$'((?:\\.|[^'\\])*)'""", re.S)
+
+
+def plain_quotes(command: str) -> str:
+    """$'it\\'s' as an ordinary quoted word: shlex doesn't know that form and would end it at the \\'."""
+    def swap(m: re.Match) -> str:
+        if m[1] is None:  # any other quoted text: skipped, so a $' inside it is left alone
+            return m[0]
+        return shlex.quote(re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e[1], e[1]), m[1], flags=re.S))
+    return QUOTED.sub(swap, command)
+
+
 def segments(command: str) -> list[list[str]]:
-    lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    one_line = plain_quotes(command).replace("\\\n", " ").replace("\n", " ; ")  # a trailing backslash continues the command
+    lex = shlex.shlex(one_line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     out, cur = [], []
     try:
@@ -183,6 +201,13 @@ def check_ofo(args: list[str], may_look_up: bool) -> tuple[str, str] | None:
     return None
 
 
+def check_trk(args: list[str]) -> tuple[str, str] | None:
+    if not args or args[0] not in TRK_WRITES or {"--dry-run", "--help", "-h"} & set(args):
+        return None
+    return "ask", (f"trk {' '.join(args[:2])}: changes the tracker, where other people can see it. "
+                   "Show the --dry-run result first. Confirm.")
+
+
 RANK = {"ask": 1, "deny": 2}
 
 
@@ -193,7 +218,12 @@ def check(command: str, cwd: Path, depth: int = 0, may_look_up: bool | None = No
         may_look_up = len(re.findall(r"\bcomplete\b", command)) == 1
     if re.search(r"omnifocus:/*[^ ]*omnijs-run", command, re.I):
         return "deny", "OmniFocus omnijs-run URLs run arbitrary Omni Automation. " + GAP
-    for raw in segments(command):
+    parts = segments(command)
+    # A body with an unbalanced quote (a heredoc, say) can't be split into commands: go by the text.
+    write = TRK_WRITE.search(command)
+    if write and parts == [command.split()] and not re.search(r"--dry-run|--help", command):
+        worst = check_trk([write[1]])
+    for raw in parts:
         toks = unwrap(raw)
         if not toks:
             continue
@@ -208,6 +238,12 @@ def check(command: str, cwd: Path, depth: int = 0, may_look_up: bool | None = No
             decision = ("deny", GAP) if drives_of else None
         elif prog == "ofo" or toks[0].startswith("$"):   # "$OFO" complete: can't see the value, assume ofo
             decision = check_ofo(toks[1:], may_look_up)
+            if toks[0].startswith("$") and toks[1:2] != ["complete"]:  # it could hold trk as well
+                decision = decision or check_trk(toks[1:])
+        elif prog == "trk":
+            decision = check_trk(toks[1:])
+        elif INTERPRETERS.fullmatch(prog) and len(toks) > 1 and os.path.basename(toks[1]) == "trk":
+            decision = check_trk(toks[2:])
         elif prog == "node" and len(toks) > 1 and toks[1].endswith("ofo-cli.js"):
             decision = check_ofo(toks[2:], may_look_up)
         else:
@@ -224,13 +260,13 @@ def main() -> int:
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
     # The confirm verbs too: an ofo run through a variable from the environment never spells "ofo".
-    if not re.search(r"ofo|osascript|omnifocus|system events|\b(complete|drop|delete|folder|project)\b", command, re.I):
+    if not re.search(r"ofo|osascript|omnifocus|system events|\btrk\b|\b(capture|set-dates|complete|drop|delete|folder|project)\b", command, re.I):
         return 0
     cwd = Path(payload["cwd"]).expanduser() if payload.get("cwd") else Path.cwd()
     try:
         decision = check(command, cwd)
     except Exception as exc:  # noqa: BLE001 — a crashed hook fails open; fail closed only here
-        decision = ("deny", f"Attache guard error ({type(exc).__name__}) on an OmniFocus-related "
+        decision = ("deny", f"Attache guard error ({type(exc).__name__}) on an OmniFocus-related or tracker "
                     "command; blocked to be safe. Use ofo, or report the guard bug.")
     if decision:
         print(json.dumps({"hookSpecificOutput": {

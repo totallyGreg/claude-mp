@@ -8,7 +8,7 @@
 export interface Shape {
   /** Keep only these keys on each listed item. */
   fields?: string[];
-  /** Keep id, name, status (taskStatus or status) and project. */
+  /** Keep id, name, status (taskStatus or status), project and flagged. */
   brief?: boolean;
   onlyFlagged?: boolean;
   /** Keep items carrying this tag (exact name). */
@@ -17,7 +17,7 @@ export interface Shape {
   onlyStatus?: string[];
 }
 
-export const BRIEF_FIELDS = ['id', 'name', 'taskStatus', 'status', 'project'];
+export const BRIEF_FIELDS = ['id', 'name', 'taskStatus', 'status', 'project', 'flagged'];
 
 /** The lists a read verb returns, by the key it uses. */
 const LIST_KEYS = ['tasks', 'items', 'projects', 'results', 'matches'];

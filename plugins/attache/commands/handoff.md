@@ -42,7 +42,7 @@ Text after the recipient is the Goal. No secrets. Show it to the user first when
    PAYLOAD
    ```
 
-   For a spawned worker add `--agents-dir <scratchpad>/agents`, so the payload goes to its `inbox.md`.
+   A spawned worker's name puts the payload in its `inbox.md` (run from the directory that spawned it).
    A pane in another session needs its full block id (`rex capture -s <id> -b <id>` to check it). The script confirms the pointer on screen and
    resends once; if it still fails, report that and the payload path it prints. Don't type more yourself.
 3. **Otherwise:** the same command with `--clipboard` or `--file <path>` in place of the target.

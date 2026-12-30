@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.14.0
+  version: 11.15.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -33,7 +33,7 @@ Stateless data access layer for OmniFocus — task CRUD, queries, perspectives, 
 The `ofo` CLI executes Omni Automation scripts directly inside OmniFocus via script URLs. **Use ofo for all task CRUD and queries.**
 
 ```bash
-scripts/ofo info <id-or-omnifocus-url>       # Task/project details
+scripts/ofo info <id-or-omnifocus-url>       # Task/project details (a project: statusCounts, droppedTasks)
 scripts/ofo complete <id-or-omnifocus-url>   # Mark task complete
 scripts/ofo complete <id> --await ["NAME"]     # Complete it and leave a linked follow-up tagged @waiting in the same project
 scripts/ofo drop <id-or-omnifocus-url>       # Drop single occurrence (recurrence continues)
@@ -42,8 +42,10 @@ scripts/ofo drop <id-or-omnifocus-url> --all # Drop all occurrences (stops repea
 scripts/ofo health                           # System health: inbox, overdue, flagged (single call)
 scripts/ofo create --name "Task" --project "Work" --due 2026-12-31
 scripts/ofo create --name "Subtask" --parent <id|url>  # Nest under existing task (action-group child)
+scripts/ofo create --name "First" --project "Work" --top  # Place it: --top, --bottom (default), --before <id>, --after <id>; returns order
 scripts/ofo update <id> --name "New name" --flagged
 scripts/ofo update <id> --sequential                 # Make children run sequentially (action group)
+scripts/ofo update <id> --complete-with-last-action  # Group closes with its last child (--no-… undoes); needs children
 scripts/ofo update <id> --parallel                   # Make children run in parallel
 scripts/ofo update <id> --note "text"                # Replace task note entirely
 scripts/ofo update <id> --note-append "text"         # Append text to existing note
@@ -63,7 +65,7 @@ scripts/ofo project update <id> --single-actions        # Make a single-action l
 scripts/ofo list inbox                       # List inbox tasks
 scripts/ofo list today                       # Flagged + due today + planned today
 scripts/ofo list overdue                     # Past due date
-scripts/ofo list flagged                     # All flagged active tasks
+scripts/ofo list flagged                     # Flagged remaining tasks, Blocked included (no project roots)
 scripts/ofo list due-soon [N]               # Tasks due within N days (default 7)
 scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation (tag args: ID, omnifocus:///tag/ link or name; prefer the ID)
 scripts/ofo update <id> --capture question      # Capture pipeline shortcut

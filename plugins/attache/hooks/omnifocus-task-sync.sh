@@ -11,11 +11,12 @@
 # Exit codes:
 #   0 — Always (never block Claude Code)
 #
-# Logs to: stderr (captured by Claude Code) and /tmp/claude-omnifocus-hook.log
+# Logs to: stderr (captured by Claude Code) and ${XDG_CACHE_HOME:-~/.cache}/attache/omnifocus-hook.log
 
 set -uo pipefail
 
-LOG_FILE="/tmp/claude-omnifocus-hook.log"
+LOG_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/attache/omnifocus-hook.log"
+mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
 
 log() {
     local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $1"

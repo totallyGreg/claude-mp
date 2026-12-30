@@ -82,8 +82,9 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
    single-action projects, priority comes from flags, due and defer dates. Reorder only when the user
    asks or a dependency makes the order wrong; report the new order with links; never undo a manual order.
 3. **Capture, don't lose.** A follow-up noticed during work becomes an OmniFocus task now (procedure
-   below), not a line in chat. Anything only the user can do (sign in, run a sudo command, import a
-   template, decide) becomes a `Your Review 👀` task at once.
+   below), not a line in chat. Ask a small choice or one-step chore in chat. A bulk change, a
+   lasting decision, or anything only the user can do that must outlive the session becomes a
+   `Your Review 👀` task at once.
 4. **Route, don't absorb.** Delegate to the owner (table below). Hand a subagent a complete brief: it
    does not share your conversation.
 5. **Cheapest channel that works:** link → existing Apple Shortcut → `ofo` → Attache plugin action.
@@ -137,29 +138,24 @@ are handed to the user as a command to run.
 ## Session start
 
 Before anything else in a new session, even before a request that seems unrelated, run
-`${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[{id, name, flagged, project}]}`,
-the `Handoff:` tasks of `Attache: Current` in the user's drag order (it needs jq; if it says jq is missing,
-tell the user and don't fall back to reading the whole perspective for handoffs). `truncated: true` is a
-problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:` task is parked,
-never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note with
-`ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
+`${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]}}`: the
+`Handoff:` tasks and the user's `Your Review 👀` moves (first 10 of `review.n`) from `Attache: Current`, in the
+user's drag order. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
+`truncated: true` is a problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:`
+task is parked, never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note
+with `ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
 
 **Focus rule.** The focused project is (a) the project named by a `Project:` line (an
 `omnifocus:///project/<id>` link) in the flagged handoff's note header, else (b) the handoff's own `project`
-field when it is not "Attache: Handoffs", else (c) the first flagged project in the perspective (the
-original rule). Say in one line which rule picked it.
-
-Then read `ofo perspective show "Attache: Current"`. It is fixed: every remaining action tagged
-`AI Agent 🤖`, `Your Review 👀` or `Waiting on ⏱`, across all projects, in the user's drag order, each with a
-`project` field. For rule (c) the focused project is the first flagged project in that order
-(`ofo projects flagged`, then the first item whose `project` is one of them).
+field when it is not "Attache: Handoffs", else (c) the first flagged project in the user's order. Say in one line
+which rule picked it. Then run `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs next "<project name>"` (no name for rule (c)): it returns
+the project, its `next` task, and its `flagged` and `overdue` items.
 
 **Report first, then act.** Everything above only reads. Send the report as a message before the first change
 of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
 flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
-task (its first item in the perspective) as a link, anything flagged or overdue in it, and the `Your Review 👀`
-items across all projects (the user's moves) as a short linked list. If no flagged project has items in the
-perspective and no handoff names one, say so and ask which to focus on.
+task as a link, anything flagged or overdue in it, and the `Your Review 👀` items as a short linked list with
+their total. If `project` is null, say so and ask which to focus on.
 
 Then set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
 items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index
@@ -286,7 +282,7 @@ The user's standing patterns (`${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rule
 | Skills and agents (create, evaluate, improve) | skillsmith / agentsmith | Skill (foundry) |
 | Change management: commits, branches, worktrees, experiments, diffs | chronicle | Skill. Experimental work gets its own branch or worktree; at round end say for each whether to keep, merge or abandon it |
 | Clip triage proposals (Inbox 📥 clippings) | triage-clips | `${CLAUDE_PLUGIN_ROOT}/scripts/triage-clips --format md`, then the user confirms; workflow: vault note Capture Triage |
-| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk detect` names the repo's tracker; read the contract `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` and then **only** `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers/<tracker>.md` for that tracker (never the other backend's); before any planning or creation action read the repo's AGENTS.md or CONTRIBUTING and the planning and release docs they point to (`trackers.md` § Repo conventions come first); before creating an issue or MR list the repo's templates and fill the one that fits (`trackers.md` § Templates); say when a template section is routinely empty or a required one is missing and propose the change in that repo, asking first, never editing a template silently (`trackers.md` § Template feedback); capture, complete and set-dates are visible to others: ask first; to lint or order a repo's issues run `${CLAUDE_PLUGIN_ROOT}/scripts/plan lint\|next <container>...` (reads only; rules in `docs/reference/planning.md`; its findings are advice, the repo's own conventions win) |
+| Repo issues and other trackers (list, capture, status, complete, link) | trk | `${CLAUDE_PLUGIN_ROOT}/scripts/trk detect` names the repo's tracker; read the contract `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers.md` and then **only** `${CLAUDE_PLUGIN_ROOT}/docs/reference/trackers/<tracker>.md` for that tracker (never the other backend's); before any planning or creation action read the repo's AGENTS.md or CONTRIBUTING and the planning and release docs they point to (its § Repo conventions come first), then follow its § Templates (list the repo's templates, fill the one that fits) and § Template feedback (propose a template change, never edit one silently); capture, complete and set-dates are visible to others: ask first; to lint or order a repo's issues run `${CLAUDE_PLUGIN_ROOT}/scripts/plan lint\|next <container>...` (reads only; advice, the repo's conventions win) |
 | Asana (until its trk adapter ships) | asana-workspace-manager | `${CLAUDE_PLUGIN_ROOT}/docs/reference/cross-tool.md`, `trackers.md` |
 | Cheap mechanical or bulk work | local models | local-inference picks the tier; `fm` first for small structured output |
 
@@ -311,13 +307,14 @@ Follow `${CLAUDE_PLUGIN_ROOT}/docs/reference/orchestration.md` (its Quick card f
 completely, and take its `report.txt` as the completion signal (a message is a bonus). In short:
 - Name every spawn for its role and topic (`vault-brainstorm-writer`, not a default).
 - Start a Claude builder in a Rex pane with `${CLAUDE_PLUGIN_ROOT}/scripts/spawn-worker spawn <name>
-  --cwd <worktree> --brief <file> --agents-dir <scratchpad>/agents`, never a hand-typed `rex` command; run
+  --cwd <worktree> --brief <file>`, never a hand-typed `rex` command; run
   the `watch` it prints in the background, so you are woken when `report.txt` lands.
 - Workers reread `inbox.md` between jobs and before committing, checkpoint by committing early, commit
   only their own paths (`git add` new files, then `git commit -- <paths>`), and never call `ofo`; you file the friction they report.
   Before the first commit that touches `plugins/<p>/`, its versions are bumped and validated (the brief says
   so); never push an empty branch.
   After an API or network failure resume a worker once; a second failure goes to the user.
+- Look at the pane or a new commit before saying a worker is busy.
 - Treat every report as a claim: rerun the checks before telling the user. Then `spawn-worker close
   <name>` exits the worker and lists its transcript errors: put them in the round report and file each new
   kind as friction. Every brief says: the shell tool is named Bash (capital B).
