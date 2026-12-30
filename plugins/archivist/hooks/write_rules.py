@@ -5,7 +5,7 @@ vault_file_guard.py. Two rules, one mechanism (find what a command writes, test 
 1. Zone config (`~/.config/archivist/`, or $ARCHIVIST_LOCAL_MD) is user-only. Any agent tool call that
    writes there is DENIED, because the zones it defines are the policy: an agent that can edit them can
    widen its own. Reads stay allowed. The user runs the command themselves with `!`.
-2. Writes into the vault by anything other than `obsidian` / `vault-write`: ASK for non-role callers.
+2. Writes into any vault Obsidian knows by anything other than `obsidian` / `vault-write`: ASK for non-role callers.
    (Archivist roles are already denied for any non-archivist command touching the vault; see
    obsidian_guard.check_role_shell.) Reads stay allowed.
 
@@ -29,8 +29,8 @@ CONFIG_ASK = ("This command mentions the archivist zone config (~/.config/archiv
               "it defines the write zones, and the guard can't tell that it only reads. Confirm, or run it yourself with !.")
 PLUGIN_DENY = ("Archivist policy: the archivist plugin's own files ({path}) are user-only; "
                "update the plugin instead.")
-VAULT_ASK = ("Writes into the vault should go through obsidian or vault-write (zones, snapshot, lint); "
-             "confirm this direct write.")
+VAULT_ASK = ("Writes into the vault should go through obsidian or vault-write (zones, snapshot, lint; "
+             "`vault-write --help`: `--sandbox` for the Sandbox Vault); confirm this direct write.")
 
 # --- what writes: one table per kind of command -------------------------------------------------
 
@@ -117,8 +117,8 @@ def plugin_zone() -> Zone:
     return Zone([og.PLUGIN])
 
 
-def vault_zone(root: Path) -> Zone:
-    return Zone([root, root.resolve()])
+def vault_zone(roots: list[Path]) -> Zone:
+    return Zone([p for root in roots for p in (root, root.resolve())])
 
 
 # --- finding what a command writes ----------------------------------------------------------------
@@ -302,9 +302,9 @@ def plugin_decision(command: str, cwd: Path) -> tuple[str, str] | None:
     return None
 
 
-def vault_decision(command: str, cwd: Path, root: Path) -> tuple[str, str] | None:
-    """ASK when a non-role caller writes into the vault by a route other than obsidian / vault-write."""
-    findings = scan(command, cwd, vault_zone(root), plugin_ok=True)
+def vault_decision(command: str, cwd: Path, roots: list[Path]) -> tuple[str, str] | None:
+    """ASK when a non-role caller writes into a vault by a route other than obsidian / vault-write."""
+    findings = scan(command, cwd, vault_zone(roots), plugin_ok=True)
     if any(kind in ("write", "mention") for kind, _ in findings):
         return "ask", VAULT_ASK
     return None
@@ -322,11 +322,13 @@ READERS = {"cat", "head", "tail", "less", "more", "bat", "sed", "awk", "gawk", "
 
 
 def for_caller(decision: tuple[str, str] | None, agent_id: str | None) -> tuple[str, str] | None:
-    """The untrusted-read ask becomes a deny for any subagent (only a subagent's hook payload carries
+    """The untrusted-read and focus asks become a deny for any subagent (only a subagent's hook payload carries
     agent_id; a main session started with --agent carries agent_type too, so that can't tell them apart);
     the main session keeps the ask. Other decisions pass through."""
-    if decision == ("ask", UNTRUSTED_ASK) and agent_id:
+    if agent_id and decision == ("ask", UNTRUSTED_ASK):
         return "deny", UNTRUSTED_DENY
+    if agent_id and decision == ("ask", og.FOCUS_ASK):
+        return "deny", og.FOCUS_DENY
     return decision
 
 

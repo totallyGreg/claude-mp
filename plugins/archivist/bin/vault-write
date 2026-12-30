@@ -18,6 +18,9 @@ Usage:
     vault-write move-batch --manifest moves.json [--role ROLE] [--dry-run]
     vault-write audit [--since 1d|2h|30m|ISO-TIME]
 
+Every command but `check` takes `--sandbox`: act on Obsidian's Sandbox Vault instead of the configured one, any
+folder but the dot-folders, either role. For tests; no scratch config needed.
+
 <note> is a vault-relative path ("600 Projects/x/y.md") or an absolute path inside the vault.
 Output is one line of JSON. Exit codes: 0 ok, 1 usage/IO error, 2 refused by policy, 3 lint errors.
 
@@ -61,6 +64,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+SANDBOX = "Obsidian Sandbox"  # the vault Help → Open Sandbox Vault creates
 ZONE_KEYS = ("architect_write_zones", "curator_write_zones", "designated_output_zones")
 ROLE_ZONE_KEYS = {
     "curator": ("curator_write_zones", "designated_output_zones"),
@@ -127,7 +131,30 @@ def legacy_config() -> Path | None:
     return next((f for f in found if f.is_file()), None)
 
 
-def load_config() -> dict:
+def obsidian_vaults() -> dict[Path, bool]:
+    """Every vault Obsidian knows, and whether it is open (obsidian.json; $ARCHIVIST_OBSIDIAN_JSON overrides).
+    Empty when the file can't be read."""
+    p = Path(os.environ.get("ARCHIVIST_OBSIDIAN_JSON")
+             or Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json")
+    try:
+        found = json.loads(p.read_text(encoding="utf-8"))["vaults"].values()
+        return {Path(v["path"]).resolve(): bool(v.get("open")) for v in found}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def sandbox_config() -> dict:
+    """Obsidian's Sandbox Vault, for tests: same write path (hash, lint, snapshot), every folder a zone."""
+    root = next((v for v in obsidian_vaults() if v.name == SANDBOX), None)
+    if root is None or not root.is_dir():
+        raise Refused(f"Obsidian doesn't know a vault named {SANDBOX!r}; open it once with Help → Open Sandbox Vault")
+    return {"root": root, "zones": ["."], "by_key": {k: ["."] for k in ZONE_KEYS}, "move_sources": [], "untrusted": [],
+            "ignore_keys": list(DEFAULT_IGNORE_KEYS), "config": "--sandbox"}
+
+
+def load_config(sandbox: bool = False) -> dict:
+    if sandbox:
+        return sandbox_config()
     p = config_path()
     if not p.is_file():
         old = legacy_config()
@@ -175,6 +202,8 @@ def in_zone(rel: str, zones: list[str]) -> bool:
     parts = PurePosixPath(rel).parts
     for z in zones:
         zp = PurePosixPath(nfc(z)).parts
+        if not zp and parts[0].startswith("."):
+            continue  # "." is the whole vault, not .obsidian or .git
         if parts[: len(zp)] == zp:
             return True
     return False
@@ -832,7 +861,7 @@ def explained(entries: list[dict], data: bytes | None, ignore_keys: list[str]) -
 
 
 def cmd_audit(args) -> dict:
-    cfg = load_config()
+    cfg = load_config(args.sandbox)
     root: Path = cfg["root"]
     since = parse_since(args.since)
     entries = ledger_entries(root, since)
@@ -1018,7 +1047,7 @@ def plan_links(cfg: dict, rows: list[dict], role: str) -> dict:
 
 
 def cmd_move_batch(args) -> dict:
-    cfg = load_config()
+    cfg = load_config(args.sandbox)
     root: Path = cfg["root"]
     role = resolve_role(args.role)
     try:
@@ -1142,7 +1171,7 @@ def read_source(src: str) -> str:
 
 
 def cmd_config(args) -> dict:
-    cfg = load_config()
+    cfg = load_config(args.sandbox)
     root = cfg["root"]
     missing = [{"zone": z, "did_you_mean": suggest(root, z)} for z in missing_zones(cfg)]
     daily = daily_notes(root)
@@ -1156,7 +1185,7 @@ def cmd_config(args) -> dict:
 
 
 def cmd_stat(args) -> dict:
-    cfg = load_config()
+    cfg = load_config(args.sandbox)
     path, rel = resolve_note(cfg, args.note)
     out = {"ok": True, "action": "stat", "path": rel, "exists": path.is_file(), "in_zone": in_zone(rel, cfg["zones"]),
            "roles": roles_for(cfg, rel)}
@@ -1185,7 +1214,7 @@ def cmd_check(args) -> dict:
 
 
 def cmd_write(args, forced: bool) -> dict:
-    return write_note(load_config(), args.note, read_source(args.source), args.base, args.section, forced,
+    return write_note(load_config(args.sandbox), args.note, read_source(args.source), args.base, args.section, forced,
                       role=args.role, merged_from=args.merged_from)
 
 
@@ -1288,6 +1317,9 @@ def main(argv=None) -> int:
     m.add_argument("--dry-run", action="store_true", help="print the plan and verdicts; change nothing")
     a = sub.add_parser("audit", help="list vault files changed since a time that no ledger entry explains")
     a.add_argument("--since", default="1d", help="ISO time (local) or a duration: 30m, 2h, 1d (default)")
+    for name, p in sub.choices.items():
+        if name != "check":
+            p.add_argument("--sandbox", action="store_true", help="use Obsidian's Sandbox Vault, not the configured one")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "config":

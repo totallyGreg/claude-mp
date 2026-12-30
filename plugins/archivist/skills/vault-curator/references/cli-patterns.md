@@ -23,7 +23,7 @@ Checked against `obsidian help` on Obsidian 1.15.1 (macOS; measurements below sa
 **Use CLI** when you need Obsidian's index or app features:
 search, backlinks, links, tags, tasks, properties, bases, templates, outline, orphans, unresolved links
 
-**Use file tools** (Read/Grep/Glob on `${VAULT_PATH}`) for reading and grepping. Write note content with `vault-write`, not Write/Edit.
+**Use file tools** (Read/Grep/Glob on `${VAULT_PATH}`) for reading and grepping. Write with `vault-write` or the CLI, never Write/Edit: the guard denies them on any vault file, the Sandbox Vault's too. Edit is for a draft outside the vault, applied with `vault-write apply --from <draft>`.
 
 Rule of thumb: if Obsidian's index adds value, use CLI. If it's plain text, use file tools.
 
@@ -75,6 +75,7 @@ Rules for the archivist:
 - **`create … overwrite` is denied** by the guard. Use `vault-write apply` (whole note or `--section`). Outside the archivist, `content=` turns `\n` into newlines and empty shell output wipes the note.
 - **`content=` converts every `\n` and `\t`, with no escape** (per the upstream skill). Text with a backslash — LaTeX `\theta`, a path `C:\notes`, a regex — is corrupted, on `append` and `prepend` too. Upstream's advice for that, and for content over ~4 KB, is to write the file directly: here that means `vault-write`.
 - **A dot in a note name reads as an extension** (per the upstream skill). Include `.md` when a name has a dot: `name="Meeting 2026.11.06.md"`, `to="Archive 2026.10/Note.md"`.
+- **Nothing an agent runs may take the user's focus.** Tested 2026-12-30 on an open vault: `read`, `create`, `append` and `property:set` leave the front app alone. `open`, `daily`, `tab:open`, `search:open`, `history:open`, `sync:open`, the `open`/`newtab` flags, `reload`, `restart` and any command on a closed vault bring Obsidian forward. The guard asks the main session and denies subagents. Checks only the user can make on screen go into one list of links at the end of the report, not one note at a time.
 - **`create` opens nothing by default.** `open`/`newtab` are opt-in. The old `silent` flag is gone, and an unknown flag is silently ignored.
 - **`create` has no `folder=`.** Pass the full `path=` instead. Parent folders may need to exist first.
 - **`create` with `template=` may ignore `path=`.** The file lands in the template's configured folder. Verify with `obsidian vault=… files folder=…` afterwards.
