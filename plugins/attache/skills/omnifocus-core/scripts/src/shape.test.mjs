@@ -19,7 +19,7 @@ test('global output flags come out of argv; the rest stays in order', () => {
 test('filters and fields apply to every list; count follows the filter', () => {
   const out = shapeResult({ success: true, count: 3, tasks }, { onlyFlagged: true, fields: ['id', 'name'] });
   assert.deepEqual(out, { success: true, count: 1, tasks: [{ id: 'a', name: 'First' }] });
-  assert.deepEqual(shapeResult({ tasks }, { onlyTag: 'Your Review 👀', brief: true }).tasks, [{ id: 'b', name: 'Second', taskStatus: 'Available', project: 'Proj' }]);
+  assert.deepEqual(shapeResult({ tasks }, { onlyTag: 'Your Review 👀', brief: true }).tasks, [{ id: 'b', name: 'Second', taskStatus: 'Available', project: 'Proj', flagged: false }]);
   assert.deepEqual(shapeResult({ project: { id: 'P', name: 'Proj', note: 'n' } }, { fields: ['id'] }), { project: { id: 'P' } });
 });
 

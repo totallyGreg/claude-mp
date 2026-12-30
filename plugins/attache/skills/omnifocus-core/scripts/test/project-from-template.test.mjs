@@ -26,7 +26,7 @@ function world({ note, tasks = [], projectName = 'Explore «Thing»' }) {
   const tpl = build();
   const core = loadCore({
     Project: { Status: { Active: 'Active', OnHold: 'OnHold', Done: 'Done', Dropped: 'Dropped' }, byIdentifier: (i) => (i === 'tpl' ? tpl : null) },
-    Folder: { Status: { Dropped: 'Dropped' }, byIdentifier: () => null }, flattenedProjects: [tpl], Text: FakeText, deleteObject: () => {},
+    Folder: { Status: { Dropped: 'Dropped' }, byIdentifier: () => null }, flattenedProjects: [tpl], library: { ending: 'library-end' }, Text: FakeText, deleteObject: () => {},
     flattenedFolders: { byName: (n) => (n === 'Ideas' ? folder : null) },
     duplicateSections: ([src], where) => { const c = build(); c.id = { primaryKey: 'new' }; c.parentFolder = folder; c.where = where; made.push(c); return [c]; },
   });
@@ -90,4 +90,35 @@ test('CLI: project create --template sends the values; a bad --fill sends nothin
   assert.equal(runCli(['project', 'create', '--template', 'tpl', '--fill', 'Thing']).payload, null);
   assert.equal(runCli(['project', 'create', '--template', 'tpl', '--name', 'X']).payload, null);
   assert.equal(runCli(['project', 'create', '--name', 'X', '--fill', 'A=b']).payload, null);
+});
+
+test('CLI: project create needs exactly one of --folder or --root, and the refusal names both', () => {
+  for (const args of [['--name', 'X'], ['--name', 'X', '--folder', ''], ['--name', 'X', '--folder', 'Ideas', '--root']]) {
+    const r = runCli(['project', 'create', ...args]);
+    assert.equal(r.code, 1);
+    assert.equal(r.payload, null);
+    assert.match(r.out, /--folder/);
+    assert.match(r.out, /--root/);
+  }
+  assert.equal(runCli(['project', 'create', '--name', 'X', '--folder', 'Ideas']).payload.folder, 'Ideas');
+  const root = runCli(['project', 'create', '--name', 'X', '--root']);
+  assert.equal(root.code, 0, root.out);
+  assert.equal(root.payload.folder, undefined);
+});
+
+test('CLI: project create --template --root is sent, and not with --folder', () => {
+  assert.equal(runCli(['project', 'create', '--template', 'tpl', '--root']).payload.root, true);
+  assert.equal(runCli(['project', 'create', '--template', 'tpl', '--root', '--folder', 'Ideas']).payload, null);
+});
+
+test('a template with no $FOLDER= line is refused naming --folder and --root; --root copies to the top level', () => {
+  const refused = world({ note: 'x', projectName: 'Plain' }).go({ values: {} });
+  assert.match(refused.error, /--folder or --root/);
+  for (const note of ['x', '$FOLDER=Gone\nx']) {
+    const w = world({ note, projectName: 'Plain' });
+    const r = w.go({ values: {}, root: true });
+    assert.equal(r.success, true, r.error);
+    assert.equal(w.made[0].where, 'library-end');
+    assert.equal(w.made[0].note, 'x');
+  }
 });
