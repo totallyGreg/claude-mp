@@ -42,6 +42,7 @@ scripts/ofo drop <id-or-omnifocus-url> --all # Drop all occurrences (stops repea
 scripts/ofo health                           # System health: inbox, overdue, flagged (single call)
 scripts/ofo create --name "Task" --project "Work" --due 2026-12-31
 scripts/ofo create --name "Subtask" --parent <id|url>  # Nest under existing task (action-group child)
+scripts/ofo create --name "First" --project "Work" --top  # Place it: --top, --bottom (default), --before <id>, --after <id>; returns order
 scripts/ofo update <id> --name "New name" --flagged
 scripts/ofo update <id> --sequential                 # Make children run sequentially (action group)
 scripts/ofo update <id> --parallel                   # Make children run in parallel

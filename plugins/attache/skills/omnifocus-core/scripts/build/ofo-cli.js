@@ -300,13 +300,29 @@ function parseStdinInput(raw) {
         return result;
     }
 }
-/** Create, then apply --repeat through update (the plug-in's create has no repeat; #300). One JSON result. */
+/** --before/--after/--top/--bottom, shared by create and move: refuse a missing anchor or flags that can't go together. */
+function checkPlacement(o, usage) {
+    for (const k of ['before', 'after']) {
+        if (k in o && !o[k])
+            die('--' + k + ' needs a value. ' + usage);
+    }
+    if (['before', 'after', 'top', 'bottom'].filter(k => k in o).length > 1)
+        die('Give only one of --before, --after, --top, --bottom. ' + usage);
+    if (('before' in o || 'after' in o) && ('parent' in o || 'project' in o))
+        die('--before/--after cannot be combined with --parent/--project. ' + usage);
+}
+/**
+ * Create, then apply --repeat through update (the plug-in's create has no repeat; #300). One JSON result.
+ * A placement flag answered without `order` was ignored by an old bundle: say so (#329).
+ */
 function createThenRepeat(createArgs, repeat) {
-    if (Object.keys(repeat).length === 0) {
+    const placed = ['before', 'after', 'top', 'bottom'].some(k => createArgs[k]);
+    const repeats = Object.keys(repeat).length > 0;
+    if (!placed && !repeats) {
         runAction('ofo-create', createArgs);
         return;
     }
-    if (repeat['repeat'] === undefined)
+    if (repeats && repeat['repeat'] === undefined)
         die('--repeat-type, --anchor and --catch-up need --repeat');
     const raw = runActionCapture('ofo-create', createArgs);
     let created;
@@ -322,19 +338,28 @@ function createThenRepeat(createArgs, repeat) {
         emit(raw);
         process.exit(1);
     }
-    const upd = runActionCapture('ofo-update', { id, ...repeat });
-    let updated;
-    try {
-        updated = JSON.parse(upd);
+    let result = created;
+    if (repeats) {
+        const upd = runActionCapture('ofo-update', { id, ...repeat });
+        let updated;
+        try {
+            updated = JSON.parse(upd);
+        }
+        catch {
+            updated = { success: false, error: upd };
+        }
+        if (!updated.success) {
+            emit({ ...created, success: false, error: 'Created ' + id + ' but setting the repeat failed: ' + (updated.error ?? 'unknown error') });
+            process.exit(1);
+        }
+        result = { ...created, task: { ...(created.task ?? {}), ...(updated.task ?? {}) } };
     }
-    catch {
-        updated = { success: false, error: upd };
-    }
-    if (!updated.success) {
-        emit({ ...created, success: false, error: 'Created ' + id + ' but setting the repeat failed: ' + (updated.error ?? 'unknown error') });
+    if (placed && !created['order']) {
+        emit({ ...result, success: false, error: 'Created ' + id + ' but did not place it: the Attache bundle in OmniFocus is out of date. ' +
+                'Run `ofo bundle install Attache`, then place it with `ofo move ' + id + '`; do not create it again.' });
         process.exit(1);
     }
-    emit({ ...created, task: { ...(created.task ?? {}), ...(updated.task ?? {}) } });
+    emit(result);
 }
 function cmdCreate(args) {
     // Parse CLI flags
@@ -342,6 +367,8 @@ function cmdCreate(args) {
     let flagged = false;
     let plainNote = false;
     const repeat = {};
+    const place = {};
+    const usage = 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--top | --bottom | --before <id> | --after <id>] [--tags t1,t2] [--due YYYY-MM-DD]';
     let i = 0;
     while (i < args.length) {
         switch (args[i]) {
@@ -356,6 +383,18 @@ function cmdCreate(args) {
                 break;
             case '--parent':
                 parent = parseOmniFocusUrl(args[++i] || '');
+                break;
+            case '--top':
+                place['top'] = true;
+                break;
+            case '--bottom':
+                place['bottom'] = true;
+                break;
+            case '--before':
+                place['before'] = parseOmniFocusUrl(args[++i] || '');
+                break;
+            case '--after':
+                place['after'] = parseOmniFocusUrl(args[++i] || '');
                 break;
             case '--note':
                 note = args[++i] || '';
@@ -405,6 +444,8 @@ function cmdCreate(args) {
         const parsed = parseStdinInput(stdinData);
         // JSON array: batch create
         if (Array.isArray(parsed)) {
+            if (Object.keys(place).length > 0)
+                die('--top, --bottom, --before and --after place one task, not a batch.');
             // Merge CLI flags into each item
             const items = parsed.map(item => {
                 const merged = { ...item };
@@ -459,12 +500,14 @@ function cmdCreate(args) {
             stdinObj.plannedDate = plannedDate;
         if (tags)
             stdinObj.tags = tags.split(',').map(t => t.trim());
+        Object.assign(stdinObj, place);
+        checkPlacement(stdinObj, usage);
         createThenRepeat(stdinObj, repeat);
         return;
     }
     // No stdin: require --name
     if (!name)
-        usageDie('create', 'Usage: ofo create --name "Task name" [--project P | --parent <id>] [--tags t1,t2] [--due YYYY-MM-DD]');
+        usageDie('create', usage);
     const argObj = { name };
     if (project)
         argObj.project = project;
@@ -486,6 +529,8 @@ function cmdCreate(args) {
         argObj.flagged = true;
     if (tags)
         argObj.tags = tags.split(',').map(t => t.trim());
+    Object.assign(argObj, place);
+    checkPlacement(argObj, usage);
     createThenRepeat(argObj, repeat);
 }
 function cmdUpdate(args) {
@@ -648,16 +693,12 @@ function cmdMove(args) {
     }
     if (ids.length === 0)
         usageDie('move', usage);
-    for (const k of ['before', 'after', 'parent', 'project']) {
+    for (const k of ['parent', 'project']) {
         if (k in argObj && !argObj[k])
             die('--' + k + ' needs a value. ' + usage);
     }
+    checkPlacement(argObj, usage);
     const positions = ['before', 'after', 'top', 'bottom'].filter(k => k in argObj).length;
-    if (positions > 1)
-        die('Give only one of --before, --after, --top, --bottom. ' + usage);
-    if (('before' in argObj || 'after' in argObj) && ('parent' in argObj || 'project' in argObj)) {
-        die('--before/--after cannot be combined with --parent/--project. ' + usage);
-    }
     if ('parent' in argObj && 'project' in argObj)
         die('Give --parent or --project, not both. ' + usage);
     if (positions === 0 && !('parent' in argObj) && !('project' in argObj))
@@ -1625,6 +1666,9 @@ Create options:
   --name "Task name"        Task name (required)
   --project "Project"       Target project (ignored if --parent given)
   --parent <id|url>         Nest under an existing task (becomes action-group child)
+  --top | --bottom          First or last in the parent, project or inbox (default: last)
+  --before <id> | --after <id>  Next to that task, in its container (not with --parent/--project)
+                            With a placement flag the reply has order: the sibling order
   --tags "tag1,tag2"        Comma-separated tags
   --due YYYY-MM-DD          Due date
   --defer YYYY-MM-DD        Defer date

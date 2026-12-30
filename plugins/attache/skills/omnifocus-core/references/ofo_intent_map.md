@@ -60,6 +60,7 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | A repeating task | `ofo create --name … --repeat RRULE [--repeat-type T] [--anchor A]` (one call) |
 | Several tasks at once | one `ofo create` with a JSON array on stdin |
 | Children under a task, sequential group | `ofo create --parent <id>` (×N), then `ofo update <id> --sequential` |
+| Capture a task in a given spot | `ofo create --name … --project … --top` (or `--bottom`, `--before <id>`, `--after <id>`; default last); the reply's `order` is the resulting sibling order |
 | Reorder tasks in a project | `ofo move <id> --before\|--after <id>` or `--top\|--bottom` |
 | Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
