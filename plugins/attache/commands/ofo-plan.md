@@ -105,7 +105,7 @@ grep -q 'omnifocus-maps' .gitignore 2>/dev/null || echo '.claude/omnifocus-maps/
 ## Step 6: Create GitHub Issue (if selected)
 
 ```bash
-gh issue create --title "<plan title>" --label "plugin:omnifocus-core" --body "$(cat <<'EOF'
+gh issue create --title "<plan title>" --label "plugin:attache" --body "$(cat <<'EOF'
 ## Summary
 
 <first paragraph from plan overview>
