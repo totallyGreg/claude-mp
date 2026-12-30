@@ -243,7 +243,7 @@ class SignalsTest(unittest.TestCase):
         self.tty.touch()
 
     def test_status_is_a_valid_osc_7501_report(self):
-        with mock.patch.dict(os.environ, ATTACHE_TTY=str(self.tty), REX_BLOCK="block:x"):
+        with mock.patch.dict(os.environ, ATTACHE_TTY=str(self.tty), REX_BLOCK="block:x", TMUX=""):
             self.assertTrue(agent_signals.status("blocked", "gate red:\n lint; tests", "question"))
         text = self.tty.read_text()
         self.assertTrue(text.startswith("\033]7501;") and text.endswith("\033\\"))
@@ -251,8 +251,15 @@ class SignalsTest(unittest.TestCase):
         self.assertEqual((pairs["state"], pairs["id"], pairs["kind"]), ("blocked", "signal", "question"))
         self.assertEqual(base64.b64decode(pairs["msg"]).decode(), "gate red: lint; tests")
 
+    def test_tmux_inside_rex_is_not_rex(self):
+        with mock.patch.dict(os.environ, ATTACHE_TTY=str(self.tty), REX_BLOCK="block:x", TMUX="/tmp/s,1,0",
+                             PATH="/nonexistent"):
+            self.assertFalse(agent_signals.status("done", "x"))
+            self.assertIsNone(agent_signals.notify("t", "b"), "goes on to the next tool")
+        self.assertEqual(self.tty.read_text(), "")
+
     def test_notify_uses_rex_then_the_tools_that_exist(self):
-        with mock.patch.dict(os.environ, ATTACHE_TTY=str(self.tty), REX_BLOCK="block:x"):
+        with mock.patch.dict(os.environ, ATTACHE_TTY=str(self.tty), REX_BLOCK="block:x", TMUX=""):
             self.assertEqual(agent_signals.notify("a;b", "c\a"), "rex")
         self.assertEqual(self.tty.read_text(), "\033]777;notify;a,b;c\a")
         for tool in ("osascript", "terminal-notifier"):  # added one at a time: the better one wins

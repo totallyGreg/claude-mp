@@ -23,8 +23,9 @@ Take the first row whose tool exists. Every fallback here was run unless it says
 | Keep a log | a `.jsonl` file you own | `logger`, read with `/usr/bin/log` | - |
 | Know a job ended | `rex wait BLOCK`, `rex run --wait` | `wait PID`; background task of the harness | `until test -s report; do sleep 5; done` |
 
-Detect: `[ -n "$REX_BLOCK" ] && command -v rex`, `[ -n "$TMUX" ]`, `command -v fswatch terminal-notifier`.
-Rex on another machine than the program (ssh without `rex -S`) counts as missing.
+Detect: `[ -n "$REX_BLOCK" ] && [ -z "$TMUX" ] && command -v rex`, `[ -n "$TMUX" ]`, `command -v fswatch terminal-notifier`.
+tmux inside a Rex pane counts as tmux: it inherits `REX_BLOCK` but swallows the escape sequences, with no
+error. Rex on another machine than the program (ssh without `rex -S`) counts as missing.
 
 **When a fallback hears less, say so.** With files only, a program stuck at a prompt looks exactly like one
 that is working. A watcher should report which sources it has, and when one dies.

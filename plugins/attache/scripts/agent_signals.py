@@ -67,7 +67,9 @@ def terminal():
 
 
 def write_terminal(sequence):
-    tty = terminal() if os.environ.get("REX_BLOCK") else None
+    # tmux inside a Rex pane inherits REX_BLOCK, but tmux swallows the sequence: that is not Rex
+    in_rex = os.environ.get("REX_BLOCK") and not os.environ.get("TMUX")
+    tty = terminal() if in_rex else None
     if not tty:
         return False
     try:
