@@ -192,6 +192,19 @@ class SendTest(unittest.TestCase):
         self.assertIn("secret payload", inbox)
         self.assertIn(str(d / "inbox.md"), self.calls("send")[0])
 
+    def test_pointer_is_a_plain_instruction_that_asks_no_reply(self):
+        d = self.root / "agents" / "w1"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text('{"block": "block:abc-123"}')
+        for target in ("w1", "builder:x"):
+            self.assertEqual(self.send(target)[0], 0)
+        lines = self.calls("send")
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            self.assertNotIn("acknowledge", line.lower())
+            self.assertIn("now and carry it out", line)
+            self.assertIn("handoff-", line)
+
     def test_unseen_pointer_is_resent_once_then_reported(self):
         self.env["DEAF"] = "1"
         code, out = self.send("builder:x")
