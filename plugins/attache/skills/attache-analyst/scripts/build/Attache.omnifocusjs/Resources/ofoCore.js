@@ -2174,13 +2174,14 @@ function projectFromTemplate(args) {
             return { success: false, error: 'A value cannot contain « or »: ' + n };
     }
     const line = TEMPLATE_FOLDER_RE.exec(note);
+    const toRoot = args['root'] === true;
     const folderRef = args['folder'] || (line ? line[1].trim() : '');
-    if (!folderRef)
-        return { success: false, error: 'The template names no $FOLDER=; pass --folder' };
-    const folder = resolveFolder(folderRef);
-    if (!folder)
+    if (!toRoot && !folderRef)
+        return { success: false, error: 'The template names no $FOLDER=; pass --folder or --root' };
+    const folder = toRoot ? null : resolveFolder(folderRef);
+    if (!toRoot && !folder)
         return { success: false, error: 'Folder not found: ' + folderRef };
-    const p = duplicateSections([template], folder.ending)[0];
+    const p = duplicateSections([template], folder ? folder.ending : library.ending)[0];
     try {
         const noteText = p.noteText;
         const folderLine = line ? noteText.find(line[0]) : null;

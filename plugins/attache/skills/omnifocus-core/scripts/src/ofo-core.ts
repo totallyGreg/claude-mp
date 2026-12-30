@@ -2019,12 +2019,13 @@ function projectFromTemplate(args: OfoArgs): OfoResult {
   }
 
   const line = TEMPLATE_FOLDER_RE.exec(note);
+  const toRoot = args['root'] === true;
   const folderRef = (args['folder'] as string | undefined) || (line ? line[1]!.trim() : '');
-  if (!folderRef) return { success: false, error: 'The template names no $FOLDER=; pass --folder' };
-  const folder = resolveFolder(folderRef);
-  if (!folder) return { success: false, error: 'Folder not found: ' + folderRef };
+  if (!toRoot && !folderRef) return { success: false, error: 'The template names no $FOLDER=; pass --folder or --root' };
+  const folder = toRoot ? null : resolveFolder(folderRef);
+  if (!toRoot && !folder) return { success: false, error: 'Folder not found: ' + folderRef };
 
-  const p = duplicateSections([template], folder.ending)[0] as Project;
+  const p = duplicateSections([template], folder ? folder.ending : library.ending)[0] as Project;
   try {
     const noteText = (p as unknown as { noteText: Text }).noteText;
     const folderLine = line ? noteText.find(line[0]) : null;

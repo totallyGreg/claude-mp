@@ -1335,9 +1335,9 @@ Commands:
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
-  project create --name "..." [--folder NAME] [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
-  project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]
-                                    Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder is given,
+  project create --name "..." (--folder NAME | --root) [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
+  project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]
+                                    Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder or --root is given,
                                     and starts it active with a fresh review date. A missing name is an error that lists it;
                                     names used only in tasks may stay and come back as unfilled
   project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
@@ -1765,11 +1765,13 @@ function cmdSystemMap(args: string[]): void {
 /** `ofo project create --template <id|name>`: takes only its own flags, so nothing given is silently ignored. */
 function cmdProjectFromTemplate(args: string[]): void {
   let template = '', folder = '';
+  let root = false;
   const values: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--template': template = args[++i] || ''; break;
       case '--folder':   folder = args[++i] || ''; break;
+      case '--root':     root = true; break;
       case '--fill': {
         const pair = args[++i] || '';
         const eq = pair.indexOf('=');
@@ -1780,8 +1782,9 @@ function cmdProjectFromTemplate(args: string[]): void {
       default: die('Unknown flag with --template: ' + args[i]);
     }
   }
-  if (!template) die('Usage: ofo project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME]');
-  runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}) });
+  if (!template) die('Usage: ofo project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]');
+  if (folder && root) die('Give --folder or --root, not both.');
+  runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}), ...(root ? { root } : {}) });
 }
 
 function cmdProjects(args: string[]): void {
@@ -1890,6 +1893,7 @@ function cmdProject(args: string[]): void {
     let sequential: boolean | undefined;
     let flagged = false;
     let createMissing = false;
+    let root = false;
     let reviewIntervalSteps = 0;
     let reviewIntervalUnit = 'weeks';
     for (let i = 1; i < args.length; i++) {
@@ -1903,6 +1907,7 @@ function cmdProject(args: string[]): void {
         case '--parallel':   sequential = false; break;
         case '--flagged':    flagged = true; break;
         case '--create-missing': createMissing = true; break;
+        case '--root':       root = true; break;
         case '--review-every': {
           // Format: "--review-every 1 week" or "--review-every 7 days"
           reviewIntervalSteps = parseInt(args[++i] || '0', 10);
@@ -1913,6 +1918,7 @@ function cmdProject(args: string[]): void {
       }
     }
     if (!name) die('--name is required');
+    if (!folder === !root) die('Give --folder NAME (where the project goes) or --root (top level), exactly one.');
     const payload: Record<string, unknown> = { name };
     if (folder) payload['folder'] = folder;
     if (note) payload['note'] = note;

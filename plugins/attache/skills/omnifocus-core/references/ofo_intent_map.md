@@ -63,8 +63,8 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | Capture a task in a given spot | `ofo create --name … --project … --top` (or `--bottom`, `--before <id>`, `--after <id>`; default last); the reply's `order` is the resulting sibling order |
 | Reorder tasks in a project | `ofo move <id> --before\|--after <id>` or `--top\|--bottom` |
 | Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
-| Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
-| Start a project from a template | `ofo project create --template <id\|name> --fill "NAME=value" …` (`--folder` overrides the template's `$FOLDER=`); an error lists the names it still needs, `unfilled` lists names left in tasks |
+| Project | `ofo project create --name … --folder …\|--root --sequential\|--parallel --review-every N <unit>` |
+| Start a project from a template | `ofo project create --template <id\|name> --fill "NAME=value" …` (`--folder` or `--root` overrides the template's `$FOLDER=`; one of them is needed when it has none); an error lists the names it still needs, `unfilled` lists names left in tasks |
 | A group that closes itself when its last child is done | `ofo update <groupId> --complete-with-last-action` (`--no-complete-with-last-action` undoes; a task with no children is an error) |
 | Change a project (status, folder, type, review, append to its note, complete with last action) | `ofo project update <id> …` (`--note-append TEXT`, `--complete-with-last-action` / `--no-complete-with-last-action`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
