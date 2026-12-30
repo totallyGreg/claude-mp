@@ -1,4 +1,4 @@
-"""Tests for hooks/scripts/on_description_edit.py (the trigger-sweep prompt)."""
+"""Tests for hooks/scripts/on_description_edit.py (the trigger-check prompt)."""
 import importlib.util
 import json
 import subprocess
@@ -56,7 +56,7 @@ def test_changed_skill_description_prompts_sweep(repo):
     p = repo / "plugins/p/skills/demo/SKILL.md"
     p.write_text(SKILL.replace("Does demo things.", "Does other things."))
     msg = hook.message(event(p))
-    assert msg and "mise run skill:eval:trigger plugins/p/skills/demo --runs 1" in msg
+    assert msg and "fm_eval.py trigger" in msg and "skills/demo --against HEAD" in msg
 
 
 def test_unchanged_description_is_silent(repo):
@@ -90,7 +90,7 @@ def test_unmapped_command_says_so(repo):
     p = repo / "plugins/p/commands/other.md"
     p.write_text("---\ndescription: Something\n---\n")
     msg = hook.message(event(p))
-    assert msg and "no trigger sweep is mapped" in msg
+    assert msg and "no trigger check is mapped" in msg
 
 
 def test_other_files_ignored(repo):
@@ -104,5 +104,5 @@ def test_main_exit_codes(repo):
     p.write_text(SKILL.replace("demo things", "new things"))
     run = lambda e: subprocess.run([sys.executable, str(HOOK)], input=json.dumps(e), capture_output=True, text=True)
     r = run(event(p))
-    assert r.returncode == 2 and "trigger sweep" in r.stderr
+    assert r.returncode == 2 and "trigger check" in r.stderr
     assert run({"tool_name": "Edit", "tool_input": {}}).returncode == 0

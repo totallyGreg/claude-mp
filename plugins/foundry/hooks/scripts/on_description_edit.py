@@ -3,13 +3,13 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""PostToolUse hook (Write|Edit): prompt a trigger sweep when a description changes.
+"""PostToolUse hook (Write|Edit): prompt a quick trigger check when a description changes.
 
 A skill's or slash command's frontmatter `description` decides when the model
 picks it, so changing one can shift routing for that skill and its neighbours.
 When an edit touches the description and the result differs from the committed
-version (git HEAD), print the sweep command to run. Advisory only: exit 2 puts
-the message in Claude's context; it never runs the sweep (minutes of model time).
+version (git HEAD), print the command to run. Advisory only: exit 2 puts the
+message in Claude's context; it never runs the check itself.
 
 Fires for repo-source SKILL.md and commands/*.md, not installed plugin copies.
 """
@@ -81,14 +81,9 @@ def targets(path: Path) -> list[Path]:
     return []
 
 
-def sweep_command(skill_dir: Path) -> str:
-    """The mise task where the repo has it, else the script itself."""
-    for parent in skill_dir.resolve().parents:
-        if (parent / "mise-tasks/skill/eval/trigger").exists():
-            rel = os.path.relpath(skill_dir.resolve(), parent)
-            return f"mise run skill:eval:trigger {rel} --runs 1"
-    script = Path(os.environ.get("CLAUDE_PLUGIN_ROOT", "")) / "skills/skillsmith/scripts/trigger_eval.py"
-    return f"uv run {script} {skill_dir} --runs 1 --concurrency 4"
+def check_command(skill_dir: Path) -> str:
+    script = Path(os.environ.get("CLAUDE_PLUGIN_ROOT", "")) / "skills/skillsmith/scripts/fm_eval.py"
+    return f"uv run {script} trigger {skill_dir} --against HEAD"
 
 
 def message(event: dict) -> str | None:
@@ -113,10 +108,10 @@ def message(event: dict) -> str | None:
     dirs = targets(path)
     if not dirs:
         return (f"[skillsmith] Description changed in {path.name}; no skill in this plugin "
-                "has trigger evals, so no trigger sweep is mapped.")
-    cmds = "; ".join(sweep_command(d) for d in dirs)
+                "has trigger evals, so no trigger check is mapped.")
+    cmds = "; ".join(check_command(d) for d in dirs)
     return ("[skillsmith] Description changed vs HEAD, so routing may shift. Before committing, "
-            f"run a quick trigger sweep (~3-5 min, local): {cmds}. Use --runs 3 before merge.")
+            f"run the quick on-device trigger check (about a minute): {cmds}")
 
 
 def main() -> int:

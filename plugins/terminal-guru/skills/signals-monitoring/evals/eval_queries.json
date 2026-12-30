@@ -1,0 +1,114 @@
+[
+  {
+    "query": "tell me as soon as one of my background agents gets stuck waiting for permission",
+    "should_trigger": true
+  },
+  {
+    "query": "how do I get woken up when a Claude session in another pane finishes?",
+    "should_trigger": true
+  },
+  {
+    "query": "watch rex events and print a line when a pane goes idle",
+    "should_trigger": true
+  },
+  {
+    "query": "my long script should notify another process that it's done, how?",
+    "should_trigger": true
+  },
+  {
+    "query": "notifications don't show up when I'm in tmux inside Rex, what else can I use?",
+    "should_trigger": true
+  },
+  {
+    "query": "my script leaves temp files behind when I press Ctrl+C",
+    "should_trigger": true
+  },
+  {
+    "query": "check the system logs for why Finder keeps crashing",
+    "should_trigger": true
+  },
+  {
+    "query": "rebuild the project every time a source file changes",
+    "should_trigger": true
+  },
+  {
+    "query": "pop up a macOS notification when my build finishes",
+    "should_trigger": true
+  },
+  {
+    "query": "which of my agents is blocked right now, without reading every pane?",
+    "should_trigger": true
+  },
+  {
+    "query": "make a Rex workspace with claude on the left and tests on the right",
+    "should_trigger": false
+  },
+  {
+    "query": "set up a tmux layout with three panes",
+    "should_trigger": false
+  },
+  {
+    "query": "send keys to a tmux pane from a script",
+    "should_trigger": false
+  },
+  {
+    "query": "capture the last 50 lines of a tmux pane",
+    "should_trigger": false
+  },
+  {
+    "query": "write a zsh function that opens today's note",
+    "should_trigger": false
+  },
+  {
+    "query": "my mise task isn't picking up the env file",
+    "should_trigger": false
+  },
+  {
+    "query": "colors look wrong over ssh",
+    "should_trigger": false
+  },
+  {
+    "query": "add a tmux hook that renames the window",
+    "should_trigger": false
+  },
+  {
+    "query": "make a droplet that converts images I drop on it",
+    "should_trigger": false
+  },
+  {
+    "query": "fix the failing test in the payment module",
+    "should_trigger": false
+  },
+  {
+    "query": "rerun my tests whenever I save a file",
+    "should_trigger": true
+  },
+  {
+    "query": "reload the server as soon as the config is edited",
+    "should_trigger": true
+  },
+  {
+    "query": "keep running the linter while I edit this folder",
+    "should_trigger": true
+  },
+  {
+    "query": "when notes.md is modified, regenerate the HTML",
+    "should_trigger": true
+  },
+  {
+    "query": "run a script on every PDF that lands in my Downloads folder",
+    "should_trigger": false
+  },
+  {
+    "query": "resize every photo dropped into this folder automatically",
+    "should_trigger": false
+  },
+  {
+    "query": "combine these three commands into a reusable workflow",
+    "should_trigger": false
+  },
+  {
+    "query": "turn my morning git pull, lint and test routine into one command",
+    "should_trigger": false
+  }
+]

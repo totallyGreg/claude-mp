@@ -1,6 +1,6 @@
 {
   "skill_name": "skillsmith",
-  "content_hash": "ae5e06e8c2f0fe2614e64c48a41bf7546cdfaff4099a466e9709662865703ad8",
+  "content_hash": "c6ed7607a1d436238538b22c2bb112960fff12e6b76215185ecbb4fa3d63854c",
   "score": 100,
   "metrics": {
     "conciseness": 100,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.16.1",
-  "date": "2026-12-28"
+  "tool_version": "6.17.0",
+  "date": "2026-12-30"
 }

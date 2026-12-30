@@ -1,0 +1,35 @@
+{
+  "seed": 42,
+  "train": [
+    "colors look wrong over ssh",
+    "fix the failing test in the payment module",
+    "keep running the linter while I edit this folder",
+    "make a Rex workspace with claude on the left and tests on the right",
+    "make a droplet that converts images I drop on it",
+    "my mise task isn't picking up the env file",
+    "notifications don't show up when I'm in tmux inside Rex, what else can I use?",
+    "pop up a macOS notification when my build finishes",
+    "rebuild the project every time a source file changes",
+    "reload the server as soon as the config is edited",
+    "run a script on every PDF that lands in my Downloads folder",
+    "set up a tmux layout with three panes",
+    "turn my morning git pull, lint and test routine into one command",
+    "watch rex events and print a line when a pane goes idle",
+    "when notes.md is modified, regenerate the HTML",
+    "which of my agents is blocked right now, without reading every pane?"
+  ],
+  "validation": [
+    "add a tmux hook that renames the window",
+    "capture the last 50 lines of a tmux pane",
+    "check the system logs for why Finder keeps crashing",
+    "combine these three commands into a reusable workflow",
+    "how do I get woken up when a Claude session in another pane finishes?",
+    "my long script should notify another process that it's done, how?",
+    "my script leaves temp files behind when I press Ctrl+C",
+    "rerun my tests whenever I save a file",
+    "resize every photo dropped into this folder automatically",
+    "send keys to a tmux pane from a script",
+    "tell me as soon as one of my background agents gets stuck waiting for permission",
+    "write a zsh function that opens today's note"
+  ]
+}

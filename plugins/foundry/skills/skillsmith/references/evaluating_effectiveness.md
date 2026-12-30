@@ -241,16 +241,20 @@ From the repo root, `mise tasks` lists four `skill:` tasks (files in `mise-tasks
 | `skill:eval:trigger` | `trigger_eval.py` | `mise run skill:eval:trigger plugins/foundry/skills/skillsmith --target local --tier code --max-queries 2 --dry-run` |
 | `skill:eval:effectiveness` | `eval_adapter.py run` | `mise run skill:eval:effectiveness plugins/foundry/skills/skillsmith --max-cost-usd 1 --dry-run` |
 
-**When to run the trigger sweep (house).** Only when a description changes: the skill's own, or a competing one such as a wrapper command. Nothing else moves routing. The foundry `on_description_edit.py` PostToolUse hook prints the command when an edit changes a SKILL.md or commands/*.md description against git HEAD. It prompts; it never runs the sweep.
+**What to run, and when (house).** Test what the change touches, on the cheapest model that can answer. A full set is never a merge gate: one can take an hour.
 
-| When | Mode |
+| When | Run |
 |---|---|
-| Iterating on a description (`ss-improve`) | `--runs 1` (concurrency 4 default) |
-| Before committing a description change | `--runs 3` |
-| Before merge or release | `--runs 3` locally, plus one `--target hosted` run on the production model |
-| Never | on every commit or on a schedule |
+| A skill or command description changed | `fm_eval.py trigger <skill-dir> --against origin/main` (on-device; about a minute for 28 queries, twice that with `--against`) |
+| An agent or skill instruction changed what to do | add or update a case that covers it, then `fm_eval.py instructions <cases.json> --id <case> --against origin/main` |
+| `fm` fails a case and the text looks right, or the change depends on real tool calls | that one case on a local model: `agent_eval.py --case <id>`, or `trigger_eval.py --runs 1 --max-queries N` |
+| Full `trigger_eval.py` or `agent_eval.py` set, or any hosted run | only when the user asks |
 
-`--concurrency` (default 4; oMLX allows 8 concurrent requests) runs queries in parallel. `--concurrency 1` is serial. Measured 2026-12-12 (skillsmith, 20 queries × 3 runs, Qwen4 `:code`): serial 22:33, concurrency 4 10:42 (2.1× faster). Recall differed (0.73 vs 0.63) with no errors; one run each can't separate sampling noise from load effects, so the merge gate uses a serial run until repeated runs settle it. Each run writes its own result file (`-2`, `-3`, … suffixes), and the file records `concurrency`.
+`fm_eval.py` shows whether the text is clear to a small model that picks from a list. It does not show that Claude loads the skill or calls the tool, so report it as that. Case format: the script's docstring; example `plugins/attache/evals/instruction_cases.json`. Every choice list needs exactly one answer the instructions support.
+
+The foundry `on_description_edit.py` PostToolUse hook prints the trigger command when an edit changes a SKILL.md or commands/*.md description against git HEAD. It prompts; it never runs the check.
+
+`--concurrency` (default 4; oMLX allows 8 concurrent requests) runs queries in parallel. `--concurrency 1` is serial. Measured 2026-12-12 (skillsmith, 20 queries × 3 runs, Qwen4 `:code`): serial 22:33, concurrency 4 10:42 (2.1× faster). Recall differed (0.73 vs 0.63) with no errors; one run each can't separate sampling noise from load effects, so compare runs only at the same concurrency. Each run writes its own result file (`-2`, `-3`, … suffixes), and the file records `concurrency`.
 
 The trigger task passes the plugin's slash commands that wrap the skill as `--accept` names (commands whose body mentions `skills/<skill>/`); an `evals/accept.txt` (one name per line) overrides that.
 
