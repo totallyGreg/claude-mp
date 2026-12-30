@@ -4,7 +4,7 @@ description: This skill should be used when working with Unix process signals, s
 license: MIT
 compatibility: macOS. Rex, fswatch, entr, terminal-notifier and tmux are optional; each has a documented fallback.
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Signals & Monitoring

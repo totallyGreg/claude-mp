@@ -3,7 +3,7 @@ name: skillsmith
 description: Creates, evaluates, validates and improves agent skills (SKILL.md folders). Wraps the host's skill creator when one exists, otherwise scaffolds with a portable script, then always adds evals and a first quality score. This skill should be used when users ask to "create a skill", "init a new skill", "validate a skill for quality", "evaluate my skill", "improve my skill", "measure how well my skill triggers", "write evals for a skill", or "check skill compliance". Do NOT use for plugins, mods, themes, panels, status lines, slash commands or hooks (use plugin-authoring), for agents or agent evaluation (use agentsmith), or for marketplace versioning and plugin scaffolding (use marketplace-manager).
 metadata:
   author: J. Greg Williams
-  version: "6.16.1"
+  version: "6.17.0"
 compatibility: Requires python3 and uv for script execution and validation
 license: Complete terms in LICENSE.txt
 ---
@@ -86,7 +86,7 @@ uv run scripts/evaluate_skill.py <skill-path> --explain
 | Description Quality | Trigger phrase format and specificity | Use action verb phrases ("create X", "fix Y") |
 | Reference Currency | % of provenance-tracked references within staleness threshold | Update stale references, add `last_verified` frontmatter |
 
-These six scores are structural. Effectiveness metrics (output pass rate vs. no skill, trigger accuracy) need model runs and are defined in `references/evaluating_effectiveness.md`; run them on request, with a cost cap, not on every edit.
+These six scores are structural. Effectiveness metrics (output pass rate vs. no skill, trigger accuracy) need model runs and are defined in `references/evaluating_effectiveness.md`; run them on request, with a cost cap, not on every edit. After changing a description or an instruction, run `scripts/fm_eval.py` on the cases that cover it: on-device, about a minute.
 
 See `references/validation_tools_guide.md` for the complete flag reference.
 

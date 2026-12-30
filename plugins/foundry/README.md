@@ -91,6 +91,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Changes |
 |---------|---------|
+| 2.10.0 | **skillsmith 6.17.0: test only what changed, on-device.** New `fm_eval.py` asks Apple's `fm` which skill fits a request, or what an instruction says to do next, and compares with an earlier git ref; about a minute. The description-edit hook now suggests it. Full trigger or behaviour sets are no longer a pre-merge step; they run only when the user asks. |
 | 2.9.0 | **agentsmith 1.6.0:** new check type `said_before` in `agent_eval.py`: a message to the user must match before the first matching tool call, so a rule such as "report first, then act" can be tested. |
 | 2.8.1 | marketplace-manager 5.4.1: the multi-plugin troubleshooting example uses generic marketplace and plugin names. |
 | 2.8.0 | **agentsmith 1.5.0:** `agent_eval.py` runs the agent under test in a macOS sandbox: it can't read personal files, write outside its run, reach the keychain, Spotlight, apps or local sockets, or find installed plugins on PATH. The runner tests the sandbox before any case and stops if it leaks. Macs only. |
@@ -116,7 +117,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 ### Current Metrics
 
-**Score: 100/100** (Excellent) — 2026-12-28
+**Score: 100/100** (Excellent) — 2026-12-30
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -126,6 +127,7 @@ File friction from anywhere with `/ss-wtf`; the improve loops read it back autom
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 6.17.0 | 2026-12-30 | | `fm_eval.py`: targeted on-device checks of descriptions and instructions; full sets only on request | 100 | 100 | 100 | 100 | 100 | 100 |
 | 6.16.0 | 2026-12-12 | | Wrap flow: use the host skill creator when available, else `init_skill.py`; `--augment` and `evals/` starters (`evals.json`, `eval_queries.json`, `accept.txt`); description states the plugin-authoring, agentsmith and marketplace-manager boundary | 100 | 100 | 100 | 100 | 100 | 100 |
 | 6.15.0 | 2026-12-12 | | Source `scope` tiers, skill_patterns sources fixed and portable/typed-decision sections, testing_guide narrowed, new evaluating_effectiveness reference; eval adapter, trigger runner, mise tasks, source kind rank, local pilot | 100 | 100 | 100 | 100 | 100 | 100 |
 | 6.14.0 | 2026-12-04 | [#276](https://github.com/totallyGreg/claude-mp/issues/276) | Delegation pointer to the improve-loop scope contract | 100 | 100 | 100 | 100 | 100 | 95 |

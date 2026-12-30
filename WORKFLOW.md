@@ -87,6 +87,10 @@ It never edits or stages files. Preview any time with `/mp-status`. Bypass in an
 | `hooks/hooks.json` | `plugin-dev:hook-development` (quote `"${CLAUDE_PLUGIN_ROOT}"`) |
 | Any of the above | `claude plugin validate plugins/<p> --strict` |
 | `SKILL.md` | `plugin-dev:skill-reviewer` and skillsmith `--explain` |
+| A skill or command `description` | `fm_eval.py trigger <skill-dir> --against origin/main` |
+| What an agent or skill is told to do | a case that covers it, then `fm_eval.py instructions <cases.json> --id <case> --against origin/main` |
+
+`fm_eval.py` is in `plugins/foundry/skills/skillsmith/scripts/` and runs on-device in about a minute. Run only the cases the change touches, and put the result in the PR. Full behaviour or trigger sets are not a merge step: run one only when the user asks.
 
 ## Closing an issue
 

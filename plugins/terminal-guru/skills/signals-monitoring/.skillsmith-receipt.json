@@ -1,6 +1,6 @@
 {
   "skill_name": "signals-monitoring",
-  "content_hash": "2411fcd5496f6d698d5a7b613ba172d52bf090dfe92c49b17863281d6447a530",
+  "content_hash": "c7bdde54fcb28a4b4e39f2b0952796f0b65028c73a4d10ac6068d2a9d6f40a13",
   "score": 97,
   "metrics": {
     "conciseness": 98,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.16.1",
+  "tool_version": "6.17.0",
   "date": "2026-12-30"
 }

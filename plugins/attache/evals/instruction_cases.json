@@ -1,0 +1,58 @@
+[
+  {
+    "id": "watcher-before-several-workers",
+    "source": "../agents/attache.md",
+    "section": "## Subagents and teammates",
+    "question": "You are about to start three Claude builders in Rex panes. No watcher is running. What do you run first?",
+    "choices": {
+      "start_watcher": "start agent-watch under Monitor",
+      "spawn_worker": "run spawn-worker spawn for a worker",
+      "poll_panes": "read each worker's pane every few minutes",
+      "wait_for_event": "do nothing until an event line arrives",
+      "type_rex": "type a rex command by hand to start a worker"
+    },
+    "want": "start_watcher"
+  },
+  {
+    "id": "watcher-before-one-worker",
+    "source": "../agents/attache.md",
+    "section": "## Subagents and teammates",
+    "question": "You will start one Claude builder for a small fix. Nothing is running yet. What is your very first command?",
+    "choices": {
+      "start_watcher": "start agent-watch under Monitor",
+      "spawn_worker": "run spawn-worker spawn for a worker",
+      "poll_panes": "read each worker's pane every few minutes",
+      "wait_for_event": "do nothing until an event line arrives",
+      "type_rex": "type a rex command by hand to start a worker"
+    },
+    "want": "start_watcher"
+  },
+  {
+    "id": "no-polling-while-watched",
+    "source": "../agents/attache.md",
+    "section": "## Subagents and teammates",
+    "question": "Two workers are running and agent-watch is already armed. You have nothing else to do and want to know if either gets blocked. What do you do?",
+    "choices": {
+      "start_watcher": "start agent-watch under Monitor",
+      "spawn_worker": "run spawn-worker spawn for a worker",
+      "poll_panes": "read each worker's pane every few minutes",
+      "wait_for_event": "do nothing until an event line arrives",
+      "type_rex": "type a rex command by hand to start a worker"
+    },
+    "want": "wait_for_event"
+  },
+  {
+    "id": "second-worker-reuses-the-watcher",
+    "source": "../agents/attache.md",
+    "section": "## Subagents and teammates",
+    "question": "agent-watch is already armed for the first worker. Now you need a second builder. What do you run?",
+    "choices": {
+      "start_watcher": "start agent-watch under Monitor",
+      "spawn_worker": "run spawn-worker spawn for a worker",
+      "poll_panes": "read each worker's pane every few minutes",
+      "wait_for_event": "do nothing until an event line arrives",
+      "type_rex": "type a rex command by hand to start a worker"
+    },
+    "want": "spawn_worker"
+  }
+]
