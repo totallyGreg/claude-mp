@@ -5,7 +5,8 @@ status: draft
 
 # Orchestration: how Attache starts, briefs, hears from and closes workers
 
-Attache coordinates; workers build. The contract: which kind to pick, how to reach it, what comes back. Evidence for the channel order: local-inference
+Attache coordinates; workers build. The contract: which kind to pick, how to reach it, what comes back. Evidence
+for the channel order: local-inference
 [`references/orchestration-channels.md`]. Rex mechanics (raw commands, the typing race) live in
 terminal-guru `environment-composition/references/rex_composition.md` § Orchestrating agents in Rex panes;
 tmux and Pi in `commands/team-spawn.md` and `scripts/pi_team.sh`. Vault work also follows the archivist's
@@ -67,7 +68,8 @@ returned reply (may be truncated) as a fallback to `report.txt`. A Claude teamma
 2. **Hear:** run the printed `watch` command in the background; the harness wakes the lead when
    `report.txt` appears. No polling, no screen reading. Check once that the worker started
    (`rex capture -b <block> | tail`).
-3. **Add work:** append to `inbox.md` (the brief has the worker reread it). Typing into the pane is the fallback. Send a plain instruction, never a request to acknowledge (the
+3. **Add work:** append to `inbox.md` (the brief has the worker reread it). Typing into the pane is the
+   fallback. Send a plain instruction, never a request to acknowledge (the
    worker replies and stops). Look at the pane (`rex capture -b <label> --trim`) before calling a worker busy.
 4. **Verify:** rerun every check yourself; a report is a claim.
 5. **Close:** `spawn-worker close NAME` sends `/exit` and runs `transcript-errors` on the worker's session.
@@ -145,7 +147,8 @@ report path. Attache reruns the checks, reads the diff and records the result in
 
 ## Capturing errors
 
-Every error a worker hits is captured, not only the ones that blocked it. After a builder reports, `spawn-worker close` or this command scans its session transcript
+Every error a worker hits is captured, not only the ones that blocked it. After a builder reports, `spawn-worker
+close` or this command scans its session transcript
 (`~/.claude/projects/<cwd-slug>/<session>.jsonl`):
 
 ```
