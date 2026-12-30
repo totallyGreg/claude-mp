@@ -338,6 +338,13 @@ function getTask(args: OfoArgs): OfoResult {
     if (!p) return { success: false, error: 'Project not found: ' + id };
     let projPlannedDate: string | null = null;
     try { projPlannedDate = p.plannedDate ? p.plannedDate.toISOString() : null; } catch (_) {}
+    const statusCounts: { [status: string]: number } = {};
+    const droppedTasks: Array<{ id: string; name: string }> = [];
+    p.flattenedTasks.forEach(function(t: Task) {
+      const status = enumName(t.taskStatus);
+      statusCounts[status] = (statusCounts[status] || 0) + 1;
+      if (status === 'Dropped') droppedTasks.push(briefTask(t));
+    });
     return {
       success: true,
       project: {
@@ -353,6 +360,8 @@ function getTask(args: OfoArgs): OfoResult {
         note: p.note,
         tags: p.tags.map(function(tag: Tag) { return tag.name; }),
         taskCount: p.flattenedTasks.length,
+        statusCounts: statusCounts,
+        droppedTasks: droppedTasks,
         sequential: p.sequential,
         completeWithLastAction: p.completedByChildren,
         parentFolder: p.parentFolder ? p.parentFolder.name : null,

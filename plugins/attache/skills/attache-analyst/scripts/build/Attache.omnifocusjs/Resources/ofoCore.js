@@ -359,6 +359,14 @@ function getTask(args) {
             projPlannedDate = p.plannedDate ? p.plannedDate.toISOString() : null;
         }
         catch (_) { }
+        const statusCounts = {};
+        const droppedTasks = [];
+        p.flattenedTasks.forEach(function (t) {
+            const status = enumName(t.taskStatus);
+            statusCounts[status] = (statusCounts[status] || 0) + 1;
+            if (status === 'Dropped')
+                droppedTasks.push(briefTask(t));
+        });
         return {
             success: true,
             project: {
@@ -374,6 +382,8 @@ function getTask(args) {
                 note: p.note,
                 tags: p.tags.map(function (tag) { return tag.name; }),
                 taskCount: p.flattenedTasks.length,
+                statusCounts: statusCounts,
+                droppedTasks: droppedTasks,
                 sequential: p.sequential,
                 completeWithLastAction: p.completedByChildren,
                 parentFolder: p.parentFolder ? p.parentFolder.name : null,

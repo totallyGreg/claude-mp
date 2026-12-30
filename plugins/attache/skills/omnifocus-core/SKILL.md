@@ -33,7 +33,7 @@ Stateless data access layer for OmniFocus — task CRUD, queries, perspectives, 
 The `ofo` CLI executes Omni Automation scripts directly inside OmniFocus via script URLs. **Use ofo for all task CRUD and queries.**
 
 ```bash
-scripts/ofo info <id-or-omnifocus-url>       # Task/project details
+scripts/ofo info <id-or-omnifocus-url>       # Task/project details (a project: statusCounts, droppedTasks)
 scripts/ofo complete <id-or-omnifocus-url>   # Mark task complete
 scripts/ofo complete <id> --await ["NAME"]     # Complete it and leave a linked follow-up tagged @waiting in the same project
 scripts/ofo drop <id-or-omnifocus-url>       # Drop single occurrence (recurrence continues)
