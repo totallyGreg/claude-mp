@@ -65,8 +65,20 @@ GAP = ("Inline OmniFocus automation is blocked by the Attache guard. Use `ofo`; 
        "that is a gap: report what ofo is missing instead of scripting around it (\"When ofo can't do it\" in agents/attache.md).")
 
 
+QUOTED = re.compile(r"""\\.|'[^']*'|"(?:\\.|[^"\\])*"|\$'((?:\\.|[^'\\])*)'""", re.S)
+
+
+def plain_quotes(command: str) -> str:
+    """$'it\\'s' as an ordinary quoted word: shlex doesn't know that form and would end it at the \\'."""
+    def swap(m: re.Match) -> str:
+        if m[1] is None:  # any other quoted text: skipped, so a $' inside it is left alone
+            return m[0]
+        return shlex.quote(re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e[1], e[1]), m[1], flags=re.S))
+    return QUOTED.sub(swap, command)
+
+
 def segments(command: str) -> list[list[str]]:
-    one_line = command.replace("\\\n", " ").replace("\n", " ; ")  # a trailing backslash continues the command
+    one_line = plain_quotes(command).replace("\\\n", " ").replace("\n", " ; ")  # a trailing backslash continues the command
     lex = shlex.shlex(one_line, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     out, cur = [], []
