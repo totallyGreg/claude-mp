@@ -4,13 +4,13 @@
 # dependencies = []
 # ///
 """
-PreToolUse guard for Write/Edit/NotebookEdit on files inside the Obsidian vault.
+PreToolUse guard for Write/Edit/NotebookEdit on files inside an Obsidian vault.
 
 Plugin agents can't carry their own hooks, so the role split is enforced here by agent_type:
-- archivist:archivist-architect, inside the write zones   -> no decision (normal flow)
-- archivist:archivist-architect, outside the write zones  -> deny
-- any other caller (main thread, other agents)           -> ask (vault notes go through the
-                                                             archivist and `vault-write`)
+- an archivist agent, any vault Obsidian knows (the Sandbox Vault too) -> deny: it writes with `vault-write`
+  or `obsidian`, never to the file. Edit and Write stay useful on a draft outside the vault.
+- any other caller, the configured vault or the Sandbox Vault          -> ask (vault notes go through the
+                                                                          archivist and `vault-write`)
 Any caller writing the zone config (~/.config/archivist/) -> deny: it is user-only (write_rules.py).
 Read, or Grep with output_mode content, on a path inside untrusted_zones -> ask for the main session, deny for any
 subagent (raw web clippings may carry prompt injection). Other reads: no decision.
@@ -21,10 +21,8 @@ import json
 import sys
 from pathlib import Path
 
-from obsidian_guard import load_vault_write
+from obsidian_guard import ROLES, load_vault_write, vault_roots
 from write_rules import file_decision, for_caller, untrusted_file_decision
-
-ARCHITECT = "archivist:archivist-architect"
 
 
 def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
@@ -42,16 +40,18 @@ def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
         return denied
     if vw is None:
         return None
-    root: Path = cfg["root"]
     p = Path(target).expanduser().resolve()
-    if p != root and root not in p.parents:
+    role = ROLES.get(payload.get("agent_type") or "")
+    root = next((r for r in vault_roots(vw, cfg, role) if p == r or r in p.parents), None)
+    if root is None:
         return None
-    _, rel = vw.resolve_note(cfg, str(p))
-    if payload.get("agent_type") == ARCHITECT:
-        if vw.in_zone(rel, cfg["zones"]):
-            return None
-        return "deny", f"Archivist policy: {rel} is outside the configured write zones ({', '.join(cfg['zones']) or 'none'})."
-    return "ask", (f"{rel} is a vault note. Vault writes go through the archivist agent and `vault-write` "
+    rel = p.relative_to(root).as_posix()
+    flag = " --sandbox" if root.name == vw.SANDBOX else ""
+    if role:
+        return "deny", (f"Archivist policy: {rel} is in the vault {root.name}, which the {role} changes only through Obsidian "
+                        f"or `vault-write`, so every change is tracked. Edit a draft outside the vault, then "
+                        f"`vault-write apply \"{rel}\"{flag} --role {role} --base <hash> --from <draft>`.")
+    return "ask", (f"{rel} is a note in the vault {root.name}. Vault writes go through the archivist agent and `vault-write{flag}` "
                    "(zones, drift check, lint, git snapshot); confirm a direct edit.")
 
 

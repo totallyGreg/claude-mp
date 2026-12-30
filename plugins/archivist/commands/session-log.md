@@ -121,7 +121,7 @@ Pause rolls up work-so-far for cold re-engagement. The session stays `In Progres
      obsidian vault="$VAULT_NAME" quickadd:run choice="Entries" vars='{"action":"enrich","path":"$SESSION_LOG","selector":"HH:mm","phase":"PHASE","outcome":"OUTCOME"}'
      ```
 
-4. **Write incremental Findings and Next Steps** — synthesize from entries and write to the note sections above the Log using Edit tool. These are rough/additive — will be refined at end.
+4. **Write incremental Findings and Next Steps** — synthesize from entries and write to the note sections above the Log, one section at a time with `vault-write apply "$SESSION_LOG" --base <hash> --section "## <Heading>" --from -` (hash from `vault-write stat`). These are rough/additive — will be refined at end.
 
 5. **Update running summary** in frontmatter:
    ```bash

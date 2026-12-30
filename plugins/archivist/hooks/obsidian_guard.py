@@ -22,6 +22,10 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
     with path= outside the write zones     -> deny
 - templater:create-from-template file=…   -> the same vault= rule, and file= zone-checked
 - quickadd:run / quickadd:run-template     -> vars.path zone-checked when given, else ask
+- any of these with vault="Obsidian Sandbox" (tests) -> checked against the Sandbox Vault instead: every
+    folder but the dot-folders is a zone (vault-write's sandbox_config, the same as its --sandbox)
+- whatever shows itself in Obsidian: open, daily, tab:open, search:open, …, an `open`/`newtab` flag, a
+    vault that isn't open, macOS `open obsidian://…` -> ask, any subagent -> deny. It takes the user's focus
 - obsidian move/rename/command/template:insert/history:restore/sync:restore,
   base:create, plugin and theme installs   -> ask (move/rename warn when Obsidian won't
                                               update links on its own: it would wait on a dialog)
@@ -30,13 +34,13 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
                                               ask above plus a warning when the destination is outside
 - any command that writes ~/.config/archivist (the zone config), by any caller -> deny. It is user-only:
   an agent must not widen its own zones. Reads stay allowed (write_rules.py)
-- any other command that writes into the vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
+- any other command that writes into the vault or the Sandbox Vault (redirect, tee, cp/mv/rm, sed -i, find -delete, git
   checkout, a script that names the vault path) from a non-role caller -> ask (write_rules.py)
 - obsidian read (path= or file=) or a shell reader (cat, head, grep, sed, < …) of a note in
   untrusted_zones, main session -> ask, subagents (payload has agent_id) -> deny (raw web clippings; write_rules.py). Missing key: no change
 
 Archivist agents (agent_type archivist:archivist = curator, archivist:archivist-architect =
-architect) get their role's zones (vault-write's role_zones) and a closed list in the vault:
+architect) get their role's zones (vault-write's role_zones) and a closed list in every vault Obsidian knows:
 - allowed: obsidian, vault-write, and scripts inside this plugin (run directly, by python or uv run)
 - anything else is denied if it runs from a working directory in the vault (the payload's cwd,
   then any `cd` in the command) or names a path into it, including redirection targets
@@ -92,6 +96,16 @@ ASK = {
     "theme:install": "Installing an Obsidian theme changes vault config; confirm.",
     "theme:uninstall": "Uninstalling an Obsidian theme changes vault config; confirm.",
 }
+# Subcommands that show something in Obsidian, and the flags that do so on another subcommand.
+SHOWS = {"open", "daily", "tab:open", "search:open", "history:open", "sync:open", "reload", "restart",
+         "devtools", "dev:mobile"}
+SHOW_FLAGS = {"open", "newtab"}
+OBSIDIAN_APP = {"obsidian", "obsidian.app", "md.obsidian"}  # `open -a` / `open -b`
+FOCUS_ASK = ("this shows something in Obsidian and takes the user's focus. Reading and writing don't need it: use "
+             "obsidian read / append / property:set, or `vault-write`; confirm only if the user asked to see it.")
+FOCUS_DENY = ("Archivist policy: a subagent never opens anything in Obsidian; it takes the user's focus. Use obsidian "
+              "read / append / property:set, or `vault-write` (`--sandbox` for the Sandbox Vault), and give the user a "
+              "link to open.")
 KPLEX_READS = {
     "capabilities", "status", "coverage", "ontology", "ontologyGuide", "search", "node", "neighbors",
     "evidence", "ontologyDocuments", "inspectOntologyOccurrences", "previewOntologyConfiguration",
@@ -204,6 +218,33 @@ def vault_first(sub: str, vault: str | None, cfg) -> tuple[str, str] | None:
                         "Without it, or with vault= after the subcommand (which the CLI silently ignores), "
                         "it writes to the working directory's vault or whichever vault is focused in Obsidian.")
     return None
+
+
+def vault_roots(vw, cfg, role: str | None) -> list[Path]:
+    """The vaults a direct write is checked in. For a role, every vault Obsidian knows; for other callers the
+    configured one and the Sandbox Vault, since another vault may be a folder they rightly work in (a repo)."""
+    if not cfg:
+        return []
+    others = [v for v in vw.obsidian_vaults() if role or v.name == vw.SANDBOX]
+    return list(dict.fromkeys([cfg["root"], *others]))
+
+
+def config_for(vault: str | None, vw, cfg):
+    """The config a call is checked against: the Sandbox Vault's when it names that vault, else the user's."""
+    if cfg and _vault_key(vault or "") == _vault_key(vw.SANDBOX):
+        try:
+            return vw.sandbox_config()
+        except vw.Refused:
+            pass  # not a vault Obsidian knows: the usual vault= rule refuses it
+    return cfg
+
+
+def takes_focus(sub: str, args: list[str], vault: str | None, vw) -> bool:
+    """Would this `obsidian` call show something, or open a vault that is closed (Obsidian focuses it)?"""
+    if sub in SHOWS or SHOW_FLAGS & set(args):
+        return True
+    return bool(vault and vw) and any(_vault_key(root.name) == _vault_key(vault) and not is_open
+                                      for root, is_open in vw.obsidian_vaults().items())
 
 
 def zone_check(sub: str, target: str, vw, cfg, role: str | None) -> tuple[str, str] | None:
@@ -378,13 +419,16 @@ def check_obsidian(rest: list[str], vw, cfg, role: str | None = None) -> tuple[s
         if "permanent" in args:
             return "deny", "Archivist policy: obsidian delete permanent skips Obsidian's trash; delete to the trash instead."
         return "ask", "obsidian delete moves a note to Obsidian's trash; confirm the delete."
+    cfg = config_for(vault, vw, cfg)
     if sub in DENY:
         return "deny", DENY[sub]
+    if sub == "create" and "overwrite" in args:
+        return "deny", "obsidian create … overwrite is blocked by the archivist guard; use `vault-write apply --base <hash>`."
+    if takes_focus(sub, args, vault, vw):
+        return "ask", FOCUS_ASK
     if sub == "read" and cfg:
         from write_rules import untrusted_cli_read  # lazy: write_rules imports this module
         return untrusted_cli_read(kv(args), cfg)
-    if sub == "create" and "overwrite" in args:
-        return "deny", "obsidian create … overwrite is blocked by the archivist guard; use `vault-write apply --base <hash>`."
     if sub in ("move", "rename") and cfg:
         problem = move_zone_problem(sub, args, vw, cfg, role)
         if problem and role:
@@ -430,9 +474,9 @@ def cli_targets(rest: list[str], vw, cfg) -> list[str]:
     return []
 
 
-def record_cli_writes(targets: list[str], vw, cfg) -> None:
-    for rel in dict.fromkeys(t for t in targets if t):
-        vw.record(cfg["root"], {"via": "obsidian", "path": vw.nfc(rel)})
+def record_cli_writes(targets: list[tuple[Path, str]], vw) -> None:
+    for root, rel in dict.fromkeys(t for t in targets if t[1]):
+        vw.record(root, {"via": "obsidian", "path": vw.nfc(rel)})
 
 
 def _inside(p: Path, root: Path) -> bool:
@@ -550,17 +594,18 @@ def check_role_flag(toks: list[str], role: str) -> tuple[str, str] | None:
     return None
 
 
-def check_role_shell(toks: list[str], role: str, cwd: Path, root: Path) -> tuple[str, str] | None:
+def check_role_shell(toks: list[str], role: str, cwd: Path, roots: list[Path]) -> tuple[str, str] | None:
     """For an archivist role, a command that isn't obsidian, vault-write or an archivist script
     may not touch the vault: not from a working directory inside it, not with a path into it."""
     deny = ("deny", f"Archivist policy: the {role} works on the vault only through `obsidian` and `vault-write` "
             "(and the archivist's scripts), so Obsidian can track every change. Read notes with your read/grep/find "
-            "tools; write with `vault-write`; move, rename and set properties with `obsidian`.")
-    if _inside(cwd, root):
+            "tools; write with `vault-write`; move, rename and set properties with `obsidian`. The Sandbox Vault is no "
+            "exception: `vault-write apply --sandbox`, `obsidian vault=\"Obsidian Sandbox\" …`.")
+    if any(_inside(cwd, root) for root in roots):
         return deny
     # The vault's path inside a longer argument (code for -c, a --flag=… value). A path the code builds
     # at run time can't be seen here; vault-write audit (task 4) is what catches that.
-    if any(str(root) in t for t in toks):
+    if any(str(root) in t for t in toks for root in roots):
         return deny
     for tok in toks:  # the program too: a script inside the vault is a path into it
         for part in (tok, tok.split("=", 1)[1] if "=" in tok else None):
@@ -571,7 +616,8 @@ def check_role_shell(toks: list[str], role: str, cwd: Path, root: Path) -> tuple
                 return "deny", (f"Archivist policy: the {role} can't run `{toks[0]}` with a shell variable the guard "
                                 f"can't expand ({part}); it might point into the vault. Use the literal path.")
             try:
-                if _inside((cwd / expanded).resolve(), root):
+                target = (cwd / expanded).resolve()
+                if any(_inside(target, root) for root in roots):
                     return deny
             except (OSError, RuntimeError, ValueError):
                 continue
@@ -579,7 +625,7 @@ def check_role_shell(toks: list[str], role: str, cwd: Path, root: Path) -> tuple
 
 
 def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: Path | None = None,
-          writes: list[str] | None = None) -> tuple[str, str] | None:
+          writes: list[tuple[Path, str]] | None = None) -> tuple[str, str] | None:
     """The decision for `command`; `writes` collects the vault paths its `obsidian` calls write."""
     root = cfg["root"] if cfg else None
     cwd = cwd or Path.cwd()
@@ -611,7 +657,11 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
         elif trusted_obsidian(toks[0], cwd):
             decision = check_obsidian(toks[1:], vw, cfg, role)
             if writes is not None and not (decision and decision[0] == "deny"):
-                writes += cli_targets(toks[1:], vw, cfg)
+                vault = kv([t for t in toks[1:2] if "=" in t]).get("vault")
+                target_cfg = config_for(vault, vw, cfg)
+                writes += [(target_cfg["root"], t) for t in cli_targets(toks[1:], vw, target_cfg)] if cfg else []
+        elif prog == "open" and any(t.lower().startswith("obsidian:") or t.lower() in OBSIDIAN_APP for t in toks[1:]):
+            decision = ("ask", FOCUS_ASK)
         elif role and root and prog in ("cd", "pushd"):
             target = toks[1] if len(toks) > 1 else "~"
             cwd = (cwd / _expand(target)).resolve()  # later segments run there
@@ -619,7 +669,7 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
         elif role and root and plugin_program(toks, cwd):
             decision = check_role_flag(toks, role)
         elif role and root:
-            decision = check_role_shell(toks, role, cwd, root)
+            decision = check_role_shell(toks, role, cwd, vault_roots(vw, cfg, role))
         else:
             decision = None
         if decision:
@@ -629,7 +679,7 @@ def check(command: str, vw, cfg, depth: int = 0, role: str | None = None, cwd: P
         if decision := untrusted_read_decision(command, cwd, cfg):
             return decision
         if not role:  # roles are held to obsidian / vault-write by check_role_shell
-            return vault_decision(command, cwd, root)
+            return vault_decision(command, cwd, vault_roots(vw, cfg, role))
     return None
 
 
@@ -642,13 +692,13 @@ def main() -> int:
     role = ROLES.get(payload.get("agent_type") or "")
     vw, cfg = load_vault_write()
     cwd = Path(payload["cwd"]).expanduser().resolve() if payload.get("cwd") else None
-    writes: list[str] = []
+    writes: list[tuple[Path, str]] = []
     decision = check(command, vw, cfg, role=role, cwd=cwd, writes=writes)
     if decision:
         from write_rules import for_caller  # lazy: write_rules imports this module
         decision = for_caller(decision, payload.get("agent_id"))
     if cfg and writes and not (decision and decision[0] == "deny"):
-        record_cli_writes(writes, vw, cfg)  # an "ask" the user declines leaves an entry; the audit errs lenient there
+        record_cli_writes(writes, vw)  # an "ask" the user declines leaves an entry; the audit errs lenient there
     if decision:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",

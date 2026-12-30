@@ -75,9 +75,10 @@ Every refusal has one shape, so callers can act on it:
 
 - **Carries:** the structure wanted (template, `.base`, fileClass, collection), the collection or note
   type it serves, the source of truth to follow (Types of Notes, the `.base` default view), provenance.
-- **May do:** edit templates, Bases, fileClass notes and folder notes inside zones; query a Base to check
+- **May do:** change templates, scripts, Bases, fileClass notes and folder notes inside zones, with
+  `vault-write --role architect`; query a Base to check
   it; write `_vault-profile.md` one section at a time with `--role architect`.
-- **Must refuse:** edits outside zones; zone changes (print the command for the user to run with `!`);
+- **Must refuse:** direct edits of a vault file, edits outside zones; zone changes (print the command for the user to run with `!`);
   a Base that disagrees with Types of Notes without reporting the drift first.
 - **Returns:** files changed, snapshot ids, the `base:query` check result, anything left for the user.
 
@@ -107,9 +108,11 @@ vault. Only confirmed real work touches the Notes vault. Unit tests never invoke
 binary; they exercise the hook and `vault-write` with fixtures (`tests/`).
 
 - `obsidian` CLI: `vault="Obsidian Sandbox"`.
-- `vault-write`: the sandbox folder (`~/Library/Application Support/obsidian/Obsidian Sandbox`) is a git
-  repo; point `ARCHIVIST_LOCAL_MD` at a scratch config whose `vault_path` is the sandbox and whose zones name
-  only sandbox folders. Never edit the user's `local.md` for a test.
+- `vault-write`: add `--sandbox` (every folder but the dot-folders is a zone; the sandbox folder must be a git
+  repo). No scratch config. Never edit the user's `local.md` for a test.
+- The rules are the same as in the user's vault: no Edit, Write, `cp` or redirect into the sandbox folder, and
+  nothing that shows itself in Obsidian (`open`, `daily`, `tab:open`, `obsidian://`). The guard enforces both.
+  Give the user a link to what they should look at.
 - Leave the sandbox clean (`git status` empty) when done, using the printed restore.
 
 ## Coordination
