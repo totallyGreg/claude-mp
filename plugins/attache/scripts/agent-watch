@@ -316,13 +316,16 @@ class Watch:
         self.of_due = None
         ofo = os.environ.get("ATTACHE_OFO", OFO)
         since = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        # by role, not by name: the user may rename a tag
+        review = (run_json([ofo, "system-map", "--roles"]) or {}).get("reviewTag")
         done = run_json([ofo, "completed", "--since", since])
-        tagged = run_json([ofo, "list", "tagged", "Feedback🔊", "--active-only"])
-        self.health("omnifocus", bool(done and tagged), "ofo fails")
-        if not done or not tagged:
+        tagged = run_json([ofo, "list", "tagged", "@feedback", "--active-only"])
+        self.health("omnifocus", bool(review and done and tagged),
+                    "ofo fails, or the System Map lacks reviewTag or feedbackTag (ofo system-map --show)")
+        if not review or not done or not tagged:
             self.of_due = time.time() + 30
             return
-        now = {"review_done": {t["id"]: t["name"] for t in done["tasks"] if "Your Review 👀" in t["tags"]},
+        now = {"review_done": {t["id"]: t["name"] for t in done["tasks"] if review in t["tags"]},
                "feedback": {t["id"]: t["name"] for g in tagged["groups"] for t in g["tasks"]
                             if not t.get("completed")}}
         old = self.state.get("omnifocus")

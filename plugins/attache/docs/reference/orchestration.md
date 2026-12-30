@@ -104,6 +104,8 @@ and act only on these:
 - **Re-arm when Monitor expires** (30 minutes at most) if something is still in flight: nothing is repeated, and what
   happened in between is reported. Nothing in flight: let it end.
 - **Reordering in OmniFocus sends nothing**: each round re-reads the order anyway.
+- **OmniFocus events wait for the disk:** about 10 s after OmniFocus saves. `ofo` saves each change at once; a task
+  completed on the phone took about 2 minutes, sync included.
 - **Log:** `<agents folder>/events.jsonl` keeps every event.
 
 **When a tool is missing:**

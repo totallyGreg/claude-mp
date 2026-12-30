@@ -183,11 +183,16 @@ class OmniFocusTest(WatchCase):
         db = self.root / "db"
         db.mkdir()
         w = self.watch(omnifocus=True)
-        done, tagged = [], []
+        done, tagged, roles = [], [], {"reviewTag": "Your Review 👀"}
         task = lambda i, *tags: {"id": i, "name": "T " + i, "tags": list(tags)}
 
         def ofo(argv, timeout=60):
-            return {"tasks": done} if argv[1] == "completed" else {"groups": [{"tasks": tagged}]}
+            if argv[1] == "system-map":
+                return roles
+            if argv[1] == "completed":
+                return {"tasks": done}
+            self.assertIn("@feedback", argv)
+            return {"groups": [{"tasks": tagged}]}
 
         def check(mtime):
             os.utime(db, (mtime, mtime))
@@ -198,13 +203,21 @@ class OmniFocusTest(WatchCase):
             return [(json.loads(l)["kind"], json.loads(l)["detail"]) for l in out.getvalue().splitlines()], run.call_count
 
         done.append(task("old", "Your Review 👀"))
-        self.assertEqual(check(1), ([], 2), "the first look is the baseline")
+        self.assertEqual(check(1), ([], 3), "the first look is the baseline")
         self.assertEqual(check(1), ([], 0), "no change, no ofo call")
         done += [task("a", "Your Review 👀"), task("b", "AI Agent 🤖")]
         tagged.append(task("f", "Feedback🔊"))
         self.assertEqual(check(2)[0], [("review_done", "[T a](omnifocus:///task/a)"),
                                        ("feedback", "[T f](omnifocus:///task/f)")])
         self.assertEqual(check(3)[0], [])
+
+        roles["reviewTag"] = "For me"  # renamed: every task now carries the new name
+        done[:] = [dict(t, tags=["For me"]) for t in done if t["id"] != "b"] + [task("c", "For me")]
+        self.assertEqual(check(4)[0], [("review_done", "[T c](omnifocus:///task/c)")])
+        roles.clear()
+        done.append(task("d", "For me"))
+        self.assertEqual(check(5)[0], [], "no role: nothing is guessed")
+        self.assertEqual(w.fails["omnifocus"], 1, "and it counts as a failure, reported after three")
 
 
 class EndToEndTest(WatchCase):
