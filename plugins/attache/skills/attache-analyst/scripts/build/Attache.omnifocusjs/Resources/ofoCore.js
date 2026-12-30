@@ -21,7 +21,7 @@ function parseDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
     return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(s);
 }
-const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Log', 'History',
+const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Tracker', 'Log', 'History',
     // Older names, still read in existing notes (see LABEL_NOW)
     'State', 'Next action', 'Verify',
     // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
@@ -763,6 +763,9 @@ function updateTask(args) {
     const t = Task.byIdentifier(id);
     if (!t)
         return { success: false, error: 'Task not found: ' + id };
+    if (args.completeWithLastAction !== undefined && t.children.length === 0) {
+        return { success: false, error: '--complete-with-last-action is for a task with children; this one has no children' };
+    }
     let sectionResult = null;
     if (args.noteSection !== undefined) {
         if (args.noteText === undefined)
@@ -782,6 +785,8 @@ function updateTask(args) {
         t.flagged = args.flagged;
     if (args.sequential !== undefined)
         t.sequential = args.sequential;
+    if (args.completeWithLastAction !== undefined)
+        t.completedByChildren = args.completeWithLastAction;
     if (args.due !== undefined)
         t.dueDate = args.due === null ? null : parseDate(args.due);
     if (args.defer !== undefined)
@@ -846,6 +851,7 @@ function updateTask(args) {
             project: t.containingProject ? t.containingProject.name : 'Inbox',
             flagged: t.flagged,
             sequential: t.sequential,
+            ...(args.completeWithLastAction !== undefined ? { completeWithLastAction: t.completedByChildren } : {}),
             dueDate: t.dueDate ? t.dueDate.toISOString() : null,
             deferDate: t.deferDate ? t.deferDate.toISOString() : null,
             plannedDate: updatePlannedDate,

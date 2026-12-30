@@ -65,6 +65,7 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | Group tasks under an action group | `ofo create --name <group> --project …`, then `ofo move <ids> --parent <groupId>`, then `ofo update <groupId> --sequential\|--parallel` |
 | Project | `ofo project create --name … --folder … --sequential\|--parallel --review-every N <unit>` |
 | Start a project from a template | `ofo project create --template <id\|name> --fill "NAME=value" …` (`--folder` overrides the template's `$FOLDER=`); an error lists the names it still needs, `unfilled` lists names left in tasks |
+| A group that closes itself when its last child is done | `ofo update <groupId> --complete-with-last-action` (`--no-complete-with-last-action` undoes; a task with no children is an error) |
 | Change a project (status, folder, type, review, append to its note, complete with last action) | `ofo project update <id> …` (`--note-append TEXT`, `--complete-with-last-action` / `--no-complete-with-last-action`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
 | Rewrite one section of a note (Now, Next) | `ofo update <id> --note-section Now --text "…" [--create]`, same on `ofo project update <id>`; only that section changes, links and bold elsewhere stay |

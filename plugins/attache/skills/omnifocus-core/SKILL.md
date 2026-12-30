@@ -45,6 +45,7 @@ scripts/ofo create --name "Subtask" --parent <id|url>  # Nest under existing tas
 scripts/ofo create --name "First" --project "Work" --top  # Place it: --top, --bottom (default), --before <id>, --after <id>; returns order
 scripts/ofo update <id> --name "New name" --flagged
 scripts/ofo update <id> --sequential                 # Make children run sequentially (action group)
+scripts/ofo update <id> --complete-with-last-action  # Group closes with its last child (--no-… undoes); needs children
 scripts/ofo update <id> --parallel                   # Make children run in parallel
 scripts/ofo update <id> --note "text"                # Replace task note entirely
 scripts/ofo update <id> --note-append "text"         # Append text to existing note

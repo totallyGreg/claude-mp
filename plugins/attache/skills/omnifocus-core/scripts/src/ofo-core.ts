@@ -31,7 +31,7 @@ declare const baseStyle: Style;
 
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
-const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Log', 'History',
+const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Tracker', 'Log', 'History',
   // Older names, still read in existing notes (see LABEL_NOW)
   'State', 'Next action', 'Verify',
   // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
@@ -719,6 +719,9 @@ function updateTask(args: OfoArgs): OfoResult {
   const id = args.id as string;
   const t = Task.byIdentifier(id);
   if (!t) return { success: false, error: 'Task not found: ' + id };
+  if (args.completeWithLastAction !== undefined && t.children.length === 0) {
+    return { success: false, error: '--complete-with-last-action is for a task with children; this one has no children' };
+  }
   let sectionResult: { error?: string; created?: boolean } | null = null;
   if (args.noteSection !== undefined) {
     if (args.noteText === undefined) return { success: false, error: '--note-section needs --text' };
@@ -731,6 +734,7 @@ function updateTask(args: OfoArgs): OfoResult {
   if (args.noteAppend !== undefined) noteWarning = applyNote(t, args.noteAppend as string, true, args.plainNote === true) || noteWarning;
   if (args.flagged !== undefined) t.flagged = args.flagged as boolean;
   if (args.sequential !== undefined) t.sequential = args.sequential as boolean;
+  if (args.completeWithLastAction !== undefined) t.completedByChildren = args.completeWithLastAction as boolean;
   if (args.due !== undefined) t.dueDate = args.due === null ? null : parseDate(args.due as string);
   if (args.defer !== undefined) t.deferDate = args.defer === null ? null : parseDate(args.defer as string);
   if (args.estimate !== undefined) t.estimatedMinutes = args.estimate as number;
@@ -779,6 +783,7 @@ function updateTask(args: OfoArgs): OfoResult {
       project: t.containingProject ? t.containingProject.name : 'Inbox',
       flagged: t.flagged,
       sequential: t.sequential,
+      ...(args.completeWithLastAction !== undefined ? { completeWithLastAction: t.completedByChildren } : {}),
       dueDate: t.dueDate ? t.dueDate.toISOString() : null,
       deferDate: t.deferDate ? t.deferDate.toISOString() : null,
       plannedDate: updatePlannedDate,

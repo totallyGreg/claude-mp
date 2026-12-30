@@ -473,6 +473,8 @@ function cmdUpdate(args: string[]): void {
       }
       case '--sequential': argObj.sequential = true; break;
       case '--parallel':   argObj.sequential = false; break;
+      case '--complete-with-last-action': argObj.completeWithLastAction = true; break;
+      case '--no-complete-with-last-action': argObj.completeWithLastAction = false; break;
       case '--estimate': argObj.estimate = parseInt(args[++i] || '0', 10); break;
       case '--repeat': {
         const val = args[++i] || '';
@@ -1409,6 +1411,8 @@ Update options:
   --capture <shortcut>      Add a capture tag: question, discontent, decide, routine, evening
   --sequential              Make this task's children run sequentially (action group)
   --parallel                Make this task's children run in parallel
+  --complete-with-last-action | --no-complete-with-last-action
+                            A task with children completes when its last child does (or not)
   --note "Note text"        Set task note (template notes get bold labels; --note-append keeps the style)
   --plain-note              Write --note/--note-append as plain text
   --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (Now, Next, ...) of the note in place;
