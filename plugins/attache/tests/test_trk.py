@@ -159,6 +159,36 @@ class Normalize(unittest.TestCase):
         self.assertTrue(out["item"]["noteLine"].startswith("Issue: ["))
 
 
+class PullRequests(unittest.TestCase):
+    def test_github_pr_with_the_issues_it_closes(self):
+        def fake(cmd):
+            if cmd[:3] == ["gh", "pr", "view"]:
+                return json.dumps({**RAW, "number": 9, "body": "Closes #113", "isDraft": True,
+                                   "closingIssuesReferences": [{"number": 113, "url": RAW["url"]}]})
+            self.assertEqual(cmd[:6], ["gh", "issue", "view", "113", "-R", "o/r"])
+            return json.dumps({**RAW, "body": "## Done when\n- a"})
+        with mock.patch.object(trk, "run", side_effect=fake):
+            code, out = call("pr", "github:o/r#9")
+        self.assertEqual(code, 0)
+        got = out["item"]
+        self.assertEqual((got["ref"], got["type"], got["body"], got["draft"]), ("github:o/r#9", "pr", "Closes #113", True))
+        self.assertEqual([(c["ref"], c["body"]) for c in got["closes"]], [("github:o/r#113", "## Done when\n- a")])
+
+    def test_gitlab_merge_request(self):
+        base = "https://gitlab.example.com/g/a/-/"
+        def fake(cmd):
+            self.assertIn("projects/g%2Fa/merge_requests/4", cmd[-1])
+            if cmd[-1].endswith("/closes_issues"):
+                return json.dumps([{"iid": 2, "title": "I", "state": "opened", "web_url": base + "issues/2", "description": None}])
+            return json.dumps({"iid": 4, "title": "M", "state": "opened", "web_url": base + "merge_requests/4",
+                               "description": "Closes #2", "draft": False})
+        with mock.patch.dict(os.environ, {"GITLAB_HOST": "gitlab.example.com"}), mock.patch.object(trk, "run", side_effect=fake):
+            code, out = call("pr", "gitlab:g/a!4")
+        self.assertEqual(code, 0)
+        self.assertEqual((out["item"]["ref"], out["item"]["body"]), ("gitlab:g/a!4", "Closes #2"))
+        self.assertEqual([(c["ref"], c["body"]) for c in out["item"]["closes"]], [("gitlab:g/a#2", "")])
+
+
 class Stubs(unittest.TestCase):
     def test_stub_errors(self):
         code, out = call("list", "asana:x/y")

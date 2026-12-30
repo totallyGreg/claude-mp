@@ -53,6 +53,7 @@ version rules) decide.
 |---|---|---|
 | `trk list <container> [--state open\|closed\|all] [--mine] [--label L] [--milestone M] [--limit N] [--full]` | items (default open, limit 30); `--full` adds the planning fields below | safe |
 | `trk status <ref>` | one item; a PR number still returns, with `"type":"pr"` | safe |
+| `trk pr <ref>` | a PR (`#N`) or merge request (`!N`) with its `body`, `draft` and `closes`: the issues it will close, each with its `body` | safe |
 | `trk link <ref>` | the item plus `markdown` (`[title](url)`) and `noteLine` (`Issue: [title](url)`) | safe |
 | `trk capture <container> --title T [--body B] [--label L ...] [--dry-run]` | create an item | visible to others: ask first |
 | `trk complete <ref> [--comment C] [--reason completed\|not_planned] [--dry-run]` | close an item | visible to others: ask first |
@@ -76,6 +77,22 @@ Attache asks the user before running `capture`, `complete` or `set-dates` withou
 5. **Neither:** use the plain title and body, and say there was no template.
 
 Template problems are reported, never fixed silently: see the next section.
+
+## Done when: issue and PR
+
+The default for every repo; a repo's own written rule wins.
+
+| Where | Holds |
+|---|---|
+| Issue | `## Done when` as plain bullets: what done means, never progress |
+| PR or MR | the same points, same words, as checkboxes ticked with their evidence, plus `Closes #N` |
+| Work without a PR | the evidence, in the comment that closes the issue |
+
+- **Only part ships:** move the other points to a new issue before the merge (ask first), so `Closes #N` is true.
+- **Only checkable after the merge:** that check gets its own issue or OmniFocus task.
+- **Before asking for a merge, or merging,** run `scripts/plan pr <ref>` and fix or report each finding
+  ([`planning.md`](planning.md) § Checking a PR). Editing a PR or issue is visible to others: ask first.
+- Older issues with checkboxes still read; don't rewrite them for this.
 
 ## Template feedback
 
@@ -160,7 +177,7 @@ backend never needs the other's file.
 ## Adding an adapter
 
 1. In `scripts/trk`, write a class with `list`, `status`, `capture_cmd`/`capture`,
-   `complete_cmds`/`complete`, returning the normalized item (the `*_cmd(s)` methods build the
+   `complete_cmds`/`complete` and `pull`, returning the normalized item (the `*_cmd(s)` methods build the
    command for `--dry-run`).
 2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
 3. Call external tools with `subprocess` and an argument list, never `shell=True`.

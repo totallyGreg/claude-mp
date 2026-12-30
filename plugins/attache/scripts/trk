@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""trk: one contract for work trackers (list, capture, status, complete, link, set-dates, detect).
+"""trk: one contract for work trackers (list, capture, status, pr, complete, link, set-dates, detect).
 
 Always prints one JSON object on stdout. Errors: {"success": false, "error": ...}, exit 1.
 Contract: docs/reference/trackers.md. Never writes to OmniFocus.
@@ -136,6 +136,18 @@ class GitHub:
             item = self.normalize(raw, container)
             item["type"] = "pr"
             return item
+
+    def pull(self, container, number):
+        """A PR with its body and the issues GitHub will close when it merges, each with its body."""
+        raw = json.loads(run(["gh", "pr", "view", str(number), "-R", container, "--json",
+                              GH_FIELDS + ",body,isDraft,closingIssuesReferences"]))
+        closes = []
+        for linked in raw["closingIssuesReferences"]:
+            _, home, n = parse_ref(linked["url"])
+            issue = json.loads(run(["gh", "issue", "view", str(n), "-R", home, "--json", GH_FIELDS + ",body"]))
+            closes.append({**self.normalize(issue, home), "body": issue.get("body") or ""})
+        return {**self.normalize(raw, container), "type": "pr", "body": raw.get("body") or "",
+                "draft": raw["isDraft"], "closes": closes}
 
     def capture_cmd(self, container, title, body=None, labels=()):
         cmd = ["gh", "issue", "create", "-R", container, "--title", title]
@@ -289,6 +301,20 @@ class GitLab:
             raise TrkError(f"gitlab issue not found: {container}#{number}")
         return found[0]
 
+    def pull(self, container, number):
+        """A merge request with its description and the issues GitLab will close when it merges."""
+        path = f"projects/{urllib.parse.quote(container, safe='')}/merge_requests/{int(number)}"
+        raw = self.api(path)
+
+        def item(node, mark):
+            home = self.project_of(node["web_url"])
+            return {"tracker": "gitlab", "ref": f"gitlab:{home}{mark}{node['iid']}", "id": str(node["iid"]),
+                    "title": node["title"], "state": "open" if node["state"] == "opened" else "closed",
+                    "url": node["web_url"], "container": f"gitlab:{home}", "body": node.get("description") or ""}
+
+        return {**item(raw, "!"), "type": "pr", "draft": raw["draft"],
+                "closes": [item(i, "#") for i in self.api(path + "/closes_issues")]}
+
     def capture_cmd(self, container, title, body=None, labels=()):
         cmd = ["glab", "issue", "create", "-R", self.repo_arg(container), "--title", title,
                "--description", body if body is not None else "", "--yes"]
@@ -347,7 +373,7 @@ class Stub:
     def _no(self, *a, **k):
         raise TrkError(f"{self.name} adapter not implemented yet")
 
-    list = status = capture = capture_cmd = complete = complete_cmds = dates_cmd = set_dates = _no
+    list = status = pull = capture = capture_cmd = complete = complete_cmds = dates_cmd = set_dates = _no
 
 
 ADAPTERS = {"github": GitHub(), "gitlab": GitLab(), "asana": Stub("asana")}
@@ -368,6 +394,8 @@ def need_number(number, ref):
 def dispatch(args):
     if args.verb == "detect":
         return {"success": True, **detect(args.dir)}
+    if args.verb == "pr":  # a GitLab merge request is written `!N`
+        args.ref = re.sub(r"!(\d+)$", r"#\1", args.ref)
     tracker, container, number = parse_ref(args.ref)
     ad = adapter_for(tracker)
     if args.verb == "list":
@@ -375,6 +403,8 @@ def dispatch(args):
             container, args.state, args.mine, args.label, args.limit, args.milestone, args.full)}
     if args.verb == "status":
         return {"success": True, "item": ad.status(container, need_number(number, args.ref))}
+    if args.verb == "pr":
+        return {"success": True, "item": ad.pull(container, need_number(number, args.ref))}
     if args.verb == "link":
         item = ad.status(container, need_number(number, args.ref))
         item["markdown"] = f"[{item['title']}]({item['url']})"
@@ -399,7 +429,7 @@ def dispatch(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="trk", description="Tracker adapter: list, capture, status, complete, link, set-dates")
+    p = argparse.ArgumentParser(prog="trk", description="Tracker adapter: list, capture, status, pr, complete, link, set-dates")
     sub = p.add_subparsers(dest="verb", required=True)
     s = sub.add_parser("list"); s.add_argument("ref")
     s.add_argument("--state", choices=STATES, default="open")
@@ -409,7 +439,7 @@ def build_parser():
     s.add_argument("--milestone")
     s.add_argument("--full", action="store_true", help="add body, milestone and what the tracker knows of dates and blockers")
     s = sub.add_parser("detect"); s.add_argument("dir", nargs="?", default=".")
-    for v in ("status", "link"):
+    for v in ("status", "pr", "link"):
         s = sub.add_parser(v); s.add_argument("ref")
     s = sub.add_parser("capture"); s.add_argument("ref")
     s.add_argument("--title", required=True)

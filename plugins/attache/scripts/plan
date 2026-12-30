@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""plan: lint and order a tracker's issues. Reads only, through `trk list --full`.
+"""plan: lint and order a tracker's issues, and check a PR against the issues it closes. Reads only, through `trk`.
 
   plan lint|next [<container>...] [--config FILE] [--milestone M] [--status-prefix P] [--area-prefix P]
                  [--critical-label L] [--person-check REGEX] [--manual-phrase TEXT]
+  plan pr <ref>     exit 1 when it has findings (or on an error: "success" tells them apart)
 
 A project's own patterns come from a TOML file it owns (--config); each flag overrides the file.
 Containers and milestone may also come from the file. Nothing project-specific is built in.
@@ -35,18 +36,22 @@ def load(containers, milestone=None):
     """Open issues of each container with the planning fields, through trk (a milestone can span projects)."""
     items = []
     for container in containers:
-        cmd = [sys.executable, str(TRK), "list", container, "--full", "--limit", "500"]
+        args = ["list", container, "--full", "--limit", "500"]
         if milestone:
-            cmd += ["--milestone", milestone]
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        try:
-            out = json.loads(p.stdout)
-        except json.JSONDecodeError:
-            raise PlanError((p.stderr or p.stdout).strip() or "trk failed")
-        if not out.get("success"):
-            raise PlanError(out.get("error", "trk failed"))
-        items += [i for i in out["items"] if i["state"] == "open"]
+            args += ["--milestone", milestone]
+        items += [i for i in trk(*args)["items"] if i["state"] == "open"]
     return items
+
+
+def trk(*args):
+    p = subprocess.run([sys.executable, str(TRK), *args], capture_output=True, text=True)
+    try:
+        out = json.loads(p.stdout)
+    except json.JSONDecodeError:
+        raise PlanError((p.stderr or p.stdout).strip() or "trk failed")
+    if not out.get("success"):
+        raise PlanError(out.get("error", "trk failed"))
+    return out
 
 
 # --- reading an item -------------------------------------------------------------------------------
@@ -80,20 +85,36 @@ def checkbox_items(text):
     return [(t, x) for t, x in items]
 
 
+def done_when_items(text):
+    """(ticked, text) for each Done-when point: its checkboxes, or without any its top-level bullets (unticked)."""
+    boxes = checkbox_items(text)
+    if boxes:
+        return boxes
+    points, top = [], None
+    for line in text.splitlines():
+        m = re.match(r"^(\s*)[-*]\s+(.*)$", line)
+        if m and (top is None or len(m.group(1)) <= top):
+            top = len(m.group(1))
+            points.append(m.group(2).strip())
+        elif points and line.strip():
+            points[-1] += " " + (m.group(2) if m else line).strip()
+    return [(False, x) for x in points]
+
+
 def done_when_counts(item):
     """(ticked, total), or None when the issue has no `## Done when` section."""
     text = done_when_text(item)
     if text is None:
         return None
-    boxes = checkbox_items(text)
-    return sum(t for t, _ in boxes), len(boxes)
+    points = done_when_items(text)
+    return sum(t for t, _ in points), len(points)
 
 
 def person_checks(item, person):
     """Unticked Done-when items matching the project's person-check pattern (none when it has none)."""
     if not person:
         return []
-    return [x for ticked, x in checkbox_items(done_when_text(item) or "") if not ticked and person.match(x)]
+    return [x for ticked, x in done_when_items(done_when_text(item) or "") if not ticked and person.match(x)]
 
 
 def cite_key(ref, project):
@@ -146,7 +167,7 @@ def lint(items, today, status_prefix=None, area_prefix=None, person_check=None, 
         if "body" in i:
             counts = done_when_counts(i)
             if not counts or counts[1] == 0:
-                add("no-done-when", i, "no `## Done when` checkboxes")
+                add("no-done-when", i, "no `## Done when` list")
         status = label_with(i, status_prefix)
         if status_prefix and not status:
             add("no-status-label", i, f"no {status_prefix} label")
@@ -187,7 +208,7 @@ def lint(items, today, status_prefix=None, area_prefix=None, person_check=None, 
 def prose_dependencies(item, by_key, person=None):
     """Messages for each open item an unticked Done-when line of `item` cites with no blocked-by link."""
     cited = []
-    for ticked, text in checkbox_items(done_when_text(item) or ""):
+    for ticked, text in done_when_items(done_when_text(item) or ""):
         if ticked or (person and person.match(text)):
             continue
         for ref in ISSUE_REF.findall(text):
@@ -209,6 +230,38 @@ def names_as_automation(owner, item, person):
     """Whether an unticked person check of `owner` cites `item` (its automation)."""
     return any(cite_key(ref, project_of(owner)) == item_key(item)
                for text in person_checks(owner, person) for ref in ISSUE_REF.findall(text))
+
+
+# --- pr --------------------------------------------------------------------------------------------
+
+
+def plain(text):
+    """Text to compare a point by: no Markdown marks, case, extra spaces or closing punctuation."""
+    return " ".join(re.sub(r"[*_`]", "", text).lower().split()).rstrip(".;:,")
+
+
+def check_pr(pr):
+    """Findings for a PR: every box ticked, and every Done-when point of each issue it closes among its boxes."""
+    found = []
+
+    def add(rule, ref, message):
+        found.append({"rule": rule, "ref": ref, "message": message})
+
+    boxes = checkbox_items(pr["body"])
+    for ticked, text in boxes:
+        if not ticked:
+            add("pr-unticked", pr["ref"], f"unticked: {text}")
+    if not pr["closes"]:
+        add("pr-closes-nothing", pr["ref"], "closes no issue: add `Closes #N`, or say in the PR that there is none")
+    texts = [plain(text) for _, text in boxes]
+    for issue in pr["closes"]:
+        points = done_when_items(done_when_text(issue) or "")
+        if not points:
+            add("no-done-when", issue["ref"], "no `## Done when` list to check the PR against")
+        for _, point in points:
+            if not any(plain(point) in t for t in texts):
+                add("pr-missing-point", issue["ref"], f"not among the PR's checkboxes: {point}")
+    return found
 
 
 # --- next ------------------------------------------------------------------------------------------
@@ -280,12 +333,17 @@ def build_parser():
         s.add_argument("--person-check", dest="person_check", help="regex for the project's person-check items")
         s.add_argument("--manual-phrase", help="text that excuses a person check from naming an automation issue")
         s.add_argument("--today", help=argparse.SUPPRESS)
+    sub.add_parser("pr", help="check a PR against the issues it closes").add_argument("ref")
     return p
 
 
 def main(argv=None):
     try:
         args = build_parser().parse_args(argv)
+        if args.verb == "pr":
+            findings = check_pr(trk("pr", args.ref)["item"])
+            print(json.dumps({"success": True, "clean": not findings, "findings": findings}, separators=(",", ":")))
+            return 1 if findings else 0
         today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
         cfg, containers = settings_from(args)
         if not containers:

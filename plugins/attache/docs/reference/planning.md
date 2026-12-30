@@ -18,11 +18,12 @@ tracker. It never writes: a finding is for Attache to show the user, who decides
 ```
 plan lint|next [<container>...] [--config FILE] [--milestone M] [--status-prefix P] [--area-prefix P]
                [--critical-label L] [--person-check REGEX] [--manual-phrase TEXT]
+plan pr <ref>
 ```
 
 Output is one JSON object. `lint`: `{"success":true,"clean":bool,"findings":[{"rule","ref","message"}]}`.
 `next`: `{"success":true,"groups":{"doing":[row],"ready":[row],"blocked":[row]},"next":row|null}` with
-`row = {ref,title,due,overdue,assignees,doneWhen:{ticked,total}|null,openBlockers}`.
+`row = {ref,title,due,overdue,assignees,doneWhen:{ticked,total}|null,openBlockers}` (`ticked` is 0 for plain bullets).
 
 Without `--milestone` it plans every open issue of the containers. Several containers can be named: a
 milestone can span projects, and the rules that look across issues (`prose-dependency`, `due-before-blocker`)
@@ -64,14 +65,14 @@ are off until the project's patterns are given (config file or flags). Rules app
 | `no-due-date` | no due date | `due` |
 | `overdue` | due date before today | `due` |
 | `no-assignee` | no assignee | (always) |
-| `no-done-when` | no `## Done when` section, or it has no checkboxes | `body` |
+| `no-done-when` | no `## Done when` section, or no list in it (plain bullets; the older checkboxes still count) | `body` |
 | `no-status-label` | no label starting with the status prefix | `status_prefix` |
 | `no-area-label` | no label starting with the area prefix | `area_prefix` |
 | `many-area-labels` | more than one area label | `area_prefix` |
 | `blocked-not-labelled` | has open blockers but is not labelled `<status prefix>blocked` | `openBlockers`, `status_prefix` |
 | `blocked-without-blocker` | labelled `<status prefix>blocked` with no open blocker | `openBlockers`, `status_prefix` |
 | `due-before-blocker` | due date earlier than an open blocker's | `due`, `openBlockers` |
-| `prose-dependency` | an unticked Done-when line cites another open issue of the set (`#N`, `repo#N`, `group/repo#N`) with no blocked-by link to it | `body`, `openBlockers` |
+| `prose-dependency` | a Done-when line (not ticked) cites another open issue of the set (`#N`, `repo#N`, `group/repo#N`) with no blocked-by link to it | `body`, `openBlockers` |
 | `unautomated-person-check` | an unticked person check cites no issue and does not say the manual phrase | `body`, `person_check` |
 | `date-not-pinned` | has a date that is not pinned, so a milestone date change can clear it (GitLab 17.5) | `pinned` |
 | `date-mismatch` | the issue's due date differs from its work-item date | `due`, `workItemDue` |
@@ -85,6 +86,21 @@ covers that).
 an open blocker is **blocked**; else one labelled `<status prefix>doing` or `<status prefix>review` is **doing**;
 else **ready**. `next` is the first ready issue carrying the critical label, else the first ready issue.
 
+## Checking a PR (`plan pr <ref>`)
+
+Compares a PR or merge request with the issues it will close, by the rule in [`trackers.md`](trackers.md)
+§ Done when: issue and PR. Same output as `lint`; exits 1 when there are findings, so it can gate a merge.
+
+| Rule id | Flags |
+|---|---|
+| `pr-unticked` | an unticked checkbox in the PR body |
+| `pr-missing-point` | a Done-when point of a closed issue that no PR checkbox contains (compared without case, Markdown marks or line breaks: keep the issue's words and add the evidence after them) |
+| `pr-closes-nothing` | the PR closes no issue; expected only when there is none |
+| `no-done-when` | an issue it closes has no Done-when list |
+
+It checks that a box is ticked, not that the evidence is true: read that yourself. The closing issues are the
+forge's own list, so a PR that targets a branch other than the default one shows none.
+
 ## Not covered (stays with the project)
 
 A project's own planner can keep checks that read data outside the tracker verbs or encode its workflow. These
@@ -92,7 +108,7 @@ are not in `plan`:
 
 | Check | Why it is left out |
 |---|---|
-| an in-progress issue has no open merge request, or its review merge request is a draft | needs merge requests; `trk` has no merge-request verb |
+| an in-progress issue has no open merge request, or its review merge request is a draft | needs every open merge request; `trk pr` reads one |
 | a merged merge request claims an issue that is still open | needs merge requests and issue notes |
 | a Done-when item cites a name the repo no longer defines | needs the repo's files |
 | one release merge request per repo, its template, branch protection | a repo's own release workflow |
