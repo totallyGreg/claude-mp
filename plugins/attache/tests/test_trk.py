@@ -159,7 +159,7 @@ class Normalize(unittest.TestCase):
         self.assertTrue(out["item"]["noteLine"].startswith("Issue: ["))
 
 
-class PullRequests(unittest.TestCase):
+class Changes(unittest.TestCase):
     def test_github_pr_with_the_issues_it_closes(self):
         def fake(cmd):
             if cmd[:3] == ["gh", "pr", "view"]:
@@ -168,10 +168,10 @@ class PullRequests(unittest.TestCase):
             self.assertEqual(cmd[:6], ["gh", "issue", "view", "113", "-R", "o/r"])
             return json.dumps({**RAW, "body": "## Done when\n- a"})
         with mock.patch.object(trk, "run", side_effect=fake):
-            code, out = call("pr", "github:o/r#9")
+            code, out = call("change", "github:o/r#9")
         self.assertEqual(code, 0)
         got = out["item"]
-        self.assertEqual((got["ref"], got["type"], got["body"], got["draft"]), ("github:o/r#9", "pr", "Closes #113", True))
+        self.assertEqual((got["ref"], got["type"], got["body"], got["draft"]), ("github:o/r#9", "change", "Closes #113", True))
         self.assertEqual([(c["ref"], c["body"]) for c in got["closes"]], [("github:o/r#113", "## Done when\n- a")])
 
     def test_gitlab_merge_request(self):
@@ -183,10 +183,80 @@ class PullRequests(unittest.TestCase):
             return json.dumps({"iid": 4, "title": "M", "state": "opened", "web_url": base + "merge_requests/4",
                                "description": "Closes #2", "draft": False})
         with mock.patch.dict(os.environ, {"GITLAB_HOST": "gitlab.example.com"}), mock.patch.object(trk, "run", side_effect=fake):
-            code, out = call("pr", "gitlab:g/a!4")
+            code, out = call("change", "gitlab:g/a!4")
         self.assertEqual(code, 0)
         self.assertEqual((out["item"]["ref"], out["item"]["body"]), ("gitlab:g/a!4", "Closes #2"))
         self.assertEqual([(c["ref"], c["body"]) for c in out["item"]["closes"]], [("gitlab:g/a#2", "")])
+
+
+class Steps(unittest.TestCase):
+    """The four steps (vault note Work Items) for every store, from scripts/steps.json."""
+
+    STEPS = ("define", "prove", "check", "close")
+
+    def steps(self, ref, repo="git@github.com:o/r.git", check=None):
+        def fake(cmd):
+            if "attache.check" in cmd:
+                if check is None:
+                    raise trk.TrkError("unset")
+                return check + "\n"
+            return fake_git(repo)(cmd)
+        with mock.patch.object(trk, "run", side_effect=fake):
+            return call("steps", *([ref] if ref else []))
+
+    def test_every_store_answers_every_step(self):
+        self.assertEqual(set(trk.STEPS), set(trk.ADAPTERS) | {"omnifocus"})
+        for store, steps in trk.STEPS.items():
+            self.assertEqual(tuple(steps), self.STEPS, store)
+            for name, step in steps.items():
+                with self.subTest(store=store, step=name):
+                    self.assertLessEqual(set(step), {"where", "read", "write", "asks", "note"})
+                    self.assertTrue(step["where"])
+                    self.assertIsInstance(step["asks"], bool)
+                    if not (step["read"] or step["write"]):
+                        self.assertTrue(step.get("note"), "a step with no command says what to do instead")
+
+    def test_the_trk_and_plan_commands_it_names_exist(self):
+        import shlex
+        from test_plan import plan
+        for ref in ("github:o/r#12", "gitlab:g/a#12"):
+            for name, step in self.steps(ref)[1]["steps"].items():
+                for cmd in filter(None, (step["read"], step["write"])):
+                    tool, *args = shlex.split(cmd)
+                    parser = {"trk": trk, "plan": plan}.get(tool)
+                    if parser:
+                        parser.build_parser().parse_args(args)
+
+    def test_placeholders_are_filled(self):
+        for ref, want in (("github:o/r#12", "trk complete github:o/r#12"), ("gitlab:g/a#12", "trk complete gitlab:g/a#12"),
+                          ("omnifocus:///task/abc", "ofo complete abc"), ("omnifocus:abc", "ofo complete abc")):
+            code, out = self.steps(ref)
+            self.assertEqual(code, 0, out)
+            self.assertIn(want, out["steps"]["close"]["write"])
+            self.assertNotRegex(json.dumps(out["steps"]), r"\{\w+\}")
+
+    def test_a_ref_that_is_not_safe_in_a_shell_command_is_refused(self):
+        for ref in ("omnifocus:a;id", "github:o/$(id)#1", "gitlab:g/a'b#1"):
+            self.assertEqual(self.steps(ref)[0], 1, ref)
+
+    def test_no_ref_uses_the_repo_you_are_in(self):
+        code, out = self.steps(None)
+        self.assertEqual((out["store"], out["ref"]), ("github", "github:o/r"))
+
+    def test_check_mode(self):
+        self.assertEqual(self.steps("#12")[1]["checkMode"], "warn")
+        self.assertEqual(self.steps("#12", check="block")[1]["checkMode"], "block")
+        self.assertEqual(self.steps("github:other/repo#1", check="block")[1]["checkMode"], "warn")
+        self.assertEqual(self.steps("omnifocus:abc", check="block")[1]["checkMode"], "warn")
+        self.assertEqual(self.steps("#12", check="maybe")[0], 1)
+
+    def test_asana_is_by_hand_not_an_error(self):
+        code, out = self.steps("asana:123#4")
+        self.assertEqual(code, 0)
+        self.assertIn("by hand", out["steps"]["close"]["note"])
+
+    def test_unknown_store(self):
+        self.assertEqual(self.steps("jira:x#1")[0], 1)
 
 
 class Stubs(unittest.TestCase):

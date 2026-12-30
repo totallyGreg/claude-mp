@@ -39,10 +39,10 @@ git config core.hooksPath .githooks
    uv run $E plugins/<p>/skills/<s> --verify                                 # score matches receipt + README
    ```
    Add a row to the plugin's `## Changelog` for the new plugin version. Never record a score you didn't get from a tool run.
-7. **PR and merge.** The PR body has `Closes #N` and, as checkboxes, every Done-when point of that issue in the same words, each ticked with its evidence (`- [x] <point>: <command and result>`). Before merging, `plugins/attache/scripts/plan pr '#<PR>'` must report `"clean":true` and `/mp-status` nothing pending.
+7. **PR and merge.** The PR body has `Closes #N` and, as checkboxes, every Done-when point of that issue in the same words, each ticked with its evidence (`- [x] <point>: <command and result, or a link to the CI job>`). Before merging, `plugins/attache/scripts/plan merge '#<PR>'` must report `"clean":true` and `/mp-status` nothing pending.
    - Only part of it ships: move the other points to a new issue first, so `Closes #N` is true.
    - A point can only be checked after the merge: give that check its own issue.
-   - No issue exists (a small fix, or work tracked elsewhere): say so in the PR; `pr-closes-nothing` is then expected.
+   - No issue exists (a small fix, or work tracked elsewhere): say so in the PR; `merge-closes-nothing` is then expected.
 8. **Close the issue** (see [Closing an issue](#closing-an-issue)).
 9. **Optional: tag** with Anthropic's CLI after merge: `claude plugin tag plugins/<p> --push` creates `<p>--v<version>`. Tags only matter when other plugins declare version ranges on this one.
 

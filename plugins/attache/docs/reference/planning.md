@@ -18,7 +18,7 @@ tracker. It never writes: a finding is for Attache to show the user, who decides
 ```
 plan lint|next [<container>...] [--config FILE] [--milestone M] [--status-prefix P] [--area-prefix P]
                [--critical-label L] [--person-check REGEX] [--manual-phrase TEXT]
-plan pr <ref>
+plan merge <ref>
 ```
 
 Output is one JSON object. `lint`: `{"success":true,"clean":bool,"findings":[{"rule","ref","message"}]}`.
@@ -86,20 +86,20 @@ covers that).
 an open blocker is **blocked**; else one labelled `<status prefix>doing` or `<status prefix>review` is **doing**;
 else **ready**. `next` is the first ready issue carrying the critical label, else the first ready issue.
 
-## Checking a PR (`plan pr <ref>`)
+## Checking a merge (`plan merge <ref>`)
 
 Compares a PR or merge request with the issues it will close, by the rule in [`trackers.md`](trackers.md)
-§ Done when: issue and PR. Same output as `lint`; exits 1 when there are findings, so it can gate a merge.
+§ The four steps. Same output as `lint`; exits 1 when there are findings, so it can gate a merge.
 
 | Rule id | Flags |
 |---|---|
-| `pr-unticked` | an unticked checkbox in the PR body |
-| `pr-missing-point` | a Done-when point of a closed issue that no PR checkbox contains (compared without case, Markdown marks or line breaks: keep the issue's words and add the evidence after them) |
-| `pr-closes-nothing` | the PR closes no issue; expected only when there is none |
+| `merge-unticked` | an unticked checkbox in its body |
+| `merge-missing-point` | a Done-when point of a closed issue that none of its checkboxes contains (compared without case, Markdown marks or line breaks: keep the issue's words and add the evidence after them) |
+| `merge-closes-nothing` | it closes no issue; expected only when there is none |
 | `no-done-when` | an issue it closes has no Done-when list |
 
 It checks that a box is ticked, not that the evidence is true: read that yourself. The closing issues are the
-forge's own list, so a PR that targets a branch other than the default one shows none.
+forge's own list, so a change that targets a branch other than the default one shows none.
 
 ## Not covered (stays with the project)
 
@@ -108,7 +108,7 @@ are not in `plan`:
 
 | Check | Why it is left out |
 |---|---|
-| an in-progress issue has no open merge request, or its review merge request is a draft | needs every open merge request; `trk pr` reads one |
+| an in-progress issue has no open merge request, or its review merge request is a draft | needs every open merge request; `trk change` reads one |
 | a merged merge request claims an issue that is still open | needs merge requests and issue notes |
 | a Done-when item cites a name the repo no longer defines | needs the repo's files |
 | one release merge request per repo, its template, branch protection | a repo's own release workflow |

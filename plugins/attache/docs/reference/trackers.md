@@ -53,7 +53,8 @@ version rules) decide.
 |---|---|---|
 | `trk list <container> [--state open\|closed\|all] [--mine] [--label L] [--milestone M] [--limit N] [--full]` | items (default open, limit 30); `--full` adds the planning fields below | safe |
 | `trk status <ref>` | one item; a PR number still returns, with `"type":"pr"` | safe |
-| `trk pr <ref>` | a PR (`#N`) or merge request (`!N`) with its `body`, `draft` and `closes`: the issues it will close, each with its `body` | safe |
+| `trk steps [<ref>]` | how to define, prove, check and close a work item in its own store (below); takes `omnifocus:<id>` and `omnifocus:///task/<id>` too | safe |
+| `trk change <ref>` | the change that delivers work: a PR (`#N`) or merge request (`!N`) with its `body`, `draft` and `closes`: the issues it will close, each with its `body` | safe |
 | `trk link <ref>` | the item plus `markdown` (`[title](url)`) and `noteLine` (`Issue: [title](url)`) | safe |
 | `trk capture <container> --title T [--body B] [--label L ...] [--dry-run]` | create an item | visible to others: ask first |
 | `trk complete <ref> [--comment C] [--reason completed\|not_planned] [--dry-run]` | close an item | visible to others: ask first |
@@ -78,21 +79,26 @@ Attache asks the user before running `capture`, `complete` or `set-dates` withou
 
 Template problems are reported, never fixed silently: see the next section.
 
-## Done when: issue and PR
+## The four steps: define, prove, check, close
 
-The default for every repo; a repo's own written rule wins.
+Every work item, in any store, goes through the same four steps. The vault note
+[Work Items](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FWork%20Items) § From done when to done
+says what they mean. `trk steps <ref>` says where each one lives in that item's store and which command reads or
+writes it: `{"store","ref","checkMode","steps":{"define"|"prove"|"check"|"close":{"where","read","write","asks","note"}}}`.
+Follow its answer instead of remembering a store's habits.
 
-| Where | Holds |
-|---|---|
-| Issue | `## Done when` as plain bullets: what done means, never progress |
-| PR or MR | the same points, same words, as checkboxes ticked with their evidence, plus `Closes #N` |
-| Work without a PR | the evidence, in the comment that closes the issue |
+- `trk` and `plan` in the answer are `${CLAUDE_PLUGIN_ROOT}/scripts/trk` and `scripts/plan`. `<…>` is yours to fill.
+- `asks: true`: others can see the write, or it closes something. Show it and ask first.
+- A `null` command has a `note` saying what to do instead. `trk` never runs these commands, OmniFocus ones included.
+- **`checkMode`** is the repo's choice, `git config attache.check off|warn|block` (default `warn`). `off`: skip the
+  check. `warn`: report the findings and let the user decide. `block`: don't merge, or ask for a merge, with findings.
+- **Evidence** is a link to the pipeline job that proves the point, or a command and its result.
+- **Only part ships:** move the other points to a new item before the merge, so `Closes #N` is true.
+- **Only true after release:** that check gets its own item.
+- A repo's own written rule wins. Older issues with checkboxes still read; don't rewrite them for this.
 
-- **Only part ships:** move the other points to a new issue before the merge (ask first), so `Closes #N` is true.
-- **Only checkable after the merge:** that check gets its own issue or OmniFocus task.
-- **Before asking for a merge, or merging,** run `scripts/plan pr <ref>` and fix or report each finding
-  ([`planning.md`](planning.md) § Checking a PR). Editing a PR or issue is visible to others: ask first.
-- Older issues with checkboxes still read; don't rewrite them for this.
+The data is `scripts/steps.json`. A test fails when a store lacks a step or names a `trk` or `plan` command that
+does not exist.
 
 ## Template feedback
 
@@ -177,8 +183,8 @@ backend never needs the other's file.
 ## Adding an adapter
 
 1. In `scripts/trk`, write a class with `list`, `status`, `capture_cmd`/`capture`,
-   `complete_cmds`/`complete` and `pull`, returning the normalized item (the `*_cmd(s)` methods build the
+   `complete_cmds`/`complete` and `change`, returning the normalized item (the `*_cmd(s)` methods build the
    command for `--dry-run`).
-2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`.
+2. Register it in `ADAPTERS` under its prefix, replacing the `Stub`, and give its four steps real commands in `scripts/steps.json`.
 3. Call external tools with `subprocess` and an argument list, never `shell=True`.
 4. Add tests to `tests/test_trk.py` (mock `run`; record real output as fixtures first, see `tests/fixtures/gitlab/`), add `trackers/<tracker>.md` and its row in the table above, then bump the plugin version.

@@ -404,9 +404,9 @@ def issue(n, *points):
     return {"ref": f"github:o/r#{n}", "body": "## Done when\n" + "".join(f"- {p}\n" for p in points)}
 
 
-class PullRequestCheck(unittest.TestCase):
+class MergeCheck(unittest.TestCase):
     def rules(self, pr):
-        return [(f["rule"], f["ref"]) for f in plan.check_pr(pr)]
+        return [(f["rule"], f["ref"]) for f in plan.check_merge(pr)]
 
     def test_clean(self):
         pr = pull("- [x] It `works`: 12 tests pass\n- [x] it is\n  fast (3 ms)\nCloses #1", issue(1, "it works", "It is fast."))
@@ -414,18 +414,18 @@ class PullRequestCheck(unittest.TestCase):
 
     def test_unticked_box(self):
         pr = pull("- [ ] it works", issue(1, "it works"))
-        self.assertEqual(self.rules(pr), [("pr-unticked", "github:o/r#9")])
+        self.assertEqual(self.rules(pr), [("merge-unticked", "github:o/r#9")])
 
     def test_point_left_out(self):
-        got = plan.check_pr(pull("- [x] it works: yes", issue(1, "it works", "it is fast")))
-        self.assertEqual([(f["rule"], f["ref"]) for f in got], [("pr-missing-point", "github:o/r#1")])
+        got = plan.check_merge(pull("- [x] it works: yes", issue(1, "it works", "it is fast")))
+        self.assertEqual([(f["rule"], f["ref"]) for f in got], [("merge-missing-point", "github:o/r#1")])
         self.assertIn("it is fast", got[0]["message"])
 
     def test_a_point_only_in_prose_is_missing(self):
-        self.assertEqual(self.rules(pull("it works", issue(1, "it works"))), [("pr-missing-point", "github:o/r#1")])
+        self.assertEqual(self.rules(pull("it works", issue(1, "it works"))), [("merge-missing-point", "github:o/r#1")])
 
     def test_closes_nothing(self):
-        self.assertEqual(self.rules(pull("Refs #1")), [("pr-closes-nothing", "github:o/r#9")])
+        self.assertEqual(self.rules(pull("Refs #1")), [("merge-closes-nothing", "github:o/r#9")])
 
     def test_issue_without_done_when(self):
         self.assertEqual(self.rules(pull("- [x] a", {"ref": "github:o/r#1", "body": "text"})),
@@ -433,14 +433,14 @@ class PullRequestCheck(unittest.TestCase):
 
     def test_every_closed_issue_is_checked(self):
         pr = pull("- [x] a", issue(1, "a"), issue(2, "b"))
-        self.assertEqual(self.rules(pr), [("pr-missing-point", "github:o/r#2")])
+        self.assertEqual(self.rules(pr), [("merge-missing-point", "github:o/r#2")])
 
     def test_cli_exit_code_says_whether_it_is_clean(self):
         for body, want in (("- [x] a", (0, True)), ("- [ ] a", (1, False))):
             done = mock.Mock(stdout=json.dumps({"success": True, "item": pull(body, issue(1, "a"))}), stderr="")
             with mock.patch.object(plan.subprocess, "run", return_value=done) as run:
-                code, out = call("pr", "github:o/r#9")
-            self.assertEqual(run.call_args[0][0][2:], ["pr", "github:o/r#9"])
+                code, out = call("merge", "github:o/r#9")
+            self.assertEqual(run.call_args[0][0][2:], ["change", "github:o/r#9"])
             self.assertEqual((code, out["clean"]), want)
             self.assertTrue(out["success"])
 

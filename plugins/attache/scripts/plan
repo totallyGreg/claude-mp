@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""plan: lint and order a tracker's issues, and check a PR against the issues it closes. Reads only, through `trk`.
+"""plan: lint and order a tracker's issues, and check a merge against the issues it closes. Reads only, through `trk`.
 
   plan lint|next [<container>...] [--config FILE] [--milestone M] [--status-prefix P] [--area-prefix P]
                  [--critical-label L] [--person-check REGEX] [--manual-phrase TEXT]
-  plan pr <ref>     exit 1 when it has findings (or on an error: "success" tells them apart)
+  plan merge <ref>  exit 1 when it has findings (or on an error: "success" tells them apart)
 
 A project's own patterns come from a TOML file it owns (--config); each flag overrides the file.
 Containers and milestone may also come from the file. Nothing project-specific is built in.
@@ -232,7 +232,7 @@ def names_as_automation(owner, item, person):
                for text in person_checks(owner, person) for ref in ISSUE_REF.findall(text))
 
 
-# --- pr --------------------------------------------------------------------------------------------
+# --- merge --------------------------------------------------------------------------------------------
 
 
 def plain(text):
@@ -240,27 +240,27 @@ def plain(text):
     return " ".join(re.sub(r"[*_`]", "", text).lower().split()).rstrip(".;:,")
 
 
-def check_pr(pr):
-    """Findings for a PR: every box ticked, and every Done-when point of each issue it closes among its boxes."""
+def check_merge(change):
+    """Findings for a change (PR or merge request): every box ticked, and every Done-when point of each issue it closes among its boxes."""
     found = []
 
     def add(rule, ref, message):
         found.append({"rule": rule, "ref": ref, "message": message})
 
-    boxes = checkbox_items(pr["body"])
+    boxes = checkbox_items(change["body"])
     for ticked, text in boxes:
         if not ticked:
-            add("pr-unticked", pr["ref"], f"unticked: {text}")
-    if not pr["closes"]:
-        add("pr-closes-nothing", pr["ref"], "closes no issue: add `Closes #N`, or say in the PR that there is none")
+            add("merge-unticked", change["ref"], f"unticked: {text}")
+    if not change["closes"]:
+        add("merge-closes-nothing", change["ref"], "closes no issue: add `Closes #N`, or say in it that there is none")
     texts = [plain(text) for _, text in boxes]
-    for issue in pr["closes"]:
+    for issue in change["closes"]:
         points = done_when_items(done_when_text(issue) or "")
         if not points:
-            add("no-done-when", issue["ref"], "no `## Done when` list to check the PR against")
+            add("no-done-when", issue["ref"], "no `## Done when` list to check against")
         for _, point in points:
             if not any(plain(point) in t for t in texts):
-                add("pr-missing-point", issue["ref"], f"not among the PR's checkboxes: {point}")
+                add("merge-missing-point", issue["ref"], f"not among the checkboxes: {point}")
     return found
 
 
@@ -333,15 +333,15 @@ def build_parser():
         s.add_argument("--person-check", dest="person_check", help="regex for the project's person-check items")
         s.add_argument("--manual-phrase", help="text that excuses a person check from naming an automation issue")
         s.add_argument("--today", help=argparse.SUPPRESS)
-    sub.add_parser("pr", help="check a PR against the issues it closes").add_argument("ref")
+    sub.add_parser("merge", help="check a PR or merge request against the issues it closes").add_argument("ref")
     return p
 
 
 def main(argv=None):
     try:
         args = build_parser().parse_args(argv)
-        if args.verb == "pr":
-            findings = check_pr(trk("pr", args.ref)["item"])
+        if args.verb == "merge":
+            findings = check_merge(trk("change", args.ref)["item"])
             print(json.dumps({"success": True, "clean": not findings, "findings": findings}, separators=(",", ":")))
             return 1 if findings else 0
         today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
