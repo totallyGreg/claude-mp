@@ -26,7 +26,7 @@ Ask the user where to publish using the AskUserQuestion tool:
 
 **Options:**
 1. **OmniFocus Project** — Create project with phased action groups in OmniFocus
-2. **GitHub Issue** — Create a GitHub issue with task checklist
+2. **GitHub Issue** — Create a GitHub issue with a Done-when list
 3. **Both** — Create OmniFocus project AND GitHub issue, linked together
 4. **Skip** — Do nothing
 
@@ -106,14 +106,14 @@ grep -q 'omnifocus-maps' .gitignore 2>/dev/null || echo '.claude/omnifocus-maps/
 ## Step 6: Create GitHub Issue (if selected)
 
 ```bash
-gh issue create --title "<plan title>" --label "plugin:omnifocus-core" --body "$(cat <<'EOF'
+gh issue create --title "<plan title>" --label "plugin:attache" --body "$(cat <<'EOF'
 ## Summary
 
 <first paragraph from plan overview>
 
-## Tasks
+## Done when
 
-<checkbox items from plan>
+<plain bullets, one per phase: what is true when it is finished>
 
 ## Plan
 

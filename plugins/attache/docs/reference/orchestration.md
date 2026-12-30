@@ -151,7 +151,8 @@ Every brief is complete on its own (the worker shares no conversation) and carri
   screenshot or the live pane, not tests or text captures) before reporting done;
 - its own worktree and branch, which the lead merges. A shared worktree is the exception: commit only your own
   paths (`git commit -- <paths>`; `git add <file>` a new one first, since `--` skips untracked files);
-- a PR body with `Closes #N` for each issue it finishes, once the repo's closing rule (checkboxes) is met.
+- a PR or MR body with `Closes #N` for each issue it finishes and that issue's Done-when points as ticked checkboxes with
+  evidence ([`trackers.md`](trackers.md) § The four steps); the lead runs `scripts/plan merge <ref>` before the merge.
 
 ### Brief to a running agent (handoff)
 

@@ -1,0 +1,116 @@
+{
+  "github": {
+    "define": {
+      "where": "the issue body, `## Done when`, plain bullets",
+      "read": "gh issue view {number} -R {path} --json title,body",
+      "write": "trk capture {container} --title '<title>' --body '<body>' --dry-run",
+      "asks": true
+    },
+    "prove": {
+      "where": "the pull request body: the same points as ticked checkboxes with evidence, plus `Closes #{number}`",
+      "read": "trk change '{container}#<PR>'",
+      "write": "gh pr edit '<PR>' -R {path} --body-file '<file>'",
+      "asks": true,
+      "note": "no pull request: the evidence goes in the closing comment"
+    },
+    "check": {
+      "where": "the pull request against every issue it closes",
+      "read": "plan merge '{container}#<PR>'",
+      "write": null,
+      "asks": false
+    },
+    "close": {
+      "where": "merging the pull request closes the issue",
+      "read": "trk status {ref}",
+      "write": "trk complete {ref} --comment '<each point with its evidence>' --dry-run",
+      "asks": true,
+      "note": "the write command is only for work without a pull request"
+    }
+  },
+  "gitlab": {
+    "define": {
+      "where": "the issue description, `## Done when`, plain bullets",
+      "read": "glab issue view {number} -R {path}",
+      "write": "trk capture {container} --title '<title>' --body '<body>' --dry-run",
+      "asks": true
+    },
+    "prove": {
+      "where": "the merge request description: the same points as ticked checkboxes with evidence, plus `Closes #{number}`",
+      "read": "trk change '{container}!<MR>'",
+      "write": "glab mr update '<MR>' -R {path} --description '<text>'",
+      "asks": true,
+      "note": "no merge request: the evidence goes in the closing comment"
+    },
+    "check": {
+      "where": "the merge request against every issue it closes",
+      "read": "plan merge '{container}!<MR>'",
+      "write": null,
+      "asks": false
+    },
+    "close": {
+      "where": "merging the merge request closes the issue",
+      "read": "trk status {ref}",
+      "write": "trk complete {ref} --comment '<each point with its evidence>' --dry-run",
+      "asks": true,
+      "note": "the write command is only for work without a merge request"
+    }
+  },
+  "asana": {
+    "define": {
+      "where": "the task description, a Done when list, plain bullets",
+      "read": null,
+      "write": null,
+      "asks": true,
+      "note": "by hand, or through the asana-workspace-manager skill (docs/reference/cross-tool.md): trk has no Asana adapter yet"
+    },
+    "prove": {
+      "where": "a comment on the task: each point with its evidence",
+      "read": null,
+      "write": null,
+      "asks": true,
+      "note": "by hand, or through the asana-workspace-manager skill"
+    },
+    "check": {
+      "where": "the comment against the description",
+      "read": null,
+      "write": null,
+      "asks": false,
+      "note": "by hand: compare them point by point"
+    },
+    "close": {
+      "where": "completing the task",
+      "read": null,
+      "write": null,
+      "asks": true,
+      "note": "by hand, or through the asana-workspace-manager skill"
+    }
+  },
+  "omnifocus": {
+    "define": {
+      "where": "the task note, `Done when`",
+      "read": "ofo info {id}",
+      "write": "ofo update {id} --note-section 'Done when' --create --text '<points>'",
+      "asks": false
+    },
+    "prove": {
+      "where": "the task note, `Now`: each point with its evidence, dated",
+      "read": "ofo info {id}",
+      "write": "ofo update {id} --note-section Now --create --text '<evidence>'",
+      "asks": false
+    },
+    "check": {
+      "where": "Now against Done when",
+      "read": "ofo info {id}",
+      "write": null,
+      "asks": false,
+      "note": "by hand: compare them point by point"
+    },
+    "close": {
+      "where": "completing the task",
+      "read": "ofo info {id}",
+      "write": "ofo complete {id}",
+      "asks": true,
+      "note": "the OmniFocus guard decides when to ask"
+    }
+  }
+}

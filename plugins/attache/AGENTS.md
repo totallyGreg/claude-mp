@@ -272,8 +272,8 @@ Skipping ANY of those steps → either broken bundle or hidden action.
 
 When commits land on items tracked in an issue (typically #186):
 
-1. **`Closes #N`** in commit footer for single-bug issues (auto-closes on push)
-2. **For tracking issues** (#186): after pushing, edit the issue body to flip `- [ ]` → `- [x] ~~original text~~ → ✅ shipped in commit abc1234 (vX.Y.Z)` per the strikethrough+ref convention the issue body itself prescribes. Update Priority Themes and Progress tables in the same edit.
+1. **`Closes #N`** in the PR body, with the issue's Done-when points as ticked checkboxes (repo `WORKFLOW.md` § Flow, step 7).
+2. **For tracking issues** (#186): after merging, strike the shipped item through with its PR and version. Its checkboxes predate the rule; don't add new ones.
 3. **Don't file separate issues per feedback item** unless the work is substantial enough for its own multi-commit lifecycle (#189 weeklyReview redesign) or the user explicitly asks. Default: fold as sub-bullet under the relevant action's section in #186.
 
 See user-memory `feedback_issue_hygiene.md` for the full rationale and prior corrections.
