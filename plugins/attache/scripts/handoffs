@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # handoffs: filtered reads of "Attache: Current" for session start and the round. Read-only.
-#   handoffs                    {n, truncated, handoffs:[{id, name, flagged, project}]}: the Handoff: tasks, in order
-#   handoffs next <project>     {truncated, next: {id, name, flagged, project} | null}: the project's first item
-# Prints one JSON line (~200 bytes) instead of the 65 KB perspective. Needs jq; never falls back to the
+#   handoffs                    {n, truncated, handoffs:[{id, name, flagged, project}], review:{n, items:[{id, name, project}]}}:
+#                               the Handoff: tasks and the user's moves (first 10 of n), in the user's order
+#   handoffs next [project]     {truncated, project, next, flagged:[], overdue:[]}: the project's first item, and its flagged
+#                               and overdue ones; no project: the first flagged project in that order (null: none)
+# Prints one JSON line instead of the 70 KB perspective. Needs jq; never falls back to the
 # unfiltered read. ofo is found on PATH, else next to this plugin; HANDOFFS_OFO overrides it (tests).
 set -euo pipefail
 
@@ -17,15 +19,27 @@ if [ -z "$ofo" ]; then
 fi
 
 mode="${1:-}"
+brief='def brief: {id, name: .name[0:60], flagged, project};'
 case "$mode" in
-  "") filter='{n: ([.items[] | select(.name | startswith("Handoff:"))] | length), truncated: (.truncated // false),
-    handoffs: [.items[] | select(.name | startswith("Handoff:")) | {id, name: .name[0:60], flagged, project}]}'
+  "") filter="$brief"'
+    [.items[] | select(.name | startswith("Handoff:"))] as $h
+    | [.items[] | select(any(.tags[]?; startswith("Your Review")))] as $r
+    | {n: ($h | length), truncated: (.truncated // false), handoffs: ($h | map(brief)),
+       review: {n: ($r | length), items: ($r[:10] | map(brief | del(.flagged)))}}'
       jqargs=() ;;
-  next) [ -n "${2:-}" ] || die "usage: handoffs next <project name>" 2
-      filter='{truncated: (.truncated // false), next: ([.items[] | select(.project == $p)][0]
-        | if . == null then null else {id, name: .name[0:60], flagged, project} end)}'
-      jqargs=(--arg p "$2") ;;
-  *) die "usage: handoffs | handoffs next <project name>" 2 ;;
+  next)
+      if [ -n "${2:-}" ]; then projects="$(jq -cn --arg p "$2" '[$p]')"
+      else projects="$("$ofo" projects flagged | jq -c '[(.projects? // .)[].name]')" || die "ofo projects flagged failed"; fi
+      # A project's own row (named like the project) is not a task.
+      filter="$brief"'
+    [.items[] | select(.name != .project)] as $all
+    | ([$all[].project | select(IN($projects[]))][0]) as $p
+    | [$all[] | select(.project == $p)] as $mine
+    | {truncated: (.truncated // false), project: $p, next: ($mine[0] | if . then brief else null end),
+       flagged: [$mine[] | select(.flagged) | brief],
+       overdue: [$mine[] | select(.dueDate != null and .dueDate < (now | todate)) | brief]}'
+      jqargs=(--argjson projects "$projects") ;;
+  *) die "usage: handoffs | handoffs next [project name]" 2 ;;
 esac
 
 raw="$("$ofo" perspective show "Attache: Current")" || die "ofo perspective show failed"

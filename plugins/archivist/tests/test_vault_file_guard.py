@@ -29,18 +29,25 @@ def decide(path, agent_type=None, tool="Write"):
     return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecision"] if p.stdout.strip() else None
 
 
-def test_architect_inside_zones_passes(vault):
-    assert decide(vault / "Templates" / "t.md", "archivist:archivist-architect") is None
-    assert decide(vault / "Notes" / "Folder.md", "archivist:archivist-architect", "Edit") is None
-
-
-def test_architect_outside_zones_denied(vault):
-    assert decide(vault / "Private" / "x.md", "archivist:archivist-architect") == "deny"
+@pytest.mark.parametrize("agent", ["archivist:archivist", "archivist:archivist-architect"])
+@pytest.mark.parametrize("rel", ["Templates/t.md", "Notes/Folder.md", "Private/x.md"])
+def test_archivist_agents_never_edit_a_vault_file(vault, agent, rel):
+    assert decide(vault / rel, agent) == "deny"
+    assert decide(vault / rel, agent, "Edit") == "deny"
 
 
 def test_other_callers_asked(vault):
     assert decide(vault / "Notes" / "a.md") == "ask"
-    assert decide(vault / "Notes" / "a.md", "archivist:archivist") == "ask"
+
+
+def test_sandbox_is_a_vault_too(vault, sandbox, other_vault, tmp_path):
+    architect = "archivist:archivist-architect"
+    assert decide(sandbox / "Scripts" / "x.js", architect) == "deny"
+    assert decide(sandbox / "Scripts" / "x.js") == "ask"
+    # another vault Obsidian knows: closed to the agents, but it may be a repo the user works in
+    assert decide(other_vault / "x.md", architect) == "deny"
+    assert decide(other_vault / "x.md") is None
+    assert decide(tmp_path / "draft.js", architect) is None
 
 
 def test_outside_vault_untouched(vault, tmp_path):

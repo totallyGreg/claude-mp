@@ -1,6 +1,8 @@
 """Keep every test's ledger writes (vault-write, the guard hook) out of the real
 ${XDG_STATE_HOME:-~/.local/state}/archivist/ledger.jsonl."""
+import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -29,3 +31,30 @@ def _fake_obsidian_trusted(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("PATH", f"{d}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("ARCHIVIST_OBSIDIAN_BINS", os.pathsep.join(
         [str(d / "obsidian"), str(d / "obsidian-cli"), "/opt/homebrew/bin/obsidian-cli"]))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_vaults(tmp_path_factory, monkeypatch):
+    """The user's own vault list (obsidian.json) never decides a test."""
+    monkeypatch.setenv("ARCHIVIST_OBSIDIAN_JSON", str(tmp_path_factory.mktemp("obs") / "obsidian.json"))
+
+
+@pytest.fixture
+def other_vault(tmp_path):
+    root = tmp_path / "Other"
+    root.mkdir()
+    return root.resolve()
+
+
+@pytest.fixture
+def sandbox(tmp_path, other_vault):
+    """Obsidian knows its Sandbox Vault (a git repo, open) and another vault that is closed."""
+    root = tmp_path / "Obsidian Sandbox"
+    (root / "Scripts").mkdir(parents=True)
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run([*git, "config", "commit.gpgsign", "false"], check=True)  # this throwaway repo only
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "start"], check=True)
+    Path(os.environ["ARCHIVIST_OBSIDIAN_JSON"]).write_text(json.dumps({"vaults": {
+        "a": {"path": str(root), "open": True}, "b": {"path": str(other_vault)}}}))
+    return root.resolve()
