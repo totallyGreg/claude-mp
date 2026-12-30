@@ -78,5 +78,37 @@
   {
     "query": "fix the failing test in the payment module",
     "should_trigger": false
+  },
+  {
+    "query": "rerun my tests whenever I save a file",
+    "should_trigger": true
+  },
+  {
+    "query": "reload the server as soon as the config is edited",
+    "should_trigger": true
+  },
+  {
+    "query": "keep running the linter while I edit this folder",
+    "should_trigger": true
+  },
+  {
+    "query": "when notes.md is modified, regenerate the HTML",
+    "should_trigger": true
+  },
+  {
+    "query": "run a script on every PDF that lands in my Downloads folder",
+    "should_trigger": false
+  },
+  {
+    "query": "resize every photo dropped into this folder automatically",
+    "should_trigger": false
+  },
+  {
+    "query": "combine these three commands into a reusable workflow",
+    "should_trigger": false
+  },
+  {
+    "query": "turn my morning git pull, lint and test routine into one command",
+    "should_trigger": false
   }
 ]

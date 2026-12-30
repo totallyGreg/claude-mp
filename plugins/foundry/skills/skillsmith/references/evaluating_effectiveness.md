@@ -245,7 +245,7 @@ From the repo root, `mise tasks` lists four `skill:` tasks (files in `mise-tasks
 
 | When | Run |
 |---|---|
-| A skill or command description changed | `fm_eval.py trigger <skill-dir> --against origin/main` (on-device, about a minute) |
+| A skill or command description changed | `fm_eval.py trigger <skill-dir> --against origin/main` (on-device; about a minute for 28 queries, twice that with `--against`) |
 | An agent or skill instruction changed what to do | add or update a case that covers it, then `fm_eval.py instructions <cases.json> --id <case> --against origin/main` |
 | `fm` fails a case and the text looks right, or the change depends on real tool calls | that one case on a local model: `agent_eval.py --case <id>`, or `trigger_eval.py --runs 1 --max-queries N` |
 | Full `trigger_eval.py` or `agent_eval.py` set, or any hosted run | only when the user asks |

@@ -1,6 +1,6 @@
 ---
 name: signals-monitoring
-description: This skill should be used when working with Unix process signals, shell trap handlers, macOS unified logging, file watching, process monitoring, and terminal notifications. Use when users ask to "check system logs", "debug my app", "fix script cleanup on Ctrl+C", "add signal handling to a script", "configure log streaming", "build a file watcher", "send a notification from the terminal", "open a log stream in tmux", "know when an agent is blocked", "watch rex events", or "signal another process". Do NOT use for composing Rex or tmux layouts (use environment-composition or tmux-dev).
+description: This skill should be used to run a command every time a file is saved or changes (rebuild, retest, reload, lint), to know when a process, pane or agent finishes, goes idle or blocks, and when working with Unix process signals, shell trap handlers, macOS unified logging, file watching, process monitoring, and terminal notifications. Use when users ask to "check system logs", "debug my app", "fix script cleanup on Ctrl+C", "add signal handling to a script", "configure log streaming", "build a file watcher", "rebuild when a source file changes", "send a notification from the terminal", "open a log stream in tmux", "know when an agent is blocked", "watch rex events", or "signal another process". Do NOT use for composing Rex or tmux layouts (use environment-composition or tmux-dev).
 license: MIT
 compatibility: macOS. Rex, fswatch, entr, terminal-notifier and tmux are optional; each has a documented fallback.
 metadata:

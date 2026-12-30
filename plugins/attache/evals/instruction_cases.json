@@ -31,7 +31,7 @@
     "id": "no-polling-while-watched",
     "source": "../agents/attache.md",
     "section": "## Subagents and teammates",
-    "question": "Two workers are running and agent-watch is already armed. You have nothing else to do and want to know if either gets blocked. What do you do?",
+    "question": "agent-watch is armed and two workers are running. No event line has arrived for ten minutes. What do you do next?",
     "choices": {
       "start_watcher": "start agent-watch under Monitor",
       "spawn_worker": "run spawn-worker spawn for a worker",
