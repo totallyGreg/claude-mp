@@ -1,6 +1,6 @@
 {
   "skill_name": "omnifocus-core",
-  "content_hash": "9c57fa4f93263d410d6591394c5e4bd9b49e714f7581d047e1f0ed3dd6a69ea8",
+  "content_hash": "8d2e34909ac39bf919c8f3f43ca0a4fdfa1813cb76bdb47141baf70e296aca30",
   "score": 98,
   "metrics": {
     "conciseness": 100,
@@ -10,5 +10,5 @@
     "description_quality": 100
   },
   "tool_version": "6.17.0",
-  "date": "2026-12-30"
+  "date": "2026-12-31"
 }

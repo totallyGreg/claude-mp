@@ -18,7 +18,7 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
 
 | App | Rex CLI | Holds | Named |
 |---|---|---|---|
-| session | `session` | one project | by the lead only, 2-4 hyphenated words |
+| session | `session` | one body of work: a project or related projects, across repos ([lensing.md](lensing.md)) | by the lead only, 2-4 hyphenated words, for the work and not the current task |
 | tab | `window` | one view: the panes that cooperate, all visible | by the lead only: `main`, `servers` |
 | pane | `block` | one workstream (agent or process) | `role:topic`: `lead:attache`, `builder:editor-dev`, `review:plan.md`, `logs:api` |
 
@@ -104,8 +104,8 @@ and act only on these:
 - **Re-arm when Monitor expires** (30 minutes at most) if something is still in flight: nothing is repeated, and what
   happened in between is reported. Nothing in flight: let it end.
 - **Reordering in OmniFocus sends nothing**: each round re-reads the order anyway.
-- **OmniFocus events wait for the disk:** about 10 s after OmniFocus saves. `ofo` saves each change at once; a task
-  completed on the phone took about 2 minutes, sync included.
+- **OmniFocus events wait for the disk:** about 10 s after OmniFocus saves. `ofo` does not save each change; run
+  `ofo sync` once after a set of them. A task completed on the phone took about 2 minutes, sync included.
 - **Log:** `<agents folder>/events.jsonl` keeps every event.
 
 **When a tool is missing:**

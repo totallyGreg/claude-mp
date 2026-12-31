@@ -50,6 +50,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Changes |
 |---------|---------|
+| 13.27.0 | **Attache knows how work is grouped on screen, and `ofo` syncs once per set of changes.** New `docs/reference/lensing.md`: views, places and gates, a Rex session as a context that may span repos, when to suggest gathering, parking or renaming, and never rearranging uninvited. New `ofo sync` runs OmniFocus's own sync and waits for the result. `ofo` no longer calls `document.save()` after each write (13.26.0): since then OmniFocus had warned that another application changed its file. The cause is likely, not proven. No new OmniFocus bundle. |
 | 13.26.0 | **OmniFocus changes are seen sooner.** `ofo` now saves each change to disk at once, which also requests a sync; before, OmniFocus could hold it in memory for over a minute (one live write: reported after 6 s, was 94 s). A failed save shows as `saveError`. Not with `OFO_TRANSPORT=url`. `agent-watch --omnifocus` finds the review and feedback tags by role, so renaming a tag no longer silences it, and it reports `source_lost` when a role is missing. No new OmniFocus bundle. |
 | 13.25.1 | Four on-device cases (`evals/instruction_cases.json`) for the worker-watcher instructions, run with foundry's `fm_eval.py`. 4 of 4 pass, against 1 of 4 with the 13.24.0 text. No change to the agent. |
 | 13.25.0 | **Attache hears its workers as events.** New `scripts/agent-watch`, run under Monitor: one short line when a worker reports, is blocked at a prompt, ends its turn without a report, fails or exits, when a GitHub PR listed in `ci.txt` changes, and (`--omnifocus`) when the user completes a review or tags feedback. Restarting it repeats nothing, `events.jsonl` keeps the log, the user gets a notification, and it says what it can't hear without Rex. `spawn-worker` puts the report, inbox and signal paths at the top of each brief, warns about an untrusted folder or when no watcher is running (and prints the command to start one), and has `signal` for workers. No hook was needed: Claude Code reports its own prompts to Rex. |
@@ -168,7 +169,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-12-30
+**Score: 98/100** (Excellent) — 2026-12-31
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -178,6 +179,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 11.17.0 | 2026-12-31 | - | `ofo sync` runs one sync for a set of changes and reports the result; writes no longer call `document.save()` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.16.0 | 2026-12-30 | - | `ofo` saves each successful change to disk at once; a failed save is reported as `saveError` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.15.0 | 2026-12-29 | [#329](https://github.com/totallyGreg/claude-mp/issues/329) | Lists and counts cover every remaining task; `create` placement flags with the resulting order; self-completing groups; project status counts; `project create` asks for `--folder` or `--root` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.14.0 | 2026-12-28 | - | Note labels Now, Next, Why, Feedback and Reply to; the old names State and Next action still work | 100 | 90 | 100 | 100 | 100 | 98 |

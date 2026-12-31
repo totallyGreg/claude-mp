@@ -17,7 +17,7 @@ import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } fro
 import { flaggedProjects } from './flagged-projects.js';
 import { takeShapeFlags, shapeResult, helpFor, doneWhen, nextTask, type Shape } from './shape.js';
 import { canonical, sinceWord } from './verbs.js';
-import { transport, transportName, buildDispatchScript, buildInlineScript, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript, buildSyncScript, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { BUNDLE_NAME, pluginDirCandidates, installedCopies, attacheCopies, ofoCoreCopies, readCopy, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv, type InstalledCopy } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
@@ -171,7 +171,7 @@ function sendAction(stub: string, argJson: string, timeoutMs?: number): string {
     return transport({
       urlScript: stub,
       argJson,
-      returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson, WRITE_CALL),
+      returnScript: buildDispatchScript(ATTACHE_PLUGIN_ID_DISPATCH, argJson),
       ...(timeoutMs !== undefined ? { timeoutMs } : {}),
       write: WRITE_CALL,
     });
@@ -182,6 +182,15 @@ function sendAction(stub: string, argJson: string, timeoutMs?: number): string {
 }
 
 // --- Commands ---
+
+/** Sync once after a set of changes, and wait for the result. */
+function cmdSync(args: string[]): void {
+  if (args.length > 0) die('Usage: ofo sync');
+  if (transportName() === 'url') die('ofo sync needs the AppleScript channel; unset OFO_TRANSPORT.');
+  try {
+    emit(transport({ urlScript: '', returnScript: buildSyncScript(), timeoutMs: TIMEOUT_MS ?? 60_000 }));
+  } catch (e) { die(e instanceof Error ? e.message : String(e)); }
+}
 
 function cmdInfo(args: string[]): void {
   if (args.length < 1) die('Usage: ofo info <id|omnifocus-url>');
@@ -1268,6 +1277,7 @@ Commands:
                                     All active tasks by default; --notes adds each task's and project's note; --limit N cuts the
                                     task list and then truncated: true and totalTasks say so.
                                     Project rows carry sequential (boolean), as ofo info does
+  sync                              Sync now and wait for the result: once, after a set of changes
   stats                             Counts: inbox, flagged, overdue, projects, tasks, reviewOverdue, plannedToday,
                                     withEstimate; plugin version, with a warning if the installed plug-in is stale
   api [filter]                      TypeScript declarations (argument and return types) from the running OmniFocus (4.9+);
@@ -2261,6 +2271,7 @@ else switch (command) {
   case 'completed-today':       cmdCompletedToday(commandArgs); break;
   case 'dump':                  cmdDump(commandArgs); break;
   case 'stats':                 cmdStats(); break;
+  case 'sync':                  cmdSync(commandArgs); break;
   case 'api':                   cmdApi(commandArgs); break;
   case 'ai-check':              cmdAiCheck(commandArgs); break;
   case 'bundle-install':        cmdBundleInstall(commandArgs); break;

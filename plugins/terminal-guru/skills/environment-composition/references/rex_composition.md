@@ -6,7 +6,7 @@ Use these words with the user and between agents. The app and the CLI name the s
 
 | Level | App word | CLI word | Holds | Name |
 |---|---|---|---|---|
-| 1 | session (sidebar entry or tab, per the app's layout setting) | session (`rex session`) | one project | 2-4 lowercase hyphenated words: `editor-dev-tools` |
+| 1 | session (sidebar entry or tab, per the app's layout setting) | session (`rex session`) | one body of work: a project, or a few related ones | 2-4 lowercase hyphenated words: `editor-dev-tools` |
 | 2 | tab | window (`rex window`) | one view: cooperating panes visible together | short noun: `main`, `servers` |
 | 3 | pane | block (`rex block`) | one workstream: an agent or a process | `role:topic` |
 
@@ -14,7 +14,9 @@ Roles: `lead:attache` (plans, briefs, verifies), `builder:editor-dev` (does a br
 
 ### Convention
 
-- One project per session. Panes that cooperate share one tab; add tabs only for overflow (servers, logs) or unrelated side work.
+- **A session is a context, not a repo.** It groups the tabs of one project or a few related ones, and may span several repos. Switching sessions switches the body of work.
+- Panes that must be seen together share one tab. Move a tab to another session (`rex window move --to`) when it belongs to other work.
+- Name a session for what its tabs have in common, not for the current task. A new tab does not rename it; suggest a new name only when the work itself has widened.
 - **Only the lead names the session and tabs. A worker labels only its own pane**, even when Rex's session-start hook asks every agent to name the session: the worker sits in the lead's session.
 - Agents never type into the lead's pane; the lead types into a worker's pane only as a fallback to the worker's inbox file.
 - Colons work in labels. `-b` takes an exact label, a full ID or an ID suffix, not a partial label (`builder` does not find `builder:editor-dev`). Labels can repeat; Rex then refuses and lists the matches, so keep `role:topic` unique or use the ID.
