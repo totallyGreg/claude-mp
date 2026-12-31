@@ -77,3 +77,19 @@ test('--brief keeps flagged', () => {
   const r = shapeResult({ tasks: [{ id: 'a', name: 'n', flagged: true, note: 'x' }] }, { brief: true });
   assert.deepEqual(r.tasks[0], { id: 'a', name: 'n', flagged: true });
 });
+
+test('perspective: nested groups as OmniFocus stores them are applied; disabled rules and comments are not', () => {
+  const tag = (id) => ({ id: { primaryKey: id }, name: id });
+  const proj = (status) => ({ status, id: { primaryKey: 'x' }, name: 'x', parentFolder: null });
+  const tasks = [task('Available', { name: 'keep', containingProject: proj('Active') }),
+    task('Available', { name: 'hidden', tags: [tag('T')], containingProject: proj('Active') }),
+    task('Available', { name: 'held', containingProject: proj('OnHold') }),
+    task('Available', { name: 'dropped', containingProject: proj('Dropped') })];
+  const rules = [{ comment: 'why' }, { disabledRule: { actionAvailability: 'dropped' } },
+    { aggregateRules: [{ actionHasProjectWithStatus: 'remaining' }, { actionHasProjectWithStatus: 'completed' }], aggregateType: 'any' },
+    { aggregateRules: [{ actionHasAnyOfTags: ['T'] }], aggregateType: 'none' }];
+  const r = world({ tasks, rules }).dispatch({ action: 'ofo-perspective', name: 'p' });
+  assert.deepEqual(names(r.items), ['keep', 'held']);
+  assert.equal(r.items[0].taskStatus, 'Available');
+  assert.equal(r.unsupportedRules, undefined);
+});

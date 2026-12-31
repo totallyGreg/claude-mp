@@ -55,7 +55,7 @@ Say where it went (and the file path). The recipient now owns the work: don't co
 
 The target is a task a new Attache session finds first with `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`. Its
 purpose, note layout and closing are the handoff rules in the agent's Working record (`agents/attache.md`):
-read them first. Name it `Handoff: <outcome>`, exactly one whose-move tag (normally `AI Agent 🤖`), and add
+read them first. Name it `Handoff: <outcome>`, exactly one whose-move tag (normally `@agent`), and add
 `--flagged` only when it is the next thing to resume (always when the user says restart; otherwise leave it
 unflagged, parked).
 

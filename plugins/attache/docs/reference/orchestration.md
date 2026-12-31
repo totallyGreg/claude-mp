@@ -35,7 +35,7 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
   | worker → lead | `report.txt` when finished; `spawn-worker signal` before that. Never type into the lead's pane |
   | any worker event → lead | `agent-watch` under Monitor (§ Hearing from workers) |
   | anyone → a pane's state | `rex capture -b <label> --trim` (read-only: check a worker started, or sits at a prompt) |
-  | lead → user | chat, or a `Your Review 👀` task (§ The report contract), plus a review pane |
+  | lead → user | chat, or an `@review` or `@action` task (§ The report contract), plus a review pane |
 
 - **Review panes:** a document the user can review now opens in a `review:<file>` pane beside the work,
   not a task: `mdd <file>` for prose markdown (reloads on save), `nvim -R <file>` for YAML, TOML or
@@ -97,7 +97,7 @@ and act only on these:
 | `error`, `done`, `note` | the worker ran `spawn-worker signal` (`error` may also be Claude's own) | as the text says |
 | `exited`, `closed` | the pane ended before `spawn-worker close` | read the branch, resume once |
 | `checks_passed`, `checks_failed`, `review`, `merged`, `closed` | a GitHub PR listed in `ci.txt` | fix, or go on |
-| `review_done`, `feedback` | the user completed a `Your Review 👀` task, or tagged one `Feedback🔊` | read that task |
+| `review_done`, `feedback` | the user completed a `@review` task, or tagged one `@feedback` | read that task; for an approval, carry out its `Apply:` task |
 | `watching`, `source_lost` | what is and isn't heard | on `source_lost`, use the fallback below |
 
 - **Follow a PR:** add its URL as a line to `<agents folder>/ci.txt` when you open it. GitLab isn't covered yet.
@@ -185,7 +185,7 @@ status: done | partial | blocked
 changed: commits (hash, branch), files, vault paths with snapshot ids
 verified: commands run and their results (counts, pass/fail)
 needs-user: what only the user can do. Attache asks a small choice or one-step chore in chat; a bulk change,
-            a lasting decision or anything that must outlive the session becomes a Your Review 👀 task
+            a lasting decision or anything that must outlive the session becomes a @review task (a step only the user can do: @action)
 deviations: where and why the work differs from the brief
 friction: anything that slowed it (tools, docs, hooks), one line each; Attache files these
 leftovers: still running, files left behind, anything to clean up

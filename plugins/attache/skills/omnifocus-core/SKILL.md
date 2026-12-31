@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.17.0
+  version: 11.18.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -70,6 +70,7 @@ scripts/ofo list due-soon [N]               # Tasks due within N days (default 7
 scripts/ofo update <id> --add-tag "Tag" --remove-tag "Other"  # Granular tag manipulation (tag args: ID, omnifocus:///tag/ link or name; prefer the ID)
 scripts/ofo update <id> --capture question      # Capture pipeline shortcut
 scripts/ofo tags                             # Full tag hierarchy as JSON
+scripts/ofo tags --check-links <file|folder> # Tag links in markdown whose text no longer matches the live name (reads only)
 scripts/ofo perspective-list                 # All perspective names
 scripts/ofo perspective rules                # All custom perspectives with resolved filter rules
 scripts/ofo perspective rules "Name"         # Single perspective filter rules (IDs → named links)

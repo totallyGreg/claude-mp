@@ -1,6 +1,6 @@
 # Note template (tasks and projects)
 
-Every OmniFocus note Attache writes follows this one template, like a GitHub issue template, so you and a fresh agent can read it at a glance. The one exception is a `Handoff:` task, whose two layouts (resume and request) are in the agent's Working record (`agents/attache.md`). `ofo create`, `ofo update --note` and `ofo project create/update --note` render the labels in bold.
+Every OmniFocus note Attache writes follows this one template, like a GitHub issue template, so you and a fresh agent can read it at a glance. Two exceptions: a `Handoff:` task, whose two layouts (resume and request) are in the agent's Working record (`agents/attache.md`), and an approval, which opens with a decision block (§ Approvals). `ofo create`, `ofo update --note` and `ofo project create/update --note` render the labels in bold.
 
 The fields are defined once, for every tool, in the vault note [Work Items](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FWork%20Items). This page is how they look in OmniFocus. Never write in the note what OmniFocus already holds: status, dates, project, order, and whose turn it is (the Turn tag).
 
@@ -14,8 +14,8 @@ The fields are defined once, for every tool, in the vault note [Work Items](obsi
 | **Not in scope:** | what this deliberately leaves out | when it could be mistaken |
 | **Now:** | dated facts that no status, tag or field can hold, at most about 3 lines | when there are any |
 | **Next:** | the one concrete next move | always |
-| **Response:** | the answer wanted and how to signal it | `Your Review 👀` tasks |
-| **Feedback:** | empty heading for the user's corrections | `Your Review 👀` tasks |
+| **Response:** | how the user signals that the step is done | `@action` tasks |
+| **Feedback:** | empty heading for the user's corrections | `@action` tasks |
 | **Then:** | the step after, and whose move it is | when known |
 | **Source:** | where it came from, as a link | always |
 
@@ -30,13 +30,54 @@ The order reads from understanding to action. A project note uses the same secti
 - With a spec elsewhere (an issue, a design doc), each section is one line and links it.
 - Order lives in a sequential container, never in a title.
 
-## Review tasks
+## Approvals
 
-- **Review only when the change warrants it:** shell startup, auth, anything that could lock you out, or a decision only you can make. Other edits: the agent edits, runs the checks, and commits when you've asked for commits.
-- **A proposed change to a tracked file** is made in place in the working copy and shown side by side: `nvim -R -d` with the last committed version and the file, in a `review:<file>` pane. Approve = commit; reject = `git checkout <file>` (yadm: `yadm checkout`). Never a proposal copy, a backup or a file swap: git is the undo.
-- **Approving a pane review:** "apply" or "ok" in chat counts; Attache then ticks the task itself. An OmniFocus review task is for reviews that can wait.
-- **Next** links what is to be reviewed: a `file:///` link named after the file, the PR, or the Rex review pane (`review:<file>`). A document reviewable now opens in a review pane first; the task exists only when it can wait.
-- **Response** says how to signal: "Complete this task to approve, after writing any corrections under Feedback. Drop it to stop." An approve-to-apply review names the change and the items: "Complete to apply <change> to <N items>. …", and a paired `AI Agent 🤖` apply task follows it (`working-rules.md`).
+A `@review` task asks for a yes, a no or a pick. Its note opens with the **decision block**, so the user can answer without opening a link or reading how it came about. `ofo` refuses the tag when the block is missing, incomplete or over 120 words; aim for 80.
+
+| Line | Holds |
+|---|---|
+| **Decision:** | one question, answerable with yes, no or a pick |
+| **I recommend:** | the pick and the reason, in one sentence |
+| **What changes:** | what is different after a yes, in at most 4 bullets; for a pick, the options with yours first |
+| **Risk:** | what could go wrong, and how to undo it |
+| **Look at:** | optional: one or two links, for a doubt (a `file:///` link named after the file, the PR, the pane) |
+| **To answer:** | "Complete = yes, with any changes you write under Feedback. Drop = no." |
+| **Feedback:** | empty, for the user |
+
+- **Completing means yes, with the changes written under Feedback.** Attache does the rest, a merge included, and asks again only when the changes are unclear or make it a much bigger job. Dropping the approval or its group means no; leaving it open or deferring it means not now. Never ask the user to do the thing and then complete the task: that is an `@action` task.
+- **No recommendation yet?** Then it isn't ready: keep it `@agent` until there is one.
+- **Plain words.** Say what the user will notice, not which files changed.
+- The sections above (Outcome, Done when, Now, …) go below Feedback, as Attache's notes.
+- **When it goes back to an agent**, take the block out and swap the tag.
+- **An approval never stands alone.** It is the first task of a sequential group; the second is `Apply: <what a yes does>`, tagged `@agent` (`working-rules.md` § 1):
+  ```
+  ofo create --name "<outcome>" --project "<project>"                        # the group
+  ofo create --name "<what to decide>" --parent <group> --tags @review --note "<decision block>"
+  ofo create --name "Apply: <what a yes does>" --parent <group> --tags @agent
+  ofo update <group> --sequential --complete-with-last-action
+  ```
+
+```
+Decision: Stop hiding Communicate and Self Maintenance tasks in Unified Projects View?
+
+I recommend: Yes. It is meant to show every project, and it hides 33 tasks.
+
+What changes:
+- those tasks appear
+- templates are hidden instead
+
+Risk: Low; the old rules are saved and can be put back.
+
+To answer: Complete = yes, with any changes you write under Feedback. Drop = no.
+
+Feedback:
+
+Outcome: the perspective shows every project.
+```
+
+**When to ask at all:** shell startup, auth, anything that could lock the user out, or a decision only they can make. Other edits: the agent edits, runs the checks, and commits when the user has asked for commits. A small choice is asked in chat.
+
+**A proposed change to a tracked file** is made in place in the working copy and shown side by side: `nvim -R -d` with the last committed version and the file, in a `review:<file>` pane. Approve = commit; reject = `git checkout <file>` (yadm: `yadm checkout`). Never a proposal copy, a backup or a file swap: git is the undo. "apply" or "ok" in chat counts, and Attache ticks any task itself; the task exists only when the review can wait.
 
 ## Example
 

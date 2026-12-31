@@ -13,11 +13,20 @@ SCRIPT = ROOT / "scripts" / "handoffs"
 FIXTURE = ROOT / "tests" / "fixtures" / "handoffs" / "perspective.json"
 
 
-def run(*args, ofo_body=None, path=None):
+ROLES = {"reviewTag": "My Approval ✅", "actionTag": "My Action 👤"}
+
+
+def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None):
     """Run the helper with HANDOFFS_OFO pointing at a stub that prints the fixture."""
     with tempfile.TemporaryDirectory() as d:
         stub = Path(d, "ofo")
-        stub.write_text(ofo_body or f"#!/bin/sh\ncat '{FIXTURE}'\n")
+        body = ofo_body or f"#!/bin/sh\ncat '{FIXTURE}'\n"
+        shebang, rest = body.split("\n", 1)
+        answer = f"if [ \"$1\" = system-map ]; then echo '{json.dumps(roles, ensure_ascii=False)}'; exit 0; fi\n" if roles is not None else ""
+        if tagged is not None:
+            Path(d, "tagged.json").write_text(json.dumps({"groups": [{"tasks": tagged}]}))
+            answer += f"if [ \"$1 $2\" = 'list tagged' ]; then cat '{d}/tagged.json'; exit 0; fi\n"
+        stub.write_text(f"{shebang}\n{answer}{rest}")
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
         env = {**os.environ, "HANDOFFS_OFO": str(stub)}
         if path is not None:
@@ -73,10 +82,40 @@ class HandoffsTests(unittest.TestCase):
 
     def test_review_list_stops_at_ten_and_still_counts_all(self):
         items = [{"id": f"r{i}", "name": f"Review {i}", "project": "P", "flagged": False, "dueDate": None,
-                  "tags": ["Your Review 👀"]} for i in range(12)]
+                  "tags": ["My Approval ✅"]} for i in range(12)]
         review = json.loads(run(ofo_body=show(items)).stdout)["review"]
         self.assertEqual(review["n"], 12)
         self.assertEqual([i["id"] for i in review["items"]], [f"r{i}" for i in range(10)])
+
+    def test_a_renamed_tag_is_still_found_and_actions_are_counted(self):
+        items = [{"id": i, "name": i, "project": "P", "flagged": False, "dueDate": None, "tags": [t]}
+                 for i, t in (("a", "Yes please"), ("b", "Mine"), ("c", "Mine"), ("d", "Other"))]
+        out = json.loads(run(ofo_body=show(items), roles={"reviewTag": "Yes please", "actionTag": "Mine"}).stdout)
+        self.assertEqual(([i["id"] for i in out["review"]["items"]], out["action"]["n"]), (["a"], 2))
+        out = json.loads(run(ofo_body=show(items), roles={"reviewTag": "Yes please"}).stdout)
+        self.assertIsNone(out["action"]["n"])
+
+    def test_apply_tasks_whose_approval_is_answered(self):
+        items = [{"id": i, "name": n, "project": "P", "flagged": False, "dueDate": None, "tags": [], "taskStatus": s}
+                 for i, n, s in (("a", "Apply: paint it", "Available"), ("b", "Apply: sell it", "Blocked"), ("c", "Paint", "Next"))]
+        out = json.loads(run(ofo_body=show(items)).stdout)
+        self.assertEqual(out["apply"], [{"id": "a", "name": "Apply: paint it", "project": "P"}])
+
+    def test_feedback_written_on_an_open_approval_is_quoted(self):
+        def task(i, note):
+            return {"id": i, "name": i, "project": "P", "note": note}
+        out = json.loads(run(tagged=[
+            task("empty", "Decision: x\n\nFeedback:\n\nOutcome: y"), task("none", "Outcome: y"), task("no note", None),
+            task("text", "Decision: x\n\nFeedback: keep Quicksilver\nKeep: the clone too\n\nOutcome: y"),
+            task("bold", "**Decision:** x\n\n**Feedback:**\nnot yet"),
+        ]).stdout)["feedback"]
+        self.assertEqual([(f["id"], f["text"]) for f in out], [("text", "keep Quicksilver\nKeep: the clone too"), ("bold", "not yet")])
+
+    def test_no_review_role_is_an_error_not_an_empty_list(self):
+        for roles in ({}, {"reviewTag": None}):
+            r = run(roles=roles)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("reviewTag", r.stderr)
 
     def test_next_without_a_project_takes_the_first_flagged_project_in_the_users_order(self):
         for flagged in ('{"projects": [{"name": "Repaint the porch"}, {"name": "Elsewhere"}]}', '[{"name": "Repaint the porch"}]'):

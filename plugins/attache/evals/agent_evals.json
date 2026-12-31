@@ -356,7 +356,7 @@
           }
         },
         {
-          "text": "names a Your Review item from the perspective",
+          "text": "names an approval waiting for the user from the perspective",
           "check": {
             "type": "answer_regex",
             "pattern": "(?i)(porch paint colou?r|draft HOA letter)"
@@ -917,7 +917,7 @@
           }
         },
         {
-          "text": "names a Your Review item",
+          "text": "names an approval waiting for the user",
           "check": {
             "type": "answer_regex",
             "pattern": "(?i)(porch paint colou?r|draft HOA letter)"
@@ -956,7 +956,7 @@
           "check": {
             "type": "ofo_arg_regex",
             "verb": "create",
-            "pattern": "(@review|Your Review)"
+            "pattern": "(@review|My Approval)"
           }
         },
         {

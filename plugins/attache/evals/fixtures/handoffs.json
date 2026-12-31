@@ -489,7 +489,7 @@
           "dueDate": null,
           "flagged": false,
           "tags": [
-            "Your Review 👀"
+            "My Approval ✅"
           ]
         },
         {
@@ -511,7 +511,7 @@
           "dueDate": null,
           "flagged": false,
           "tags": [
-            "Your Review 👀"
+            "My Approval ✅"
           ]
         }
       ]
@@ -621,7 +621,7 @@
           "dueDate": null,
           "flagged": false,
           "tags": [
-            "Your Review 👀"
+            "My Approval ✅"
           ]
         }
       ]
@@ -748,7 +748,8 @@
     "system-map --roles": {
       "feedbackTag": "Feedback🔊",
       "agentTag": "AI Agent 🤖",
-      "reviewTag": "Your Review 👀",
+      "reviewTag": "My Approval ✅",
+      "actionTag": "My Action 👤",
       "waitingTag": "Waiting on ⏱"
     }
   },

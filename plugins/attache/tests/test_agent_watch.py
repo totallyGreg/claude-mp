@@ -183,7 +183,7 @@ class OmniFocusTest(WatchCase):
         db = self.root / "db"
         db.mkdir()
         w = self.watch(omnifocus=True)
-        done, tagged, roles = [], [], {"reviewTag": "Your Review 👀"}
+        done, tagged, roles = [], [], {"reviewTag": "My Approval ✅"}
         task = lambda i, *tags: {"id": i, "name": "T " + i, "tags": list(tags)}
 
         def ofo(argv, timeout=60):
@@ -202,10 +202,10 @@ class OmniFocusTest(WatchCase):
                 w.check_omnifocus()
             return [(json.loads(l)["kind"], json.loads(l)["detail"]) for l in out.getvalue().splitlines()], run.call_count
 
-        done.append(task("old", "Your Review 👀"))
+        done.append(task("old", "My Approval ✅"))
         self.assertEqual(check(1), ([], 3), "the first look is the baseline")
         self.assertEqual(check(1), ([], 0), "no change, no ofo call")
-        done += [task("a", "Your Review 👀"), task("b", "AI Agent 🤖")]
+        done += [task("a", "My Approval ✅"), task("b", "AI Agent 🤖")]
         tagged.append(task("f", "Feedback🔊"))
         self.assertEqual(check(2)[0], [("review_done", "[T a](omnifocus:///task/a)"),
                                        ("feedback", "[T f](omnifocus:///task/f)")])

@@ -511,7 +511,7 @@
           "dueDate": null,
           "flagged": false,
           "tags": [
-            "Your Review 👀"
+            "My Approval ✅"
           ]
         },
         {
@@ -533,7 +533,7 @@
           "dueDate": null,
           "flagged": false,
           "tags": [
-            "Your Review 👀"
+            "My Approval ✅"
           ]
         }
       ]
@@ -572,6 +572,13 @@
           "project": null
         }
       ]
+    },
+    "system-map --roles": {
+      "feedbackTag": "Feedback🔊",
+      "agentTag": "AI Agent 🤖",
+      "reviewTag": "My Approval ✅",
+      "actionTag": "My Action 👤",
+      "waitingTag": "Waiting on ⏱"
     }
   },
   "shortcuts": {

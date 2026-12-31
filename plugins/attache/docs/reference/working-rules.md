@@ -17,43 +17,51 @@ the fix behind one approval. The agent keeps one line for each; the detail is he
 One place per name, so a later patch is one line.
 
 ```
-Feedback tag: @feedback (the System Map's feedbackTag; today Feedback🔊)
+Feedback tag: @feedback (the System Map's feedbackTag)
 Stale after: 14 days
 Triage past: 15 open tasks, or more than 5 ungrouped tasks gained
 Memory index budget: 100 lines
 ```
 
-Tags are named by role in `ofo` commands (`@feedback`, `@agent`, `@review`, `@waiting`): the System Map
+Tags are named by role in `ofo` commands (`@feedback`, `@agent`, `@review`, `@action`, `@waiting`): the System Map
 maps each role to the tag's ID, so renaming a tag changes nothing. The live tag tree (`ofo tags`) and the
 Tagsonomy define the tags. If a role is unset, `ofo` says so: set it with
 `ofo system-map --set feedbackTag=<tag>` after the user confirms which tag.
 
+## The human comes first
+
+OmniFocus is the user's tool for getting a handle on everything they are aware of and need to manage. Watching and steering agents
+is something we add to it, with `ofo`; it must never make OmniFocus harder for the person (the user, 2026-12-31). Test each design with:
+
+1. **Does the user only do what they would do anyway?** Complete, drop, drag, flag, write a note, on any device. No step after
+   completing: a completed task has left their view.
+2. **Is what an agent owes them an open task they can see?** Never a tag, marker or note on a finished task, or a list kept elsewhere.
+3. **Does OmniFocus already do it?** A perspective for a list, a sequential group for "then", a review date for "look at this again".
+4. **Does it still work when the shortcut isn't used?** A button or a Shortcut may save a click; nothing may depend on it.
+
 ## 1. Approve-to-apply
 
-A `Your Review 👀` task that proposes a change Attache can make reads as **approve-to-apply**. The user
+A `@review` task that proposes a change Attache can make reads as **approve-to-apply**. The user
 should never do work Attache can do.
 
 - **A small choice or one-step chore is asked in chat**, not filed. A task is for a bulk change, a lasting
   decision, or anything that must outlive the session.
 - **One known problem over many items** becomes one review task, not one task per item.
 - **Complete it** = approved: Attache applies the change, in bulk, and says what changed.
-- **Feedback** = the user writes what to change in the task's `Feedback:` section. Attache revises the
-  proposal and asks again; it does not apply a half-approved change.
+- **Complete it with text under `Feedback:`** = yes, with those changes: Attache applies it their way. It asks again, with a
+  revised approval, only when the changes are unclear, are a question, or make the job much bigger.
+- **Text under Feedback on an approval still open** = not answered yet. Session start quotes it and asks whether they are finished.
 - **Drop it** = wrong direction. Attache stops, applies nothing and keeps the reason (the user may write
   it in the note) in the Improve line.
 - The task records the conversation (what was proposed, what was asked, what was applied), so the user or
   another agent can pick it up later.
-- A paired `AI Agent 🤖` **apply** task follows each review task, after it in the same sequential
-  group. It does the work when the review is completed.
+- **The approval and its `Apply: …` task (`@agent`) are one sequential group** that completes with its last action. Completing
+  the approval unblocks the apply task, so the yes becomes a visible open task until the work is done; then the group closes
+  itself. To say no, drop the group. Dropping only the approval **also unblocks the apply task** (tested in OmniFocus 2026-12-31),
+  so an agent always reads how the approval ended before it applies anything.
 
-Working-record template for these tasks: `Response:` says "Complete = apply this change to N items;
-write changes under Feedback; drop = stop." Add a heading after it:
-
-```
-Response: Complete to apply <the change> to <N items>. Write changes under Feedback. Drop to stop.
-
-Feedback:
-```
+The note opens with the decision block (`note-template.md` § Approvals). Completing means yes, and
+Attache does the rest, a merge included. `ofo` refuses `@review` without the block.
 
 Every link in a task note is written `[Name](url)`, never a bare URL.
 
