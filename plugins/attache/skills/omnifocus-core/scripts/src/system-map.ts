@@ -1,12 +1,12 @@
 /**
  * system-map.ts — tag roles in the Attache System Map.
  *
- * Published code names a role (@feedback, @agent, @review, @waiting); each user's System Map
+ * Published code names a role (@feedback, @agent, @review, @action, @waiting); each user's System Map
  * (conventions.<role>Tag) holds the ID of their tag. Pure functions: the CLI does the OmniFocus calls.
  */
 
 /** Role → the conventions key that holds the tag ID. */
-export const ROLE_KEYS = ['feedbackTag', 'agentTag', 'reviewTag', 'waitingTag'] as const;
+export const ROLE_KEYS = ['feedbackTag', 'agentTag', 'reviewTag', 'actionTag', 'waitingTag'] as const;
 export type RoleKey = typeof ROLE_KEYS[number];
 
 type Conventions = Record<string, unknown>;

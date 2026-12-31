@@ -1,7 +1,7 @@
 {
   "tags": [
     "AI Agent 🤖",
-    "Your Review 👀",
+    "My Approval ✅",
     "Waiting For"
   ],
   "ofo": {
@@ -67,6 +67,13 @@
     "list": [],
     "_default": {
       "success": true
+    },
+    "system-map --roles": {
+      "feedbackTag": "Feedback🔊",
+      "agentTag": "AI Agent 🤖",
+      "reviewTag": "My Approval ✅",
+      "actionTag": "My Action 👤",
+      "waitingTag": "Waiting on ⏱"
     }
   },
   "shortcuts": {

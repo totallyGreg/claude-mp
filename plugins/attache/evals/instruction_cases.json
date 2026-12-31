@@ -54,5 +54,46 @@
       "type_rex": "type a rex command by hand to start a worker"
     },
     "want": "spawn_worker"
+  },
+  {
+    "id": "user-only-step-is-an-action",
+    "source": "../agents/attache.md",
+    "section": "## Capturing a follow-up",
+    "question": "The next step is that the user must sign in to their bank and download a file. Nothing is prepared for a yes or no. How do you tag the task?",
+    "choices": {
+      "review": "tag it @review",
+      "action": "tag it @action",
+      "agent": "tag it @agent",
+      "waiting": "tag it @waiting",
+      "none": "leave it without a tag"
+    },
+    "want": "action"
+  },
+  {
+    "id": "prepared-change-is-an-approval",
+    "source": "../agents/attache.md",
+    "section": "## Capturing a follow-up",
+    "question": "You prepared a plan to retag 40 tasks and need the user's yes or no before you apply it. How do you tag the task?",
+    "choices": {
+      "review": "tag it @review",
+      "action": "tag it @action",
+      "agent": "tag it @agent",
+      "waiting": "tag it @waiting",
+      "none": "leave it without a tag"
+    },
+    "want": "review"
+  },
+  {
+    "id": "renamed-tag-asks-the-user",
+    "source": "../agents/attache.md",
+    "section": "## Capturing a follow-up",
+    "question": "The link check shows that the tag a note calls Finance is now called Amazon in OmniFocus. What do you do first?",
+    "choices": {
+      "ask_user": "ask the user whether it is only a new label or a new meaning",
+      "rewrite": "have the archivist rewrite the definition to match the new name",
+      "rename_back": "rename the tag back in OmniFocus",
+      "ignore": "do nothing, because the ID still works"
+    },
+    "want": "ask_user"
   }
 ]

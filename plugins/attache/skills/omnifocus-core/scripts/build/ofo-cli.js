@@ -13,6 +13,7 @@ import { basename, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } from './completed-filter.js';
 import { flaggedProjects } from './flagged-projects.js';
+import { checkTagLinks, liveTagNames } from './tag-links.js';
 import { takeShapeFlags, shapeResult, helpFor, doneWhen, nextTask } from './shape.js';
 import { canonical, sinceWord } from './verbs.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript, buildSyncScript, syncWhenFree, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
@@ -660,7 +661,7 @@ function cmdUpdate(args) {
     }
     // --add-tag/--remove-tag: the tag action does it (as `ofo tag` did); alone, that is the whole update.
     if (addTags.length > 0 || removeTags.length > 0) {
-        const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags });
+        const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags, ...(argObj.note !== undefined ? { note: argObj.note } : {}) });
         if (Object.keys(argObj).length === 1) {
             emit(tagged);
             return;
@@ -1154,8 +1155,32 @@ function cmdCompletedToday(args) {
         }));
     }
 }
-function cmdTags() {
-    runAction('ofo-tags', {});
+function cmdTags(args) {
+    if (args.length === 0) {
+        runAction('ofo-tags', {});
+        return;
+    }
+    const at = args[1];
+    if (args[0] !== '--check-links' || !at || args.length > 2)
+        die('Usage: ofo tags [--check-links <file.md|folder>]');
+    const raw = runActionCapture('ofo-tags', {});
+    let tree;
+    try {
+        tree = JSON.parse(raw);
+    }
+    catch {
+        die('Unreadable answer from OmniFocus: ' + raw.slice(0, 200));
+    }
+    if (!tree.success) {
+        emit(raw);
+        process.exit(1);
+    }
+    try {
+        emit({ ...checkTagLinks(at, liveTagNames(tree)) });
+    }
+    catch (e) {
+        die(e instanceof Error ? e.message : String(e));
+    }
 }
 function cmdDump(args) {
     const payload = {};
@@ -1558,6 +1583,8 @@ Commands:
                                     Active tasks with similar names (word overlap), for duplicates
   list <filter>                     List tasks by filter
   tags                              List all tags as JSON hierarchy
+  tags --check-links <file|folder>  Compare the text of omnifocus:///tag/ links in markdown with the live tag names (reads only):
+                                    renamed (the ID is live under another name) and missing (no such tag)
   list tagged <tag> [--active-only] [--limit N]   Tasks carrying a tag, grouped by project with progress (uncapped)
   perspectives                      Custom perspective names
   perspective show <name> [--id ID] [--limit N]   A custom perspective's items (evaluates its filter rules)
@@ -1656,7 +1683,7 @@ Commands:
                                            --drift-check (returns {stale, reasons, ageDays}),
                                            --validate (check against schema v1 required fields),
                                            --set <key>=<tag id, link or name> (repeatable; stores the tag's ID; --refresh keeps it).
-                                    Tag roles: feedbackTag, agentTag, reviewTag, waitingTag. Any tag argument takes @feedback,
+                                    Tag roles: feedbackTag, agentTag, reviewTag, actionTag, waitingTag. Any tag argument takes @feedback,
                                     @agent, @review or @waiting: ofo swaps in the tag ID the System Map holds for the role.
                                     A role the map lacks is an error naming the --set command that fixes it.
                                     Env: ATTACHE_MAP_MAX_AGE_DAYS (default 30) — drift-check age threshold.
@@ -1995,7 +2022,7 @@ function cmdSystemMap(args) {
             `Discovery mode:    ${map.discoveryMode ?? '?'} (depth: ${map.discoveryDepth ?? map.discoveryMode ?? '?'})`,
             `Duration model:    ${map.durationModel ?? '?'}`,
             '',
-            'Tag roles (use @feedback, @agent, @review, @waiting; set with: ofo system-map --set <key>=<tag>):',
+            'Tag roles (use @feedback, @agent, @review, @action, @waiting; set with: ofo system-map --set <key>=<tag>):',
             ...ROLE_KEYS.map(k => {
                 const v = map.conventions?.[k];
                 const name = readData.roleNames?.[k];
@@ -2860,7 +2887,7 @@ else
             cmdTag(commandArgs);
             break;
         case 'tags':
-            cmdTags();
+            cmdTags(commandArgs);
             break;
         case 'tagged':
             cmdTagged(commandArgs);

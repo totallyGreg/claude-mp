@@ -17,20 +17,20 @@ the fix behind one approval. The agent keeps one line for each; the detail is he
 One place per name, so a later patch is one line.
 
 ```
-Feedback tag: @feedback (the System Map's feedbackTag; today Feedback🔊)
+Feedback tag: @feedback (the System Map's feedbackTag)
 Stale after: 14 days
 Triage past: 15 open tasks, or more than 5 ungrouped tasks gained
 Memory index budget: 100 lines
 ```
 
-Tags are named by role in `ofo` commands (`@feedback`, `@agent`, `@review`, `@waiting`): the System Map
+Tags are named by role in `ofo` commands (`@feedback`, `@agent`, `@review`, `@action`, `@waiting`): the System Map
 maps each role to the tag's ID, so renaming a tag changes nothing. The live tag tree (`ofo tags`) and the
 Tagsonomy define the tags. If a role is unset, `ofo` says so: set it with
 `ofo system-map --set feedbackTag=<tag>` after the user confirms which tag.
 
 ## 1. Approve-to-apply
 
-A `Your Review 👀` task that proposes a change Attache can make reads as **approve-to-apply**. The user
+A `@review` task that proposes a change Attache can make reads as **approve-to-apply**. The user
 should never do work Attache can do.
 
 - **A small choice or one-step chore is asked in chat**, not filed. A task is for a bulk change, a lasting
@@ -43,17 +43,11 @@ should never do work Attache can do.
   it in the note) in the Improve line.
 - The task records the conversation (what was proposed, what was asked, what was applied), so the user or
   another agent can pick it up later.
-- A paired `AI Agent 🤖` **apply** task follows each review task, after it in the same sequential
+- A paired `@agent` **apply** task follows each review task, after it in the same sequential
   group. It does the work when the review is completed.
 
-Working-record template for these tasks: `Response:` says "Complete = apply this change to N items;
-write changes under Feedback; drop = stop." Add a heading after it:
-
-```
-Response: Complete to apply <the change> to <N items>. Write changes under Feedback. Drop to stop.
-
-Feedback:
-```
+The note opens with the decision block (`note-template.md` § Approvals). Completing always means yes, and
+Attache does the rest, a merge included. `ofo` refuses `@review` without the block.
 
 Every link in a task note is written `[Name](url)`, never a bare URL.
 

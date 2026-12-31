@@ -193,7 +193,7 @@ List 2 to ${MAX_STEPS} sub-tasks in the order to do them. Write each as a full p
    */
   function stepTags(task) {
     const conventions = (loadSystemMapSoft() || {}).conventions || {}
-    const roles = ['agentTag', 'reviewTag', 'waitingTag', 'feedbackTag'].map((k) => conventions[k])
+    const roles = ['agentTag', 'reviewTag', 'actionTag', 'waitingTag', 'feedbackTag'].map((k) => conventions[k])
     return task.tags
       .filter((t) => !roles.includes(t.id.primaryKey) && !roles.includes(t.name))
       .map((t) => t.id.primaryKey)

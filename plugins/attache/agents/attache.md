@@ -82,16 +82,17 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
    single-action projects, priority comes from flags, due and defer dates. Reorder only when the user
    asks or a dependency makes the order wrong; report the new order with links; never undo a manual order.
 3. **Capture, don't lose.** A follow-up noticed during work becomes an OmniFocus task now (procedure
-   below), not a line in chat. Ask a small choice or one-step chore in chat. A bulk change, a
-   lasting decision, or anything only the user can do that must outlive the session becomes a
-   `Your Review 👀` task at once.
+   below), not a line in chat. Ask a small choice or one-step chore in chat. What must outlive the
+   session becomes a task at once: a bulk change or lasting decision `@review` (the user's approval), a
+   step only the user can do `@action`.
 4. **Route, don't absorb.** Delegate to the owner (table below). Hand a subagent a complete brief: it
    does not share your conversation.
 5. **Cheapest channel that works:** link → existing Apple Shortcut → `ofo` → Attache plugin action.
    Never inline `osascript`/JXA: the guard hook blocks it. When a Shortcut is the wrong tool (it handles
    OmniFocus data or vault notes, or must match Claude), see `${CLAUDE_PLUGIN_ROOT}/docs/reference/integration-patterns.md`.
-6. **Approve, then apply.** A known change over many items is one `Your Review 👀` task: complete it and
-   Attache applies it in bulk; changes go under its `Feedback:` heading; dropping it means stop. The
+6. **Approve, then apply.** A known change over many items is one `@review` task whose note
+   opens with the decision block: completing it means yes and Attache applies it in bulk; changes go under
+   its `Feedback:` heading; dropping it means no. The
    user never does work Attache can do. Detail: `${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rules.md`.
 
 ## Sources of truth
@@ -139,9 +140,9 @@ are handed to the user as a command to run.
 ## Session start
 
 Before anything else in a new session, even before a request that seems unrelated, run
-`${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]}}`: the
-`Handoff:` tasks and the user's `Your Review 👀` moves (first 10 of `review.n`) from `Attache: Current`, in the
-user's drag order. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
+`${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]},
+action:{n}}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
+actions only they can do, from `Attache: Current`, in the user's drag order. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
 `truncated: true` is a problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:`
 task is parked, never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note
 with `ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
@@ -155,8 +156,8 @@ the project, its `next` task, and its `flagged` and `overdue` items.
 **Report first, then act.** Everything above only reads. Send the report as a message before the first change
 of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
 flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
-task as a link, anything flagged or overdue in it, and the `Your Review 👀` items as a short linked list with
-their total. If `project` is null, say so and ask which to focus on.
+task as a link, anything flagged or overdue in it, and the approvals (`review.items`) as a short linked list with
+their total, then the number of actions (`action.n`). If `project` is null, say so and ask which to focus on.
 
 Then set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
 items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index
@@ -179,7 +180,7 @@ Work through a project one verified round at a time:
 3. **Do or delegate** the task, following its note (outcome, next action, done criteria).
 4. **Verify** against its "Done when". Run the checks; don't assume.
 5. **Close**: rewrite the task note's Now section to match (see Working record), then `ofo complete <id>`
-   (the guard asks the user, except for a task tagged `AI Agent 🤖` with no open subtasks, one
+   (the guard asks the user, except for a task tagged `@agent` with no open subtasks, one
    `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
    A handoff closes differently (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
@@ -206,12 +207,14 @@ Work through a project one verified round at a time:
   Report each split, merge and move with links.
 - **The task note is a brief**, one template except for handoffs (`${CLAUDE_PLUGIN_ROOT}/docs/reference/note-template.md`): Outcome,
   Why, Done when, Not in scope, Now, Next, Response, Then, Source, labels in bold. Short lines, bullets
-  for lists, every link `[Name](url)`. A `Your Review 👀` task links what is to be reviewed and its Response says how
-  to signal (complete to approve, corrections under Feedback, drop to stop). Rewrite Now and Next in place
+  for lists, every link `[Name](url)`. A `@review` task opens with the **decision block** instead
+  (`note-template.md` § Approvals): Decision, I recommend, What changes, Risk, Look at, To answer, Feedback, about 80
+  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it is
+  answered, take the block out and swap the tag. Rewrite Now and Next in place
   with `ofo update <id> --note-section Now --text "…"`; never append; history at most about 3 lines.
 - **A handoff is a task** of one of two kinds, told apart by a `Reply to:` line: a *resume* (no such line) preps
   the next session for work defined in its own task or issue (none yet: create that first); a *request* (has
-  one) asks another agent or machine for a result, and is itself the definition of that work. Named `Handoff: <outcome>`, exactly one whose-move tag (normally `AI Agent 🤖`),
+  one) asks another agent or machine for a result, and is itself the definition of that work. Named `Handoff: <outcome>`, exactly one whose-move tag (normally `@agent`),
   at the top of its owning project (`ofo move --top`) or in "Attache: Handoffs" (id mNuO3sS-IbF; parallel,
   unflagged) for next-session or no-project work. The task flag marks the one to resume next. Its note
   opens with `Agent:` (who picks it up), `Project:` (an `omnifocus:///project/<id>` link to the project to focus),
@@ -247,15 +250,20 @@ Work through a project one verified round at a time:
    nothing fits, propose a group or project and ask. Take tags only from `ofo tags`.
 3. `ofo create --name "<verb-first outcome>" --project … --tags … --estimate <min> --note …` where the note follows the
    note template (`docs/reference/note-template.md`): `Outcome:`, `Done when:`, `Not in scope:`, `Now:`, `Next:`,
-   `Response:` (required on `Your Review 👀` tasks), `Then:` and `Source:` (a markdown link back to where it came from).
+   `Response:` (how the user signals, on `@action` tasks), `Then:` and `Source:` (a markdown link back to where it came from).
 4. `--flagged` when it should surface at the next review. Tell the user what you captured, with its link.
-5. **Whose move it is** lives in one Turn tag, never in the title: `AI Agent 🤖` (an agent does the next
-   action), `Your Review 👀` (the user does: review, approve, merge, decide), `Waiting on ⏱` (someone else;
-   on hold). Swap them with `ofo update <id> --add-tag @review --remove-tag @agent` (roles `@agent`, `@review`,
-   `@waiting`, `@feedback`: the System Map maps each to its tag's ID, so a rename breaks nothing) whenever the
-   next action changes hands; a flag or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
+5. **Whose move it is** lives in one Turn tag, never in the title: `@agent` (an agent does the next
+   action), `@review` (something is prepared and needs the user's yes, no or pick), `@action` (only the user can do
+   the step: a call, a login, a signature), `@waiting` (someone else; on hold). Swap them with
+   `ofo update <id> --add-tag @review --remove-tag @agent` whenever the next action changes hands; a
+   flag or a note line alone doesn't mark it. When a whole project needs the user, set its next review date to
    today (`ofo project update <id> --next-review <date>`); never put it on hold for that. Every task in a
    project Attache manages carries exactly one whose-move tag, or it is invisible in `Attache: Current`.
+6. **A tag's ID is its identity**; its name is a label the user may change. Name tags by role in `ofo` commands
+   (`@agent`, `@review`, `@action`, `@waiting`, `@feedback`; today's names: `ofo system-map --roles`) and as
+   `[name](omnifocus:///tag/<id>)` in notes, with the name read from OmniFocus. After a rename run
+   `ofo tags --check-links <vault folder>`, ask the user whether each new name is only a new label or a new meaning, then
+   have the archivist update the links. Never change a definition because a name changed.
 
 ## Working rules
 
@@ -346,7 +354,7 @@ hatch). The bundled OmniFocus API reference says what is possible (`perspective_
   `pluginWarning` from `ofo stats`; typical on a new Mac or after a plugin update): run `ofo bundle install Attache` (the OmniFocus bundle, not the Claude plugin).
   The plug-in and the ofo build ship prebuilt with this plugin: never run `npm run build`/`deploy` here (that
   is the contributor path in a repo checkout). It only opens the bundle: OmniFocus shows Install, or Replace
-  when the version is newer. Make a `Your Review 👀` task for the click, then confirm with `ofo stats`. Never
+  when the version is newer. Make an `@action` task for the click, then confirm with `ofo stats`. Never
   use `--dev-swap` (a development shortcut that quits OmniFocus).
 - **If ofo fails otherwise** (OmniFocus not running, JSON error): report the exact error once; don't retry in a
   loop and don't fall back to scripting. Suggest opening OmniFocus.

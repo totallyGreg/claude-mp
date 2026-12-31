@@ -50,6 +50,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Changes |
 |---------|---------|
+| 13.28.0 | **Approvals you can answer at a glance, and tags known by their ID** (Attache bundle 2.67.0; click Replace once per Mac). **Approvals:** a `@review` note opens with a decision block (Decision, I recommend, What changes, Risk, Look at, To answer, Feedback); completing it always means yes, and `ofo` refuses the tag when the block is missing, incomplete or over 120 words (`docs/reference/note-template.md` § Approvals). **New role `@action`:** a step only the user can do; set it once with `ofo system-map --set actionTag=<tag>`. **Tags by ID:** the agent and docs name roles, not tag names, and `ofo tags --check-links <file or folder>` lists note links whose text no longer matches the live tag. **Fixed:** `scripts/handoffs` looked for review items by the old tag name and listed none after a rename; it now uses the role, fails loudly without one, and counts the user's actions. `ofo perspective show` ignored nested rule groups (`aggregateRules`), so it listed items the perspective hides. |
 | 13.27.0 | **Attache knows how work is grouped on screen, and `ofo` syncs once per set of changes.** New `docs/reference/lensing.md`: views, places and gates, a Rex session as a context that may span repos, when to suggest gathering, parking or renaming, and never rearranging uninvited. New `ofo sync` runs OmniFocus's own sync and waits for the result. `ofo` no longer calls `document.save()` after each write (13.26.0): since then OmniFocus had warned that another application changed its file. The cause is likely, not proven. No new OmniFocus bundle. |
 | 13.26.0 | **OmniFocus changes are seen sooner.** `ofo` now saves each change to disk at once, which also requests a sync; before, OmniFocus could hold it in memory for over a minute (one live write: reported after 6 s, was 94 s). A failed save shows as `saveError`. Not with `OFO_TRANSPORT=url`. `agent-watch --omnifocus` finds the review and feedback tags by role, so renaming a tag no longer silences it, and it reports `source_lost` when a role is missing. No new OmniFocus bundle. |
 | 13.25.1 | Four on-device cases (`evals/instruction_cases.json`) for the worker-watcher instructions, run with foundry's `fm_eval.py`. 4 of 4 pass, against 1 of 4 with the 13.24.0 text. No change to the agent. |
@@ -118,7 +119,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
-| 1.4.0 | 2026-12-28 | - | Attache bundle 2.65.1: Clarify Tasks rebuilt around the shared work-item fields; ofoCore gains `noteFields` +v1.4.1 | 100 | 90 | 100 | 100 | 100 | 98 |
+| 1.4.0 | 2026-12-31 | - | Attache bundle 2.65.1: Clarify Tasks rebuilt around the shared work-item fields; ofoCore gains `noteFields` +v1.4.1 +v1.4.2 | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.3.0 | 2026-12-28 | - | Attache bundle 2.64.1: Clarify Tasks can suggest steps; new `selectionEdits` library saves half-typed text before three actions read the selection; ofoCore gains `completeAndWait` and `projectFromTemplate` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-12-24 | [#319](https://github.com/totallyGreg/claude-mp/issues/319) | Attache bundle 2.63.5: ofoCore gains the friction labels, dump `sequential` and project notes, and tag lookup by ID, link or name (unknown tags fail). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.1.0 | 2026-12-23 | [#300](https://github.com/totallyGreg/claude-mp/issues/300) | Attache bundle 2.63.1: ofoCore gains the #300 verbs; action scripts name the new ofo commands. First metrics row for this skill. | 100 | 90 | 100 | 100 | 100 | 98 |
@@ -179,6 +180,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 11.18.0 | 2026-12-31 | - | `ofo` refuses the approval tag without a decision block; `@action` role; `ofo tags --check-links`; `perspective show` applies nested rule groups | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.17.0 | 2026-12-31 | - | `ofo sync` runs one sync for a set of changes and reports the result; writes no longer call `document.save()` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.16.0 | 2026-12-30 | - | `ofo` saves each successful change to disk at once; a failed save is reported as `saveError` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.15.0 | 2026-12-29 | [#329](https://github.com/totallyGreg/claude-mp/issues/329) | Lists and counts cover every remaining task; `create` placement flags with the resulting order; self-completing groups; project status counts; `project create` asks for `--folder` or `--root` | 100 | 90 | 100 | 100 | 100 | 98 |

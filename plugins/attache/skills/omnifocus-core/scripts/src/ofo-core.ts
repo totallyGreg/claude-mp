@@ -32,6 +32,8 @@ declare const baseStyle: Style;
 interface NoteRun { text: string; bold?: boolean; link?: string }
 
 const NOTE_LABELS = ['Outcome', 'Why', 'Done when', 'Not in scope', 'Now', 'Next', 'Response', 'Feedback', 'Then', 'Source', 'Reply to', 'Tracker', 'Log', 'History',
+  // The decision block that opens an approval (see approvalProblem)
+  'Decision', 'I recommend', 'What changes', 'Risk', 'Look at', 'To answer',
   // Older names, still read in existing notes (see LABEL_NOW)
   'State', 'Next action', 'Verify',
   // Friction reports (foundry:wtf) use these sections; listing them makes them bold and section-addressable.
@@ -170,6 +172,47 @@ function noteFields(note: string | null | undefined): { [label: string]: string 
     if (open) out[open] = ((out[open] || '') + '\n' + (m ? line.slice(m[0].length) : line)).trim();
   });
   return out;
+}
+
+/** What an approval's decision block must answer, in order. 'Look at' is optional. */
+const APPROVAL_LABELS = ['Decision', 'I recommend', 'What changes', 'Risk', 'To answer'];
+const APPROVAL_MAX_WORDS = 120;
+
+/** Why a note cannot be handed over for approval, or null: it opens with a short, complete decision block. Pure. */
+function approvalProblem(note: string | null | undefined): string | null {
+  const text = (note || '').replace(/\*\*/g, '').trim();
+  const fields = noteFields(text);
+  const missing = APPROVAL_LABELS.filter(function(l) { return !fields[l]; });
+  if (fields['Feedback'] === undefined) missing.push('Feedback');
+  if (missing.length > 0) return 'missing ' + missing.map(function(l) { return l + ':'; }).join(', ');
+  if (!/^Decision:/.test(text)) return 'Decision: must be the first line';
+  const block = text.split(/^Feedback:/m)[0]!;
+  const words = block.replace(NOTE_URL_RE, function(_m, name) { return name || 'link'; }).split(/\s+/).filter(Boolean).length;
+  return words > APPROVAL_MAX_WORDS ? 'the block above Feedback: has ' + words + ' words (at most ' + APPROVAL_MAX_WORDS + ')' : null;
+}
+
+/** The ID of the user's approval tag (the System Map's reviewTag); null when there is no map or no role. */
+function approvalTagId(): string | null {
+  try {
+    const map = (flattenedTasks as unknown as { byName(name: string): Task | null }).byName('Attache System Map');
+    return JSON.parse(map!.note).conventions.reviewTag || null;
+  } catch (_) { return null; }
+}
+
+/** An error when `adding` holds the approval tag and `note` has no usable decision block. */
+function approvalError(adding: Tag[], note: string | null | undefined): string | null {
+  if (adding.length === 0) return null;
+  const id = approvalTagId();
+  const tag = adding.filter(function(t) { return t.id.primaryKey === id; })[0];
+  if (!tag) return null;
+  const problem = approvalProblem(note);
+  return problem ? tag.name + ' needs a decision block at the top of the note: ' + problem +
+    '. Layout: docs/reference/note-template.md § Approvals. If nothing needs approving, use @action. Nothing was changed.' : null;
+}
+
+/** The tags of `tags` that the task does not carry yet. */
+function newTags(t: Task, tags: Tag[]): Tag[] {
+  return tags.filter(function(tag) { return !t.tags.some(function(x) { return x.id.primaryKey === tag.id.primaryKey; }); });
 }
 
 /**
@@ -626,6 +669,8 @@ function createTask(args: OfoArgs): OfoResult {
   const placed = !!(args.before || args.after || args.top || args.bottom);
   const resolvedTags = resolveTags((args.tags as string[] | undefined) || []);
   if (resolvedTags.error) return { success: false, error: resolvedTags.error };
+  const notReady = approvalError(resolvedTags.tags, args.note as string | undefined);
+  if (notReady) return { success: false, error: notReady };
   const t = new Task(args.name as string, place.location);
   let noteWarning: string | null = null;
   if (args.note) noteWarning = applyNote(t, args.note as string, false, args.plainNote === true);
@@ -731,6 +776,13 @@ function updateTask(args: OfoArgs): OfoResult {
   if (args.completeWithLastAction !== undefined && t.children.length === 0) {
     return { success: false, error: '--complete-with-last-action is for a task with children; this one has no children' };
   }
+  // Tags first: an unknown tag or an unready approval changes nothing.
+  const newSet = args.tags !== undefined ? resolveTags(args.tags as string[]) : null;
+  if (newSet && newSet.error) return { success: false, error: newSet.error };
+  if (newSet) {
+    const notReady = approvalError(newTags(t, newSet.tags), args.note !== undefined ? args.note as string : t.note);
+    if (notReady) return { success: false, error: notReady };
+  }
   let sectionResult: { error?: string; created?: boolean } | null = null;
   if (args.noteSection !== undefined) {
     if (args.noteText === undefined) return { success: false, error: '--note-section needs --text' };
@@ -776,11 +828,9 @@ function updateTask(args: OfoArgs): OfoResult {
       moveTasks([t], r.project!.task.ending);
     }
   }
-  if (args.tags !== undefined) {
-    const resolved = resolveTags(args.tags as string[]);
-    if (resolved.error) return { success: false, error: resolved.error };
+  if (newSet) {
     t.clearTags();
-    resolved.tags.forEach(function(tag: Tag) { t.addTag(tag); });
+    newSet.tags.forEach(function(tag: Tag) { t.addTag(tag); });
   }
   let updatePlannedDate: string | null = null;
   try { updatePlannedDate = t.plannedDate ? t.plannedDate.toISOString() : null; } catch (_) {}
@@ -975,12 +1025,14 @@ function taskHasTagRef(t: Task, ref: string): boolean {
  * never silently drop fidelity).
  */
 function evalTaskRule(t: Task, rule: any, unsupported: string[]): boolean | null {
-  // Nested aggregation group: { rules: [...], aggregation|aggregateType }
-  if (rule && Array.isArray(rule.rules)) {
+  // Nested aggregation group: { aggregateRules, aggregateType } as OmniFocus stores it, or { rules, aggregation }
+  const nested = rule && (rule.aggregateRules || rule.rules);
+  if (Array.isArray(nested)) {
     const agg = normAggregation(rule.aggregation !== undefined ? rule.aggregation : rule.aggregateType);
-    return evalTaskRules(t, rule.rules, agg, unsupported);
+    return evalTaskRules(t, nested, agg, unsupported);
   }
   if (!rule || typeof rule !== 'object') return null;
+  if (rule.disabledRule !== undefined || rule.comment !== undefined) return null; // switched off, or a remark
 
   const now = new Date();
   const todayStart = startOfToday();
@@ -1053,6 +1105,7 @@ function evalTaskRule(t: Task, rule: any, unsupported: string[]): boolean | null
           matched = !!proj && effectiveStatus(proj) === Project.Status.Active &&
             !proj.flattenedTasks.some(isActionable);
         } else if (s === 'active') matched = !!proj && effectiveStatus(proj) === Project.Status.Active;
+        else if (s === 'remaining') matched = !!proj && (effectiveStatus(proj) === Project.Status.Active || effectiveStatus(proj) === Project.Status.OnHold);
         else if (s === 'onhold') matched = !!proj && effectiveStatus(proj) === Project.Status.OnHold;
         else if (s === 'dropped') matched = !!proj && effectiveStatus(proj) === Project.Status.Dropped;
         else if (s === 'completed' || s === 'done') matched = !!proj && effectiveStatus(proj) === Project.Status.Done;
@@ -1216,6 +1269,8 @@ function tagTask(args: OfoArgs): OfoResult {
   if (toRemove.error) return { success: false, error: toRemove.error };
   const toAdd = resolveTags(addNames);
   if (toAdd.error) return { success: false, error: toAdd.error };
+  const notReady = approvalError(newTags(t, toAdd.tags), args.note !== undefined ? args.note as string : t.note);
+  if (notReady) return { success: false, error: notReady };
 
   // Remove first (idempotent), then add
   toRemove.tags.forEach(function(tag: Tag) { t.removeTag(tag); });

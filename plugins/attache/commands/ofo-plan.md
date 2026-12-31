@@ -1,12 +1,12 @@
 ---
-description: Publish a plan to OmniFocus as a project with phased action groups tagged AI Agent 🤖
+description: Publish a plan to OmniFocus as a project with phased action groups marked as an agent's move
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/*), Bash(osascript:*), Bash(gh issue create:*), Bash(gh issue view:*), Bash(mkdir:*), Bash(cat:*), Read, Write, AskUserQuestion
 ---
 
 <!--
 /ofo:plan - Publish a plan document to OmniFocus and/or GitHub Issues.
 Reads a plan markdown file, extracts phases and tasks, creates an OmniFocus
-project with action groups tagged AI Agent 🤖 (Turn → AI Agent 🤖: an agent's move).
+project with action groups tagged with the `@agent` role's tag (an agent's move).
 -->
 
 ## Step 1: Find the Plan
@@ -43,7 +43,7 @@ Build a JSON structure:
 {
   "project": "<title from frontmatter>",
   "note": "Plan: <plan-file-path>\nPublished: <today's date>",
-  "tags": ["AI Agent 🤖"],
+  "tags": ["<agentTag from `ofo system-map --roles`>"],
   "sequential": false,
   "groups": [
     {
