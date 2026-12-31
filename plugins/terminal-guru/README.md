@@ -125,6 +125,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 2.9.0 | 2026-12-31 | - | A Rex session is a context across repos, not a repo; tab and naming rules follow | 100 | 80 | 80 | 100 | 100 | 90 |
 | 2.9.0 | 2026-12-24 | - | References refreshed to mise 2026.12.16: new task keys (`tags`, `skip_if`, `lock`, `retry`), `mise run --affected`/`--report-file`, `tasks set/rm/history`, `include`, override files, `[[env]]`, trust, bootstrap settings; corrected stale claims (template inheritance, run flags, task settings, `[bootstrap.macos]`). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.7.0 | 2026-08-06 | - | **Compact-listing readability warning** for `description`. SKILL.md Authoring Conventions bullet now warns that long descriptions wrap/overlap in the compact `mise tasks` listing and shell completions — over-applying the density rule produced a real `cut -c1-94` workaround. New guidance: lead with a ≤72-char summary that stands alone in the compact listing; push arg-level detail to `#USAGE help=` and the task body; reserve full what/requires/produces/when for `mise tasks --extended`. `mise_task_patterns.md` description-property row updated to note the compact-listing constraint. | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.6.0 | 2026-07-23 | - | Four additions from comparison with terrylica `cc-skills` mise-tasks skill (`terrylica/cc-skills`). To `mise_use_case_patterns.md`: **release pipeline ordering** (build-before-publish DAG discipline — "manual step after X" is not enforcement; hidden guard-task pattern for selective re-run), **implicit tool dependencies** (tools whose flags silently need helpers, e.g. `maturin --zig` → `cargo-zigbuild`; declare all in `[tools]`), **monorepo affected detection** (mise has no native affected detection — git-diff fallback task with its transitive-dependency limitation flagged, plus a graduate-to Pants/Bazel/Turborepo scale table). To `mise_config_guide.md` + SKILL.md §5: **prefer runtime-native watch** (`bun --watch`/`node --watch`/`uvicorn --reload`, 0 overhead) over `mise watch`/`watchexec`. New Authoring Convention: **rich task `description`s** for agent discoverability via `mise tasks ls`. Skillsmith receipt-verified 98/100 (`--verify` exit 0; score corrected from an earlier 97 after fixing the skillsmith frontmatter-inflation bug — see foundry). | 100 | 90 | 100 | 100 | 100 | 98 |
@@ -142,6 +143,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 | Version | Changes |
 |---------|---------|
+| 5.31.0 | environment-composition 2.9.0: a Rex session is a context (one project or related ones, across repos), not a repo; tabs hold what must be seen together; when to rename. |
 | 5.30.1 | signals-monitoring 1.1.1 and environment-composition 2.8.3: descriptions send "run this when a file is saved" requests to signals-monitoring and folder automation to environment-composition. 28 trigger queries, run with foundry's `fm_eval.py`: 27 pass, against 20 with the descriptions before 1.1.0; the known miss is "when notes.md is modified, regenerate the HTML". |
 | 5.28.0 | **New skill editor-dev 1.0.0**: neovim as a scripted editor for agents (`nvim-rename.lua` LSP rename across files, `ts-sub.lua` treesitter-scoped substitution, verification because `nvim --headless` exits 0 on failure) and how to change the user's LazyVim config. The agent routes renames and nvim config to it. environment-composition 2.8.1: eval receipt refreshed after the `-s` and `nvim -R` review-pane lines (score unchanged, 90). |
 | 5.27.0 | environment-composition 2.8.0: `rex_composition.md` opens with the shared Rex words (session, tab, pane), `role:topic` pane labels, who names the session, and tested layout recipes; Rex as a shared review surface (`mdd` review panes, live diff pane, reading panes, `rex open`, `-S HOST`); handoff pointer now Attache's `/handoff`. zsh-dev 3.3.0: `zsh_agent_pitfalls.md`. mise-tooling 2.8.1: points to it. mise-tooling 2.9.0: references brought up to mise 2026.12.16, stale flags, settings and keys corrected. The terminal-guru profile is now valid YAML front matter (template adds terminal, rex multiplexer, editor, dotfile_manager and rex layout preferences); /workflow-discover validates it before writing. |
@@ -181,7 +183,7 @@ mise (jdx/mise) configuration, task automation, and environment management:
 
 ### Current Metrics
 
-**Score: 90/100** (Good) — 2026-12-30
+**Score: 90/100** (Good) — 2026-12-31
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|

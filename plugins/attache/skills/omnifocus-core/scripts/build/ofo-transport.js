@@ -12,15 +12,8 @@ const OSASCRIPT_TIMEOUT_MS = 15_000;
 export function transportName(env = process.env) {
     return env.OFO_TRANSPORT === 'url' ? 'url' : 'applescript';
 }
-/**
- * JS evaluated inside OmniFocus: the stub's dispatch with args embedded as a JSON literal; returns the JSON string.
- * `save`: a successful change is written to disk at once, which also requests a sync. Otherwise OmniFocus keeps it in
- * memory for a minute or more, unseen by agent-watch and other devices. A failed save is reported as `saveError`:
- * the change itself did land. The URL channel can't do this, because its stub never changes.
- */
-export function buildDispatchScript(pluginId, argJson, save = false) {
-    const saveJs = (v) => save
-        ? `if (${v} && ${v}.success) { try { document.save(); } catch (e) { ${v}.saveError = String(e); } }\n      ` : '';
+/** JS evaluated inside OmniFocus: the stub's dispatch with args embedded as a JSON literal; returns the JSON string. */
+export function buildDispatchScript(pluginId, argJson) {
     return `(function () {
   var args = ${JSON.stringify(JSON.parse(argJson))};
   try {
@@ -28,13 +21,35 @@ export function buildDispatchScript(pluginId, argJson, save = false) {
     if (!p) return JSON.stringify({ success: false, error: "Attache plugin not installed. Run: ofo bundle install Attache" });
     var r = p.library("ofoCore").dispatch(args);
     if (r && typeof r.then === "function") {
-      return r.then(function (x) { ${saveJs('x')}return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });
+      return r.then(function (x) { return JSON.stringify(x); }, function (e) { return JSON.stringify({ success: false, error: String(e) }); });
     }
-    ${saveJs('r')}return JSON.stringify(r);
+    return JSON.stringify(r);
   } catch (e) {
     return JSON.stringify({ success: false, error: e.toString() });
   }
 })()`;
+}
+/**
+ * One sync for a whole set of changes: `DatabaseDocument.sync()` resolves once the sync is done, or gives the error.
+ * Not `document.save()` after each write: that is the generic file save, and since it was added (13.26.0) OmniFocus
+ * has warned that "another application" changed its file.
+ */
+export function buildSyncScript() {
+    return `(function () {
+  var t = Date.now();
+  return document.sync().then(
+    function (ok) { return JSON.stringify({ success: ok === true, synced: ok === true, ms: Date.now() - t }); },
+    function (e) { return JSON.stringify({ success: false, error: "Sync failed: " + String(e) }); });
+})()`;
+}
+/** Run a sync; while OmniFocus is already syncing, wait and run it again, since that sync may have started before the last change. */
+export function syncWhenFree(run, wait, tries = 10) {
+    let out = run();
+    for (let i = 1; i < tries && /already in progress/i.test(out); i++) {
+        wait();
+        out = run();
+    }
+    return out;
 }
 /** Wrap a script that writes `Pasteboard.general.string = …` so the value is returned instead. */
 export function buildInlineScript(body) {

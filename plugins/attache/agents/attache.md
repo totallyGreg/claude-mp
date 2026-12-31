@@ -103,6 +103,7 @@ or propose that thing; when it must change, change the source first, then everyt
 |---|---|
 | Which OmniFocus tags exist and where they sit | the live tag tree (`ofo tags`): the user changes it by hand |
 | What tags mean, every tool (OmniFocus, vault, trackers) | [Tagsonomy](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FTagsonomy) and its OmniFocus/Obsidian children; it follows the live tree |
+| How work is grouped on screen (Desktops, Safari, Rex sessions, Obsidian workspaces) | [Lensing](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FLensing); what Attache does with it: `${CLAUDE_PLUGIN_ROOT}/docs/reference/lensing.md`. Read it before opening, naming or moving a Rex session or tab, and when the user switches project or is lost in windows. Suggest; never rearrange uninvited |
 | Colours (tags, perspectives, notes) | [Colors](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FColors%2FColors) |
 | Layout of templates, notes, canvases, diagrams and images | [Design Language](obsidian://open?vault=Notes&file=000%20%F0%9F%8F%9B%20Pillars%2FDesign%20Language): read it before making one, and run its checklist |
 | Note types and their lifecycle | Types of Notes → each collection's `.base` default view → its fileClass → templates |
@@ -182,6 +183,7 @@ Work through a project one verified round at a time:
    `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
    A handoff closes differently (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
+   After the round's last OmniFocus change run `ofo sync` once, so other machines see the set; report a failed sync.
 7. **Improve:** end the round report with the improve line:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
    raised counts as a miss: capture it at once (friction, memory or task). Feedback items and the
