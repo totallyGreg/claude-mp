@@ -7,6 +7,9 @@ Chief of Staff agent — personal productivity orchestrator that routes to task 
 ### Agent: attache
 Routes between omnifocus-core (queries/task CRUD), asana-workspace-manager (corporate tasks), omnifocus-generator (OmniFocus plugins), attache-analyst (system learning), gtd-coach (methodology), and sibling agents (archivist, terminal-guru) based on user intent. Invoke via `subagent_type="attache:attache"` — not the Skill tool.
 
+### Agent: omnifocus-builder
+Designs, builds and tests changes to `ofo`, the plug-in and perspective rules on a branch, after checking what OmniFocus already does. Attache briefs it; it reads live OmniFocus but never changes it.
+
 ### Skill: enrich-tool
 `/attache:enrich-tool <note>` or `--queue` completes a freshly clipped tool note in the Notes vault: GitHub facts from a deterministic script (`tool_facts`), kind and category from on-device Foundation Models (`tool_classify`, blank when unavailable), then a Fit assessment against the Toolshed and Active Workflows. It proposes `recommended_status` (never Use), never writes `status`, and writes only through `vault-write apply --role curator` after `note_edit check` passes the frontmatter allowlist. Clip and `gh` text are treated as data.
 

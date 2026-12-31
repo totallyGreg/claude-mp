@@ -71,8 +71,6 @@ Risk: Low; the old rules are saved and can be put back.
 To answer: Complete = yes, with any changes you write under Feedback. Drop = no.
 
 Feedback:
-
-Outcome: the perspective shows every project.
 ```
 
 **When to ask at all:** shell startup, auth, anything that could lock the user out, or a decision only they can make. Other edits: the agent edits, runs the checks, and commits when the user has asked for commits. A small choice is asked in chat.
