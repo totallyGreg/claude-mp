@@ -42,6 +42,15 @@ export function buildSyncScript() {
     function (e) { return JSON.stringify({ success: false, error: "Sync failed: " + String(e) }); });
 })()`;
 }
+/** Run a sync; while OmniFocus is already syncing, wait and run it again, since that sync may have started before the last change. */
+export function syncWhenFree(run, wait, tries = 10) {
+    let out = run();
+    for (let i = 1; i < tries && /already in progress/i.test(out); i++) {
+        wait();
+        out = run();
+    }
+    return out;
+}
 /** Wrap a script that writes `Pasteboard.general.string = …` so the value is returned instead. */
 export function buildInlineScript(body) {
     return `(function () {

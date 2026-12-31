@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDispatchScript, buildSyncScript, buildAppleScript, buildInlineScript, transportName, explainAppleScriptError } from '../build/ofo-transport.js';
+import { buildDispatchScript, buildSyncScript, syncWhenFree, buildAppleScript, buildInlineScript, transportName, explainAppleScriptError } from '../build/ofo-transport.js';
 
 const ID = 'com.totallytools.omnifocus.attache';
 
@@ -52,6 +52,20 @@ test('sync waits for the result and reports a failure', async () => {
   assert.equal(ok.success, true);
   assert.equal(ok.synced, true);
   assert.deepEqual(await run(() => Promise.reject(new Error('offline'))), { success: false, error: 'Sync failed: Error: offline' });
+});
+
+test('sync waits for one already in progress, runs again, and gives up in the end', () => {
+  const busy = '{"success":false,"error":"Sync failed: Error: Cannot synchronize. A synchronization is already in progress."}';
+  let waits = 0;
+  const wait = () => { waits++; };
+  const answers = [busy, busy, '{"success":true}'];
+  assert.equal(syncWhenFree(() => answers.shift(), wait), '{"success":true}');
+  assert.equal(waits, 2);
+  waits = 0;
+  assert.equal(syncWhenFree(() => busy, wait, 3), busy);
+  assert.equal(waits, 2);
+  assert.equal(syncWhenFree(() => '{"success":false,"error":"offline"}', wait), '{"success":false,"error":"offline"}');
+  assert.equal(waits, 2);
 });
 
 test('AppleScript wrapper escapes backslashes and quotes, does not activate', () => {

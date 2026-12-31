@@ -17,7 +17,7 @@ import { excludeRoutine, DEFAULT_EXCLUDE_TAG, tagNames, missingTagWarnings } fro
 import { flaggedProjects } from './flagged-projects.js';
 import { takeShapeFlags, shapeResult, helpFor, doneWhen, nextTask, type Shape } from './shape.js';
 import { canonical, sinceWord } from './verbs.js';
-import { transport, transportName, buildDispatchScript, buildInlineScript, buildSyncScript, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
+import { transport, transportName, buildDispatchScript, buildInlineScript, buildSyncScript, syncWhenFree, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { BUNDLE_NAME, pluginDirCandidates, installedCopies, attacheCopies, ofoCoreCopies, readCopy, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv, type InstalledCopy } from './plugin-install.js';
 import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
@@ -188,7 +188,8 @@ function cmdSync(args: string[]): void {
   if (args.length > 0) die('Usage: ofo sync');
   if (transportName() === 'url') die('ofo sync needs the AppleScript channel; unset OFO_TRANSPORT.');
   try {
-    emit(transport({ urlScript: '', returnScript: buildSyncScript(), timeoutMs: TIMEOUT_MS ?? 60_000 }));
+    const run = (): string => transport({ urlScript: '', returnScript: buildSyncScript(), timeoutMs: TIMEOUT_MS ?? 60_000 });
+    emit(syncWhenFree(run, () => { execFileSync('sleep', ['3']); }));
   } catch (e) { die(e instanceof Error ? e.message : String(e)); }
 }
 
