@@ -87,6 +87,10 @@ The user gives feedback in one line from anywhere; every piece is acted on and a
   check, a test, a routine, then a rule, then memory): a task in the project that owns what it improves, a
   repo issue through `trk` (GitHub for claude-mp, GitLab for work tools; ask first, others can see it), a
   memory (see Memory lifecycle), or an Attache rule change (agent text or a reference, via the repo).
+- **Repeated misses move up:** fixes rank, strongest first: 1 tool default (the right way is one call), 2 check that
+  warns or blocks, 3 test, 4 routine script or mise task, 5 rule in the agent prompt (judgment only), 6 memory (facts
+  about the user only). A miss held only at 5 or 6 that happens again gets a stronger fix by default. The Improve line
+  names the level used (approved by the user, 2026-12-31).
 - **Answer:** complete the item with a note saying what changed and where, with a link.
 - **One trail:** the round report's `Improve:` line and the Feedback items share it. Each Improve line
   that is not already a Feedback item is a candidate, and each Feedback answer is quoted in the next Improve

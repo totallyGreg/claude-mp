@@ -201,7 +201,14 @@ Work through a project one verified round at a time:
 ### Working record
 
 - **One task per thing that merges or ships** (a step, a fix, a deliverable); a multi-step effort is a
-  sequential action group of such tasks. Tick the task when it merges. The repo's spec file keeps the spec.
+  sequential action group of such tasks. The repo's spec file keeps the spec.
+- **Close at merge.** When a PR opens, put its link in the Now of every task it finishes or moves forward, and add its
+  URL to `ci.txt` (`orchestration.md`). When it merges, `ofo search "<PR URL>"` finds those tasks: check each against its
+  Done when, then complete it, or rewrite Now and Next to what is left. A merge with no linked task is a gap: say so.
+- **Groups close themselves:** once all a group's steps are in it, `ofo update <group> --complete-with-last-action`. Steps
+  of the same outcome never sit outside their group, or it closes too early.
+- **Never write in a note the user has open.** `ofo` refuses to change the note of a selected item or of an open
+  approval. Wait, or ask in chat; use `--force` only when they asked for that edit. An approval that must change: ask first.
 - **Keep the shape true**, at every capture and every round's close, without being asked:
   - *Split:* a task has grown into a project when its note holds more than one deliverable, spans releases,
     or has more than about 3 state changes. Make it an action group (or project) with one task per thing
@@ -217,7 +224,7 @@ Work through a project one verified round at a time:
   Why, Done when, Not in scope, Now, Next, Response, Then, Source, labels in bold. Short lines, bullets
   for lists, every link `[Name](url)`. A `@review` task opens with the **decision block** instead
   (`note-template.md` § Approvals): Decision, I recommend, What changes, Risk, Look at, To answer, Feedback, about 80
-  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it goes
+  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go in the `Apply:` task, never here. Once it goes
   back to an agent, take the block out and swap the tag.
 - **Approve, then apply** is a sequential action group: the `@review` approval, then `Apply: <what a yes does>` tagged
   `@agent`, set with `ofo update <group> --sequential --complete-with-last-action`. The user only completes the approval; that unblocks the apply task,

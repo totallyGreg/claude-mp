@@ -47,7 +47,7 @@ A `@review` task asks for a yes, a no or a pick. Its note opens with the **decis
 - **Completing means yes, with the changes written under Feedback.** Attache does the rest, a merge included, and asks again only when the changes are unclear or make it a much bigger job. Dropping the approval or its group means no; leaving it open or deferring it means not now. Never ask the user to do the thing and then complete the task: that is an `@action` task.
 - **No recommendation yet?** Then it isn't ready: keep it `@agent` until there is one.
 - **Plain words.** Say what the user will notice, not which files changed.
-- The sections above (Outcome, Done when, Now, …) go below Feedback, as Attache's notes.
+- **Nothing goes below Feedback.** The block is the whole note. Background, history and the agent's own sections (Outcome, Done when, Now, …) go in the `Apply:` task's note.
 - **When it goes back to an agent**, take the block out and swap the tag.
 - **An approval never stands alone.** It is the first task of a sequential group; the second is `Apply: <what a yes does>`, tagged `@agent` (`working-rules.md` § 1):
   ```

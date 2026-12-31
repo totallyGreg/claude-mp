@@ -8,7 +8,8 @@ agent-watch [--omnifocus] [--agents-dir D] [--no-notify] [--for SECONDS]
     rex         blocked, idle, error, exited, closed   `rex events` on the lead's session
     files       report, and the worker's own signals   D/<name>/report.txt, D/<name>/signals.jsonl
     ci          checks_passed, checks_failed, review,  GitHub PR URLs, one per line, in D/ci.txt
-                merged, closed                         (a merged or closed PR's line is removed)
+                merged, closed                         (a merged or closed PR's line is removed); merged also
+                                                       lists the open OmniFocus tasks whose note links the PR
     omnifocus   review_done, feedback                  --omnifocus: ofo, only after the database changed
 
     blocked: a permission, question, login or folder-trust prompt. idle: a turn ended with no new report.
@@ -27,6 +28,7 @@ import glob
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -291,7 +293,7 @@ class Watch:
                     self.emit(name, kind, (detail + " " + url).strip())
             self.seen["ci:" + url] = now
             if pr["state"] != "OPEN":
-                self.emit(name, pr["state"].lower(), url)
+                self.emit(name, pr["state"].lower(), url + (self.tasks_linking(url) if pr["state"] == "MERGED" else ""))
                 self.seen.pop("ci:" + url, None)
                 with open(path) as f:
                     keep = [l for l in f if l.strip() != url]
@@ -299,6 +301,16 @@ class Watch:
                     f.writelines(keep)
             elif not running:
                 self.ci_due[url] = time.time() + CI_SETTLED
+
+    def tasks_linking(self, url):
+        """The open tasks whose note links this PR: each is checked against its Done when, then closed or rewritten."""
+        found = run_json([os.environ.get("ATTACHE_OFO", OFO), "search", url])
+        if found is None:
+            return " (could not ask OmniFocus which tasks link it)"
+        this = re.compile(re.escape(url) + r"(?!\d)", re.I)  # /pull/34 is not /pull/348
+        links = ["[{}](omnifocus:///task/{})".format(t["name"], t["id"])
+                 for t in found.get("tasks", []) if this.search(t.get("note") or "")]
+        return "; check and close: " + ", ".join(links) if links else "; no open task links it"
 
     # omnifocus
 
