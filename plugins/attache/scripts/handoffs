@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # handoffs: filtered reads of "Attache: Current" for session start and the round. Read-only.
 #   handoffs                    {n, truncated, handoffs:[{id, name, flagged, project}], review:{n, items:[{id, name, project}]},
-#                               action:{n}}: the Handoff: tasks, what waits for the user's approval (first 10 of n), in the
-#                               user's order, and how many actions only the user can do (null: no @action role set). Tags by role (@review, @action).
+#                               action:{n}, approved:{n, items}}: the Handoff: tasks, what waits for the user's approval (first 10 of n), in the
+#                               user's order, the approvals they completed that still carry the tag, from the Completed
+#                               perspective (first 10; null: it could not be read), and how many actions only the user can do (null: no @action role set). Tags by role (@review, @action).
 #   handoffs next [project]     {truncated, project, next, flagged:[], overdue:[]}: the project's first item, and its flagged
 #                               and overdue ones; no project: the first flagged project in that order (null: none)
 # Prints one JSON line instead of the 70 KB perspective. Needs jq; never falls back to the
@@ -26,13 +27,18 @@ case "$mode" in
       roles="$("$ofo" system-map --roles)" || die "ofo system-map --roles failed"
       printf '%s' "$roles" | jq -e '.reviewTag | strings' >/dev/null 2>&1 \
         || die "the System Map has no live reviewTag; run: ofo system-map --set reviewTag=<tag>"
+      # Approvals the user completed; Attache takes the tag off once it has carried one out.
+      done="$("$ofo" perspective show "Completed" 2>/dev/null)" || done=""
+      approved="$(printf '%s' "$done" | jq -c --argjson roles "$roles" '[.items[] | select(any(.tags[]?; . == $roles.reviewTag)) | {id, name: .name[0:60], project}] | {n: length, items: .[:10]}' 2>/dev/null)" || true
+      [ -n "$approved" ] || approved='{"n":null}'
       filter="$brief"'
     [.items[] | select(.name | startswith("Handoff:"))] as $h
     | [.items[] | select(any(.tags[]?; . == $roles.reviewTag))] as $r
     | {n: ($h | length), truncated: (.truncated // false), handoffs: ($h | map(brief)),
        review: {n: ($r | length), items: ($r[:10] | map(brief | del(.flagged)))},
-       action: {n: (if $roles.actionTag then ([.items[] | select(any(.tags[]?; . == $roles.actionTag))] | length) else null end)}}'
-      jqargs=(--argjson roles "$roles") ;;
+       action: {n: (if $roles.actionTag then ([.items[] | select(any(.tags[]?; . == $roles.actionTag))] | length) else null end)},
+       approved: $approved}'
+      jqargs=(--argjson roles "$roles" --argjson approved "$approved") ;;
   next)
       if [ -n "${2:-}" ]; then projects="$(jq -cn --arg p "$2" '[$p]')"
       else projects="$("$ofo" projects flagged | jq -c '[(.projects? // .)[].name]')" || die "ofo projects flagged failed"; fi

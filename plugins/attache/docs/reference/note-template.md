@@ -48,7 +48,8 @@ A `@review` task asks for a yes, a no or a pick. Its note opens with the **decis
 - **No recommendation yet?** Then it isn't ready: keep it `@agent` until there is one.
 - **Plain words.** Say what the user will notice, not which files changed.
 - The sections above (Outcome, Done when, Now, …) go below Feedback, as Attache's notes.
-- **Once answered**, take the block out and swap the tag.
+- **When it goes back to an agent**, take the block out and swap the tag.
+- **After a yes**, Attache does it, verifies, writes the result in Now and takes the tag off. A completed task that still has the tag (in the `Completed` perspective) is a yes not carried out yet, so one given while no session was open is found at the next session start.
 
 ```
 Decision: Stop hiding Communicate and Self Maintenance tasks in Unified Projects View?

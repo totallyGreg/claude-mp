@@ -751,6 +751,11 @@
       "reviewTag": "My Approval ✅",
       "actionTag": "My Action 👤",
       "waitingTag": "Waiting on ⏱"
+    },
+    "perspective show Completed": {
+      "success": true,
+      "count": 0,
+      "items": []
     }
   },
   "shortcuts": {

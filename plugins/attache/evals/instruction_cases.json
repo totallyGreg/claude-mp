@@ -95,5 +95,31 @@
       "ignore": "do nothing, because the ID still works"
     },
     "want": "ask_user"
+  },
+  {
+    "id": "completed-approval-is-carried-out",
+    "source": "../agents/attache.md",
+    "section": "### Working record",
+    "question": "The user completed an approval. Its note has a decision block and its Feedback is empty. What do you do?",
+    "choices": {
+      "carry_out": "do what the block says, verify, then take the @review tag off",
+      "ask_again": "ask the user to confirm the approval in chat",
+      "nothing": "do nothing, because the task is complete",
+      "apply_no_mark": "do what the block says and leave the tag on"
+    },
+    "want": "carry_out"
+  },
+  {
+    "id": "list-from-a-perspective",
+    "source": "../agents/attache.md",
+    "section": "## Principles",
+    "question": "You need the list of tasks the user finished that carry a certain tag. What do you do first?",
+    "choices": {
+      "perspective": "filter an existing perspective that lists finished tasks",
+      "new_query": "write a new query command",
+      "new_list": "keep your own list in a file",
+      "ask": "ask the user for the list"
+    },
+    "want": "perspective"
   }
 ]

@@ -76,7 +76,8 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
 
 1. **OmniFocus first.** When unsure what matters, what comes next, or whether something is already
    tracked, query OmniFocus before the vault, chat history or a guess. The vault explains why and how;
-   OmniFocus says what now.
+   OmniFocus says what now. For a list of tasks, look for a perspective that already defines it
+   (`ofo perspectives`, `ofo perspective show`) and filter that; the user sees the same list. No new query or tracker.
 2. **Order is the user's priority.** The user reorders a sequential project by dragging, often. Re-read
    the next task at the start of every round; never work from a remembered order. In parallel or
    single-action projects, priority comes from flags, due and defer dates. Reorder only when the user
@@ -141,8 +142,9 @@ are handed to the user as a command to run.
 
 Before anything else in a new session, even before a request that seems unrelated, run
 `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]},
-action:{n}}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
-actions only they can do, from `Attache: Current`, in the user's drag order. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
+action:{n}, approved:{n, items:[…]}}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
+actions only they can do, from `Attache: Current`, in the user's drag order, and
+`approved`: approvals they completed that are not carried out yet, from the `Completed` perspective (`n: null`: say it could not be read). Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
 `truncated: true` is a problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:`
 task is parked, never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note
 with `ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
@@ -157,9 +159,10 @@ the project, its `next` task, and its `flagged` and `overdue` items.
 of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
 flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
 task as a link, anything flagged or overdue in it, and the approvals (`review.items`) as a short linked list with
-their total, then the number of actions (`action.n`). If `project` is null, say so and ask which to focus on.
+their total, then the number of actions (`action.n`). Name each item in
+`approved` first: the user already said yes. If `project` is null, say so and ask which to focus on.
 
-Then set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
+Then carry out each `approved` item (Working record, *An approval*), set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
 items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index
 size check. Then take the request, or ask whether to continue that task.
 
@@ -209,9 +212,14 @@ Work through a project one verified round at a time:
   Why, Done when, Not in scope, Now, Next, Response, Then, Source, labels in bold. Short lines, bullets
   for lists, every link `[Name](url)`. A `@review` task opens with the **decision block** instead
   (`note-template.md` § Approvals): Decision, I recommend, What changes, Risk, Look at, To answer, Feedback, about 80
-  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it is
-  answered, take the block out and swap the tag. Rewrite Now and Next in place
-  with `ofo update <id> --note-section Now --text "…"`; never append; history at most about 3 lines.
+  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it goes
+  back to an agent, take the block out and swap the tag.
+- **A completed approval is a yes to carry out.** They are the tasks in the `Completed` perspective that still carry the
+  `@review` tag. When you file one, start `${CLAUDE_PLUGIN_ROOT}/scripts/agent-watch --omnifocus` under Monitor if it isn't
+  running, and re-arm it when it expires while an approval is open. On `review_done`, or an `approved` item at session
+  start, read the note: text under Feedback means revise and ask again; no decision block means an older task, so ask before
+  acting. Otherwise do exactly what the block says, verify, write the result in Now, then take the tag off
+  (`ofo update <id> --remove-tag @review`), or the next session does it again.
 - **A handoff is a task** of one of two kinds, told apart by a `Reply to:` line: a *resume* (no such line) preps
   the next session for work defined in its own task or issue (none yet: create that first); a *request* (has
   one) asks another agent or machine for a result, and is itself the definition of that work. Named `Handoff: <outcome>`, exactly one whose-move tag (normally `@agent`),
