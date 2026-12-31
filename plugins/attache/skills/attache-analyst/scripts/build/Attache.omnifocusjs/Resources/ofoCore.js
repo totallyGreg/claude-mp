@@ -216,6 +216,38 @@ function approvalError(adding, note) {
     return problem ? tag.name + ' needs a decision block at the top of the note: ' + problem +
         '. Layout: docs/reference/note-template.md § Approvals. If nothing needs approving, use @action. Nothing was changed.' : null;
 }
+/** The IDs of the tasks and projects selected in any OmniFocus window (a project and its root task share one ID). */
+function selectedIds() {
+    const ids = [];
+    try {
+        document.windows.forEach(function (w) {
+            w.selection.databaseObjects.forEach(function (o) { ids.push(o.id.primaryKey); });
+        });
+    }
+    catch (_) { /* no window, or none readable: nothing is being edited here */ }
+    return ids;
+}
+/**
+ * An error when a note must not be rewritten now: the item is selected, so the user may be typing in it (replacing
+ * a note under the cursor lost their text and crashed OmniFocus 4.10.2 on 2026-12-31), or it is an open approval,
+ * whose note is the user's to answer in. staysApproval: false when the same command takes the approval tag off.
+ */
+function noteInUse(obj, force, staysApproval) {
+    if (force === true)
+        return null;
+    const end = ' Nothing was changed. If the user asked for this edit, add --force.';
+    if (selectedIds().indexOf(obj.id.primaryKey) >= 0) {
+        return "'" + obj.name + "' is selected in OmniFocus, so the user may be typing in it. Try again later." + end;
+    }
+    const review = approvalTagId();
+    if (staysApproval && review && !obj.completed && !obj.dropDate && obj.tags.some(function (x) { return x.id.primaryKey === review; })) {
+        return "'" + obj.name + "' is an open approval: its note belongs to the user until they answer." + end;
+    }
+    return null;
+}
+function writesNote(args) {
+    return args.note !== undefined || args.noteAppend !== undefined || args.noteSection !== undefined;
+}
 /** The tags of `tags` that the task does not carry yet. */
 function newTags(t, tags) {
     return tags.filter(function (tag) { return !t.tags.some(function (x) { return x.id.primaryKey === tag.id.primaryKey; }); });
@@ -834,6 +866,12 @@ function updateTask(args) {
         if (notReady)
             return { success: false, error: notReady };
     }
+    if (writesNote(args)) {
+        const review = approvalTagId();
+        const inUse = noteInUse(t, args.force, !newSet || newSet.tags.some(function (x) { return x.id.primaryKey === review; }));
+        if (inUse)
+            return { success: false, error: inUse };
+    }
     let sectionResult = null;
     if (args.noteSection !== undefined) {
         if (args.noteText === undefined)
@@ -1415,6 +1453,12 @@ function tagTask(args) {
     const notReady = approvalError(newTags(t, toAdd.tags), args.note !== undefined ? args.note : t.note);
     if (notReady)
         return { success: false, error: notReady };
+    if (args.writesNote === true) {
+        const review = approvalTagId();
+        const inUse = noteInUse(t, args.force, !toRemove.tags.some(function (x) { return x.id.primaryKey === review; }));
+        if (inUse)
+            return { success: false, error: inUse };
+    }
     // Remove first (idempotent), then add
     toRemove.tags.forEach(function (tag) { t.removeTag(tag); });
     toAdd.tags.forEach(function (tag) { t.addTag(tag); });
@@ -2348,6 +2392,11 @@ function updateProject(args) {
     const p = Project.byIdentifier(id);
     if (!p)
         return { success: false, error: 'Project not found: ' + id };
+    if (writesNote(args)) {
+        const inUse = noteInUse(p, args['force'], false);
+        if (inUse)
+            return { success: false, error: inUse };
+    }
     let sectionResult = null;
     if (args['noteSection'] !== undefined) {
         if (args['noteText'] === undefined)

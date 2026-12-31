@@ -70,6 +70,7 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | Change a project (status, folder, type, review, append to its note, complete with last action) | `ofo project update <id> …` (`--note-append TEXT`, `--complete-with-last-action` / `--no-complete-with-last-action`), `ofo project mark-reviewed <id>` |
 | Edit a task, append to its note, tags | `ofo update <id> --note-append …`, `ofo update <id> --add-tag/--remove-tag`, `--flagged`/`--unflag` |
 | Rewrite one section of a note (Now, Next) | `ofo update <id> --note-section Now --text "…" [--create]`, same on `ofo project update <id>`; only that section changes, links and bold elsewhere stay |
+| Change a note `ofo` refuses (item selected in OmniFocus, or an open approval) | wait, or ask the user; `--force` only when they asked for that edit |
 | Publish a plan as a project | `/ofo-plan [file]` |
 | Work through an AI Agent project | `/ofo-work [project]` |
 | Change Attache's focus | Don't re-point the perspective: it is fixed. Flag the new project and unflag the old: `ofo project update <id> --flagged` / `--unflag` (confirm with the user) |

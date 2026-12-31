@@ -461,6 +461,7 @@ function cmdUpdate(args: string[]): void {
       case '--note-section': argObj.noteSection = args[++i] || ''; break;
       case '--text':        argObj.noteText = args[++i] || ''; break;
       case '--create':      argObj.create = true; break;
+      case '--force':       argObj.force = true; break;
       case '--due': {
         const val = args[++i] || '';
         argObj.due = val === 'clear' ? null : val;
@@ -513,9 +514,12 @@ function cmdUpdate(args: string[]): void {
   }
   // --add-tag/--remove-tag: the tag action does it (as `ofo tag` did); alone, that is the whole update.
   if (addTags.length > 0 || removeTags.length > 0) {
-    const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags, ...(argObj.note !== undefined ? { note: argObj.note } : {}) });
+    const notes = argObj.note !== undefined || argObj.noteAppend !== undefined || argObj.noteSection !== undefined;
+    const tagged = runActionCapture('ofo-tag', { id, add: addTags, remove: removeTags, ...(argObj.note !== undefined ? { note: argObj.note } : {}),
+      ...(notes ? { writesNote: true, ...(argObj.force ? { force: true } : {}) } : {}) });
     if (Object.keys(argObj).length === 1) { emit(tagged); return; }
     try { if (!(JSON.parse(tagged) as { success?: boolean }).success) { emit(tagged); process.exit(1); } } catch { emit(tagged); process.exit(1); }
+    if (notes) argObj.force = true; // the tag call checked the note; it may just have made this an approval
   }
   runAction('ofo-update', argObj);
 }
@@ -1361,7 +1365,7 @@ Commands:
                                     Copy a template project: fills its « » names, uses its $FOLDER= line unless --folder or --root is given,
                                     and starts it active with a fresh review date. A missing name is an error that lists it;
                                     names used only in tasks may stay and come back as unfilled
-  project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
+  project update <id> [--name|--note|--note-append|--note-section NAME --text TEXT [--create]|--plain-note|--force|--status|--folder|--root|--create-missing|--due|--defer|--sequential|--parallel|--flagged|--unflag|
                     --single-actions|--not-single-actions|--review-every N <days|weeks|months|years>|--next-review YYYY-MM-DD]
                                     --next-review staggers reviews (set it after the interval)
                                     Status values: active | onHold | completed | dropped
@@ -1369,6 +1373,7 @@ Commands:
                                     --note-append adds to the project's note, keeping its rich text
                                     --note-section NAME --text TEXT rewrites only the NAME: section of the note in place (links and bold elsewhere stay);
                                     --create appends the section when the note has none
+                                    --force changes the note even though the project is selected in OmniFocus
                                     --root moves the project to top level; --create-missing auto-creates a missing --folder
   system-map [flags]                Inspect or refresh the Attache System Map (per D7.2 schema v1).
                                     Flags: --show (human summary), --json (raw JSON, default),
@@ -1438,6 +1443,8 @@ Update options:
   --plain-note              Write --note/--note-append as plain text
   --note-section NAME --text TEXT [--create]  Rewrite only the NAME: section (Now, Next, ...) of the note in place;
                             --create appends it when missing; errors if absent or repeated
+  --force                   Change the note even though the item is selected in OmniFocus or is an open approval.
+                            Only when the user asked for the edit; without it ofo refuses and changes nothing
   --estimate N              Set estimated minutes
   --planned-date YYYY-MM-DD|clear  Set or clear planned date
   --repeat RRULE|clear      Set or clear the repeat (e.g. FREQ=DAILY, FREQ=WEEKLY;INTERVAL=2)
@@ -1966,6 +1973,7 @@ function cmdProject(args: string[]): void {
         case '--note-section': payload['noteSection'] = args[++i] || ''; break;
         case '--text':       payload['noteText'] = args[++i] || ''; break;
         case '--create':     payload['create'] = true; break;
+        case '--force':      payload['force'] = true; break;
         case '--status':     payload['status'] = args[++i] || ''; break;
         case '--folder':     payload['folder'] = args[++i] || ''; break;
         case '--root':       payload['root'] = true; break;

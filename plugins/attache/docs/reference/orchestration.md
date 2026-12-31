@@ -96,11 +96,12 @@ and act only on these:
 | `idle` | the turn ended with no new report | read the pane once; send the next step |
 | `error`, `done`, `note` | the worker ran `spawn-worker signal` (`error` may also be Claude's own) | as the text says |
 | `exited`, `closed` | the pane ended before `spawn-worker close` | read the branch, resume once |
-| `checks_passed`, `checks_failed`, `review`, `merged`, `closed` | a GitHub PR listed in `ci.txt` | fix, or go on |
+| `checks_passed`, `checks_failed`, `review`, `merged`, `closed` | a GitHub PR listed in `ci.txt` | fix, or go on; on `merged`, check and close the tasks it names |
 | `review_done`, `feedback` | the user completed a `@review` task, or tagged one `@feedback` | read that task; for an approval, carry out its `Apply:` task |
 | `watching`, `source_lost` | what is and isn't heard | on `source_lost`, use the fallback below |
 
-- **Follow a PR:** add its URL as a line to `<agents folder>/ci.txt` when you open it. GitLab isn't covered yet.
+- **Follow a PR:** add its URL as a line to `<agents folder>/ci.txt` when you open it, and its link to the Now of each
+  task it finishes. `merged` then names those tasks: check each against its Done when and close it, or rewrite what is left. GitLab isn't covered yet.
 - **Re-arm when Monitor expires** (30 minutes at most) if something is still in flight: nothing is repeated, and what
   happened in between is reported. Nothing in flight: let it end.
 - **Reordering in OmniFocus sends nothing**: each round re-reads the order anyway.

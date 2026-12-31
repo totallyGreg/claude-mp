@@ -174,8 +174,23 @@ class CiTest(WatchCase):
         self.assertEqual(self.poll(w, statusCheckRollup=[good], reviewDecision="APPROVED"),
                          [("PR #7", "checks_passed", self.URL), ("PR #7", "review", "approved " + self.URL)])
         self.assertEqual(self.poll(w, state="MERGED", reviewDecision="APPROVED", statusCheckRollup=[good]),
-                         [("PR #7", "merged", self.URL)])
+                         [("PR #7", "merged", self.URL + "; no open task links it")])
         self.assertEqual(listed.read_text(), "")
+
+    def test_a_merge_names_the_open_tasks_that_link_the_pr(self):
+        def merged(tasks):
+            (self.root / "ci.txt").write_text(self.URL + "\n")
+            answers = {"gh": {"number": 7, "state": "MERGED"}, "ofo": tasks}
+            with mock.patch.dict(aw.os.environ, {"ATTACHE_OFO": "ofo"}), \
+                    mock.patch.object(aw, "run_json", side_effect=lambda cmd: answers[cmd[0]]):
+                return self.run_watch(self.watch())
+        task = lambda i, note: {"id": i, "name": "T " + i, "note": note}
+        self.assertEqual(
+            merged({"tasks": [task("a", "Now: [PR 7](" + self.URL + ")"), task("b", self.URL + "2"), task("c", None)]}),
+            [("PR #7", "merged", self.URL + "; check and close: [T a](omnifocus:///task/a)")])
+        self.assertEqual(merged({"tasks": []}), [("PR #7", "merged", self.URL + "; no open task links it")])
+        self.assertEqual(merged(None),
+                         [("PR #7", "merged", self.URL + " (could not ask OmniFocus which tasks link it)")])
 
 
 class OmniFocusTest(WatchCase):
