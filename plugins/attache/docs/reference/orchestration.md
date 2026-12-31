@@ -97,7 +97,7 @@ and act only on these:
 | `error`, `done`, `note` | the worker ran `spawn-worker signal` (`error` may also be Claude's own) | as the text says |
 | `exited`, `closed` | the pane ended before `spawn-worker close` | read the branch, resume once |
 | `checks_passed`, `checks_failed`, `review`, `merged`, `closed` | a GitHub PR listed in `ci.txt` | fix, or go on |
-| `review_done`, `feedback` | the user completed a `@review` task, or tagged one `@feedback` | read that task; carry out a completed approval, then take its tag off |
+| `review_done`, `feedback` | the user completed a `@review` task, or tagged one `@feedback` | read that task; for an approval, carry out its `Apply:` task |
 | `watching`, `source_lost` | what is and isn't heard | on `source_lost`, use the fallback below |
 
 - **Follow a PR:** add its URL as a line to `<agents folder>/ci.txt` when you open it. GitLab isn't covered yet.

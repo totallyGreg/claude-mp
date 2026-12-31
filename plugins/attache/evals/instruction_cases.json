@@ -97,17 +97,17 @@
     "want": "ask_user"
   },
   {
-    "id": "completed-approval-is-carried-out",
+    "id": "dropped-approval-is-a-no",
     "source": "../agents/attache.md",
     "section": "### Working record",
-    "question": "The user completed an approval. Its note has a decision block and its Feedback is empty. What do you do?",
+    "question": "An Apply: task is no longer blocked. You read its approval: the user dropped it. What do you do?",
     "choices": {
-      "carry_out": "do what the block says, verify, then take the @review tag off",
-      "ask_again": "ask the user to confirm the approval in chat",
-      "nothing": "do nothing, because the task is complete",
-      "apply_no_mark": "do what the block says and leave the tag on"
+      "drop_group": "apply nothing and drop the group",
+      "carry_out": "do what the approval says, then complete the apply task",
+      "ask_again": "file the same approval again",
+      "nothing": "leave the apply task open"
     },
-    "want": "carry_out"
+    "want": "drop_group"
   },
   {
     "id": "list-from-a-perspective",
@@ -121,5 +121,18 @@
       "ask": "ask the user for the list"
     },
     "want": "perspective"
+  },
+  {
+    "id": "nothing-after-completing",
+    "source": "../agents/attache.md",
+    "section": "## Principles",
+    "question": "You need to know when the user has finished a task. Which design do you choose?",
+    "choices": {
+      "complete": "the user completes the task as usual",
+      "swap_tag": "the user completes the task and then changes its tag",
+      "button": "the user must press a special button instead of completing",
+      "tell_chat": "the user completes the task and then tells you in chat"
+    },
+    "want": "complete"
   }
 ]

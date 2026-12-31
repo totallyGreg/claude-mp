@@ -49,7 +49,13 @@ A `@review` task asks for a yes, a no or a pick. Its note opens with the **decis
 - **Plain words.** Say what the user will notice, not which files changed.
 - The sections above (Outcome, Done when, Now, …) go below Feedback, as Attache's notes.
 - **When it goes back to an agent**, take the block out and swap the tag.
-- **After a yes**, Attache does it, verifies, writes the result in Now and takes the tag off. A completed task that still has the tag (in the `Completed` perspective) is a yes not carried out yet, so one given while no session was open is found at the next session start.
+- **An approval never stands alone.** It is the first task of a sequential group; the second is `Apply: <what a yes does>`, tagged `@agent` (`working-rules.md` § 1):
+  ```
+  ofo create --name "<outcome>" --project "<project>"                        # the group
+  ofo create --name "<what to decide>" --parent <group> --tags @review --note "<decision block>"
+  ofo create --name "Apply: <what a yes does>" --parent <group> --tags @agent
+  ofo update <group> --sequential --complete-with-last-action
+  ```
 
 ```
 Decision: Stop hiding Communicate and Self Maintenance tasks in Unified Projects View?

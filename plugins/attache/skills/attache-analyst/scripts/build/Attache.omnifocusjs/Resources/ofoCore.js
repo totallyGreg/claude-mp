@@ -1341,6 +1341,7 @@ function getPerspective(args) {
                 project: t.containingProject ? t.containingProject.name : null,
                 dueDate: t.dueDate ? t.dueDate.toISOString() : null,
                 flagged: t.flagged,
+                taskStatus: enumName(t.taskStatus),
                 tags: t.tags.map(function (tag) { return tag.name; })
             });
         });

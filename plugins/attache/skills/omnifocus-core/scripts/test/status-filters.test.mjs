@@ -89,6 +89,7 @@ test('perspective: nested groups as OmniFocus stores them are applied; disabled 
     { aggregateRules: [{ actionHasProjectWithStatus: 'remaining' }, { actionHasProjectWithStatus: 'completed' }], aggregateType: 'any' },
     { aggregateRules: [{ actionHasAnyOfTags: ['T'] }], aggregateType: 'none' }];
   const r = world({ tasks, rules }).dispatch({ action: 'ofo-perspective', name: 'p' });
-  assert.deepEqual(names(r.items ?? r.tasks), ['keep', 'held']);
-  assert.ok(!(r.unsupportedRules ?? r.unsupported ?? []).length, JSON.stringify(r));
+  assert.deepEqual(names(r.items), ['keep', 'held']);
+  assert.equal(r.items[0].taskStatus, 'Available');
+  assert.equal(r.unsupportedRules, undefined);
 });

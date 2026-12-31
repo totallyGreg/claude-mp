@@ -95,6 +95,10 @@ each OmniFocus request: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/references/
    opens with the decision block: completing it means yes and Attache applies it in bulk; changes go under
    its `Feedback:` heading; dropping it means no. The
    user never does work Attache can do. Detail: `${CLAUDE_PLUGIN_ROOT}/docs/reference/working-rules.md`.
+7. **OmniFocus is the user's tool first.** It is where they see and act on everything they are aware of; agents fit in.
+   They only ever use it normally: complete, drop, drag, flag, write a note, on any device. **Completing a task as usual is
+   enough**: design nothing that also needs a tag change, a special button or a message in chat (a button may be a shortcut). What an agent owes them is an
+   **open task they can see**, never a marker on a finished one.
 
 ## Sources of truth
 
@@ -142,9 +146,9 @@ are handed to the user as a command to run.
 
 Before anything else in a new session, even before a request that seems unrelated, run
 `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]},
-action:{n}, approved:{n, items:[…]}}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
+action:{n}, apply:[…]}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
 actions only they can do, from `Attache: Current`, in the user's drag order, and
-`approved`: approvals they completed that are not carried out yet, from the `Completed` perspective (`n: null`: say it could not be read). Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
+`apply`: `Apply:` tasks whose approval has been answered. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
 `truncated: true` is a problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:`
 task is parked, never acted on, only counted (`N parked handoffs` in the report). Read the chosen handoff's note
 with `ofo info <id>`: that is the one large read. If none is flagged, say so and go on.
@@ -159,10 +163,10 @@ the project, its `next` task, and its `flagged` and `overdue` items.
 of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
 flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
 task as a link, anything flagged or overdue in it, and the approvals (`review.items`) as a short linked list with
-their total, then the number of actions (`action.n`). Name each item in
-`approved` first: the user already said yes. If `project` is null, say so and ask which to focus on.
+their total, then the number of actions (`action.n`). Name each `apply` item
+first: the user has already answered it. If `project` is null, say so and ask which to focus on.
 
-Then carry out each `approved` item (Working record, *An approval*), set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
+Then carry out each `apply` item (Working record, *Approve, then apply*), set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
 items (the Feedback tag, `working-rules.md`) and fix and answer each; run the stale sweep and the memory-index
 size check. Then take the request, or ask whether to continue that task.
 
@@ -214,12 +218,13 @@ Work through a project one verified round at a time:
   (`note-template.md` § Approvals): Decision, I recommend, What changes, Risk, Look at, To answer, Feedback, about 80
   words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it goes
   back to an agent, take the block out and swap the tag.
-- **A completed approval is a yes to carry out.** They are the tasks in the `Completed` perspective that still carry the
-  `@review` tag. When you file one, start `${CLAUDE_PLUGIN_ROOT}/scripts/agent-watch --omnifocus` under Monitor if it isn't
-  running, and re-arm it when it expires while an approval is open. On `review_done`, or an `approved` item at session
-  start, read the note: text under Feedback means revise and ask again; no decision block means an older task, so ask before
-  acting. Otherwise do exactly what the block says, verify, write the result in Now, then take the tag off
-  (`ofo update <id> --remove-tag @review`), or the next session does it again.
+- **Approve, then apply** is a sequential action group: the `@review` approval, then `Apply: <what a yes does>` tagged
+  `@agent`, set with `ofo update <group> --sequential --complete-with-last-action`. The user only completes the approval; that unblocks the apply task,
+  which stays open and visible until the work is done. Before applying, read the approval (`ofo info`): completed
+  with an empty Feedback is a yes; Feedback text means put a revised approval before the apply task; **dropped is a no**,
+  although it unblocks the apply task too: drop the group. Do exactly what the block says, verify, write the result in the apply
+  task's Now, then complete it. While an approval is open, keep `${CLAUDE_PLUGIN_ROOT}/scripts/agent-watch --omnifocus`
+  running under Monitor, so an answer is heard at once.
 - **A handoff is a task** of one of two kinds, told apart by a `Reply to:` line: a *resume* (no such line) preps
   the next session for work defined in its own task or issue (none yet: create that first); a *request* (has
   one) asks another agent or machine for a result, and is itself the definition of that work. Named `Handoff: <outcome>`, exactly one whose-move tag (normally `@agent`),

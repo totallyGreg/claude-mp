@@ -1193,6 +1193,7 @@ function getPerspective(args: OfoArgs): OfoResult {
         project: t.containingProject ? t.containingProject.name : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
         flagged: t.flagged,
+        taskStatus: enumName(t.taskStatus),
         tags: t.tags.map(function(tag: Tag) { return tag.name; })
       });
     });

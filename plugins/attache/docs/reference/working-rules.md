@@ -28,6 +28,17 @@ maps each role to the tag's ID, so renaming a tag changes nothing. The live tag 
 Tagsonomy define the tags. If a role is unset, `ofo` says so: set it with
 `ofo system-map --set feedbackTag=<tag>` after the user confirms which tag.
 
+## The human comes first
+
+OmniFocus is the user's tool for getting a handle on everything they are aware of and need to manage. Watching and steering agents
+is something we add to it, with `ofo`; it must never make OmniFocus harder for the person (the user, 2026-12-31). Test each design with:
+
+1. **Does the user only do what they would do anyway?** Complete, drop, drag, flag, write a note, on any device. No step after
+   completing: a completed task has left their view.
+2. **Is what an agent owes them an open task they can see?** Never a tag, marker or note on a finished task, or a list kept elsewhere.
+3. **Does OmniFocus already do it?** A perspective for a list, a sequential group for "then", a review date for "look at this again".
+4. **Does it still work when the shortcut isn't used?** A button or a Shortcut may save a click; nothing may depend on it.
+
 ## 1. Approve-to-apply
 
 A `@review` task that proposes a change Attache can make reads as **approve-to-apply**. The user
@@ -43,8 +54,10 @@ should never do work Attache can do.
   it in the note) in the Improve line.
 - The task records the conversation (what was proposed, what was asked, what was applied), so the user or
   another agent can pick it up later.
-- A paired `@agent` **apply** task follows each review task, after it in the same sequential
-  group. It does the work when the review is completed.
+- **The approval and its `Apply: …` task (`@agent`) are one sequential group** that completes with its last action. Completing
+  the approval unblocks the apply task, so the yes becomes a visible open task until the work is done; then the group closes
+  itself. To say no, drop the group. Dropping only the approval **also unblocks the apply task** (tested in OmniFocus 2026-12-31),
+  so an agent always reads how the approval ended before it applies anything.
 
 The note opens with the decision block (`note-template.md` § Approvals). Completing always means yes, and
 Attache does the rest, a merge included. `ofo` refuses `@review` without the block.

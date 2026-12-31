@@ -16,15 +16,13 @@ FIXTURE = ROOT / "tests" / "fixtures" / "handoffs" / "perspective.json"
 ROLES = {"reviewTag": "My Approval ✅", "actionTag": "My Action 👤"}
 
 
-def run(*args, ofo_body=None, path=None, roles=ROLES, approved=None):
+def run(*args, ofo_body=None, path=None, roles=ROLES):
     """Run the helper with HANDOFFS_OFO pointing at a stub that prints the fixture."""
     with tempfile.TemporaryDirectory() as d:
         stub = Path(d, "ofo")
         body = ofo_body or f"#!/bin/sh\ncat '{FIXTURE}'\n"
         shebang, rest = body.split("\n", 1)
         answer = f"if [ \"$1\" = system-map ]; then echo '{json.dumps(roles, ensure_ascii=False)}'; exit 0; fi\n" if roles is not None else ""
-        done = json.dumps({"items": approved}, ensure_ascii=False) if approved is not None else "unreadable"
-        answer += f"if [ \"$3\" = Completed ]; then echo '{done}'; exit 0; fi\n"
         stub.write_text(f"{shebang}\n{answer}{rest}")
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
         env = {**os.environ, "HANDOFFS_OFO": str(stub)}
@@ -94,12 +92,11 @@ class HandoffsTests(unittest.TestCase):
         out = json.loads(run(ofo_body=show(items), roles={"reviewTag": "Yes please"}).stdout)
         self.assertIsNone(out["action"]["n"])
 
-    def test_completed_tasks_that_keep_the_approval_tag_are_a_yes_to_carry_out(self):
-        items = [{"id": f"y{i}", "name": "Paint it", "project": "P", "tags": ["My Approval ✅"]} for i in range(12)]
-        out = json.loads(run(approved=[{"id": "x", "name": "Other", "project": "P", "tags": ["Home"]}, *items]).stdout)["approved"]
-        self.assertEqual((out["n"], len(out["items"])), (12, 10))
-        self.assertEqual(out["items"][0], {"id": "y0", "name": "Paint it", "project": "P"})
-        self.assertEqual(json.loads(run().stdout)["approved"], {"n": None})
+    def test_apply_tasks_whose_approval_is_answered(self):
+        items = [{"id": i, "name": n, "project": "P", "flagged": False, "dueDate": None, "tags": [], "taskStatus": s}
+                 for i, n, s in (("a", "Apply: paint it", "Available"), ("b", "Apply: sell it", "Blocked"), ("c", "Paint", "Next"))]
+        out = json.loads(run(ofo_body=show(items)).stdout)
+        self.assertEqual(out["apply"], [{"id": "a", "name": "Apply: paint it", "project": "P"}])
 
     def test_no_review_role_is_an_error_not_an_empty_list(self):
         for roles in ({}, {"reviewTag": None}):
