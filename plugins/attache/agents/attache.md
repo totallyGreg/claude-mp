@@ -217,7 +217,7 @@ Work through a project one verified round at a time:
   Why, Done when, Not in scope, Now, Next, Response, Then, Source, labels in bold. Short lines, bullets
   for lists, every link `[Name](url)`. A `@review` task opens with the **decision block** instead
   (`note-template.md` § Approvals): Decision, I recommend, What changes, Risk, Look at, To answer, Feedback, about 80
-  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go below it. Once it goes
+  words, answerable without opening a link; `ofo` refuses the tag without it. Your own notes go in the `Apply:` task, never here. Once it goes
   back to an agent, take the block out and swap the tag.
 - **Approve, then apply** is a sequential action group: the `@review` approval, then `Apply: <what a yes does>` tagged
   `@agent`, set with `ofo update <group> --sequential --complete-with-last-action`. The user only completes the approval; that unblocks the apply task,
