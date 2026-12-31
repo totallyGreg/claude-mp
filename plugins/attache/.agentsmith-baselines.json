@@ -5,5 +5,12 @@
     "system_prompt_quality": 95,
     "coherence": 95,
     "last_evaluated": "2026-12-31"
+  },
+  "omnifocus-builder": {
+    "overall_score": 80,
+    "trigger_effectiveness": 85,
+    "system_prompt_quality": 92,
+    "coherence": 62,
+    "last_evaluated": "2026-12-31"
   }
 }
