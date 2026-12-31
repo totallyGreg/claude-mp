@@ -48,8 +48,9 @@ should never do work Attache can do.
   decision, or anything that must outlive the session.
 - **One known problem over many items** becomes one review task, not one task per item.
 - **Complete it** = approved: Attache applies the change, in bulk, and says what changed.
-- **Feedback** = the user writes what to change in the task's `Feedback:` section. Attache revises the
-  proposal and asks again; it does not apply a half-approved change.
+- **Complete it with text under `Feedback:`** = yes, with those changes: Attache applies it their way. It asks again, with a
+  revised approval, only when the changes are unclear, are a question, or make the job much bigger.
+- **Text under Feedback on an approval still open** = not answered yet. Session start quotes it and asks whether they are finished.
 - **Drop it** = wrong direction. Attache stops, applies nothing and keeps the reason (the user may write
   it in the note) in the Improve line.
 - The task records the conversation (what was proposed, what was asked, what was applied), so the user or
@@ -59,7 +60,7 @@ should never do work Attache can do.
   itself. To say no, drop the group. Dropping only the approval **also unblocks the apply task** (tested in OmniFocus 2026-12-31),
   so an agent always reads how the approval ended before it applies anything.
 
-The note opens with the decision block (`note-template.md` § Approvals). Completing always means yes, and
+The note opens with the decision block (`note-template.md` § Approvals). Completing means yes, and
 Attache does the rest, a merge included. `ofo` refuses `@review` without the block.
 
 Every link in a task note is written `[Name](url)`, never a bare URL.

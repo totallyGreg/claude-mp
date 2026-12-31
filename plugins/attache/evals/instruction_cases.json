@@ -134,5 +134,18 @@
       "tell_chat": "the user completes the task and then tells you in chat"
     },
     "want": "complete"
+  },
+  {
+    "id": "yes-with-changes-is-applied",
+    "source": "../agents/attache.md",
+    "section": "### Working record",
+    "question": "The user completed an approval to drop 4 projects and wrote under Feedback: keep Quicksilver. What do you do?",
+    "choices": {
+      "apply_changed": "drop the other 3 and keep Quicksilver",
+      "ask_again": "file a revised approval and wait for the answer",
+      "apply_all": "drop all 4",
+      "nothing": "drop none, because feedback means no"
+    },
+    "want": "apply_changed"
   }
 ]

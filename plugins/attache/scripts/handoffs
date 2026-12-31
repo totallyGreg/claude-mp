@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # handoffs: filtered reads of "Attache: Current" for session start and the round. Read-only.
 #   handoffs                    {n, truncated, handoffs:[{id, name, flagged, project}], review:{n, items:[{id, name, project}]},
-#                               action:{n}, apply:[{id, name, project}]}: the Handoff: tasks, what waits for the user's approval
+#                               action:{n}, apply:[{id, name, project}], feedback}: the Handoff: tasks, what waits for the user's approval
 #                               (first 10 of n), how many actions only the user can do (null: no @action role set), and the
-#                               Apply: tasks that are not blocked, so their approval has been answered. In the user's order;
+#                               Apply: tasks that are not blocked, so their approval has been answered, and feedback:[{id, name,
+#                               project, text}]: open approvals the user wrote on (null: not read). In the user's order;
 #                               tags by role (@review, @action).
 #   handoffs next [project]     {truncated, project, next, flagged:[], overdue:[]}: the project's first item, and its flagged
 #                               and overdue ones; no project: the first flagged project in that order (null: none)
@@ -28,14 +29,20 @@ case "$mode" in
       roles="$("$ofo" system-map --roles)" || die "ofo system-map --roles failed"
       printf '%s' "$roles" | jq -e '.reviewTag | strings' >/dev/null 2>&1 \
         || die "the System Map has no live reviewTag; run: ofo system-map --set reviewTag=<tag>"
+      # The user's text under Feedback: up to the next label of the note template.
+      feedback="$("$ofo" list tagged @review --active-only 2>/dev/null | jq -c '[.groups[].tasks[] | {id, name: .name[0:60], project,
+        text: ((.note // "") | gsub("\\*\\*"; "") | ([match("(?:^|\n)Feedback:((?:(?!\n(?:Outcome|Why|Done when|Not in scope|Now|State|Next|Next action|Response|Verify|Then|Source|Log|History|Tracker|Reply to|Applied|Decision)(?: \\([^)\n]*\\))?:)[\\s\\S])*)").captures[0].string][0] // "")
+          | gsub("^\\s+|\\s+$"; "") | .[0:200])} | select(.text != "")]' 2>/dev/null)" || true
+      [ -n "$feedback" ] || feedback=null
       filter="$brief"'
     [.items[] | select(.name | startswith("Handoff:"))] as $h
     | [.items[] | select(any(.tags[]?; . == $roles.reviewTag))] as $r
     | {n: ($h | length), truncated: (.truncated // false), handoffs: ($h | map(brief)),
        review: {n: ($r | length), items: ($r[:10] | map(brief | del(.flagged)))},
        action: {n: (if $roles.actionTag then ([.items[] | select(any(.tags[]?; . == $roles.actionTag))] | length) else null end)},
-       apply: [.items[] | select((.name | startswith("Apply:")) and .taskStatus != "Blocked") | brief | del(.flagged)]}'
-      jqargs=(--argjson roles "$roles") ;;
+       apply: [.items[] | select((.name | startswith("Apply:")) and .taskStatus != "Blocked") | brief | del(.flagged)],
+       feedback: $feedback}'
+      jqargs=(--argjson roles "$roles" --argjson feedback "$feedback") ;;
   next)
       if [ -n "${2:-}" ]; then projects="$(jq -cn --arg p "$2" '[$p]')"
       else projects="$("$ofo" projects flagged | jq -c '[(.projects? // .)[].name]')" || die "ofo projects flagged failed"; fi

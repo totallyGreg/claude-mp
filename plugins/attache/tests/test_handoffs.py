@@ -16,13 +16,16 @@ FIXTURE = ROOT / "tests" / "fixtures" / "handoffs" / "perspective.json"
 ROLES = {"reviewTag": "My Approval ✅", "actionTag": "My Action 👤"}
 
 
-def run(*args, ofo_body=None, path=None, roles=ROLES):
+def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None):
     """Run the helper with HANDOFFS_OFO pointing at a stub that prints the fixture."""
     with tempfile.TemporaryDirectory() as d:
         stub = Path(d, "ofo")
         body = ofo_body or f"#!/bin/sh\ncat '{FIXTURE}'\n"
         shebang, rest = body.split("\n", 1)
         answer = f"if [ \"$1\" = system-map ]; then echo '{json.dumps(roles, ensure_ascii=False)}'; exit 0; fi\n" if roles is not None else ""
+        if tagged is not None:
+            Path(d, "tagged.json").write_text(json.dumps({"groups": [{"tasks": tagged}]}))
+            answer += f"if [ \"$1 $2\" = 'list tagged' ]; then cat '{d}/tagged.json'; exit 0; fi\n"
         stub.write_text(f"{shebang}\n{answer}{rest}")
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
         env = {**os.environ, "HANDOFFS_OFO": str(stub)}
@@ -97,6 +100,16 @@ class HandoffsTests(unittest.TestCase):
                  for i, n, s in (("a", "Apply: paint it", "Available"), ("b", "Apply: sell it", "Blocked"), ("c", "Paint", "Next"))]
         out = json.loads(run(ofo_body=show(items)).stdout)
         self.assertEqual(out["apply"], [{"id": "a", "name": "Apply: paint it", "project": "P"}])
+
+    def test_feedback_written_on_an_open_approval_is_quoted(self):
+        def task(i, note):
+            return {"id": i, "name": i, "project": "P", "note": note}
+        out = json.loads(run(tagged=[
+            task("empty", "Decision: x\n\nFeedback:\n\nOutcome: y"), task("none", "Outcome: y"), task("no note", None),
+            task("text", "Decision: x\n\nFeedback: keep Quicksilver\nKeep: the clone too\n\nOutcome: y"),
+            task("bold", "**Decision:** x\n\n**Feedback:**\nnot yet"),
+        ]).stdout)["feedback"]
+        self.assertEqual([(f["id"], f["text"]) for f in out], [("text", "keep Quicksilver\nKeep: the clone too"), ("bold", "not yet")])
 
     def test_no_review_role_is_an_error_not_an_empty_list(self):
         for roles in ({}, {"reviewTag": None}):

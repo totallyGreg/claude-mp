@@ -41,10 +41,10 @@ A `@review` task asks for a yes, a no or a pick. Its note opens with the **decis
 | **What changes:** | what is different after a yes, in at most 4 bullets; for a pick, the options with yours first |
 | **Risk:** | what could go wrong, and how to undo it |
 | **Look at:** | optional: one or two links, for a doubt (a `file:///` link named after the file, the PR, the pane) |
-| **To answer:** | "Complete = yes, and I do it. Write under Feedback = change it. Drop = no." |
+| **To answer:** | "Complete = yes, with any changes you write under Feedback. Drop = no." |
 | **Feedback:** | empty, for the user |
 
-- **Completing always means yes.** Attache does the rest, a merge included. Never ask the user to do the thing and then complete the task: that is an `@action` task.
+- **Completing means yes, with the changes written under Feedback.** Attache does the rest, a merge included, and asks again only when the changes are unclear or make it a much bigger job. Dropping the approval or its group means no; leaving it open or deferring it means not now. Never ask the user to do the thing and then complete the task: that is an `@action` task.
 - **No recommendation yet?** Then it isn't ready: keep it `@agent` until there is one.
 - **Plain words.** Say what the user will notice, not which files changed.
 - The sections above (Outcome, Done when, Now, …) go below Feedback, as Attache's notes.
@@ -68,7 +68,7 @@ What changes:
 
 Risk: Low; the old rules are saved and can be put back.
 
-To answer: Complete = yes, and I do it. Write under Feedback = change it. Drop = no.
+To answer: Complete = yes, with any changes you write under Feedback. Drop = no.
 
 Feedback:
 
