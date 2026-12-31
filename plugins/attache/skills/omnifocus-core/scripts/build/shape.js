@@ -4,9 +4,9 @@
  * Read verbs return full JSON (a project's search is ~19 KB); callers used to pipe it through jq. These options
  * cut it down in the CLI, so the installed plug-in needs no update.
  */
-export const BRIEF_FIELDS = ['id', 'name', 'taskStatus', 'status', 'project', 'flagged'];
+export const BRIEF_FIELDS = ['rule', 'id', 'name', 'taskStatus', 'status', 'project', 'flagged'];
 /** The lists a read verb returns, by the key it uses. */
-const LIST_KEYS = ['tasks', 'items', 'projects', 'results', 'matches'];
+const LIST_KEYS = ['tasks', 'items', 'projects', 'results', 'matches', 'findings'];
 /** Global options every verb accepts, taken out of argv before the verb parses it. */
 export function takeShapeFlags(argv) {
     const shape = {};

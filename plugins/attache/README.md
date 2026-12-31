@@ -123,7 +123,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
-| 1.4.0 | 2026-12-31 | - | Attache bundle 2.65.1: Clarify Tasks rebuilt around the shared work-item fields; ofoCore gains `noteFields` +v1.4.1 +v1.4.2 +v1.4.3 | 100 | 90 | 100 | 100 | 100 | 98 |
+| 1.4.0 | 2026-12-31 | - | Attache bundle 2.65.1: Clarify Tasks rebuilt around the shared work-item fields; ofoCore gains `noteFields` +v1.4.1 +v1.4.2 +v1.4.3 +v1.4.4 | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.3.0 | 2026-12-28 | - | Attache bundle 2.64.1: Clarify Tasks can suggest steps; new `selectionEdits` library saves half-typed text before three actions read the selection; ofoCore gains `completeAndWait` and `projectFromTemplate` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-12-24 | [#319](https://github.com/totallyGreg/claude-mp/issues/319) | Attache bundle 2.63.5: ofoCore gains the friction labels, dump `sequential` and project notes, and tag lookup by ID, link or name (unknown tags fail). | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.1.0 | 2026-12-23 | [#300](https://github.com/totallyGreg/claude-mp/issues/300) | Attache bundle 2.63.1: ofoCore gains the #300 verbs; action scripts name the new ofo commands. First metrics row for this skill. | 100 | 90 | 100 | 100 | 100 | 98 |
@@ -184,6 +184,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 11.20.0 | 2026-12-31 | - | `ofo project audit <id\|name>` lists what in a project no longer matches reality, each with a fix when one is safe (needs the 2.69.0 bundle); `--prs` adds merged pull requests; changes nothing | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.19.0 | 2026-12-31 | - | `ofo` refuses to change the note of a selected item or an open approval, unless `--force` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.18.0 | 2026-12-31 | - | `ofo` refuses the approval tag without a decision block; `@action` role; `ofo tags --check-links`; `perspective show` applies nested rule groups and gives each task's status | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.17.0 | 2026-12-31 | - | `ofo sync` runs one sync for a set of changes and reports the result; writes no longer call `document.save()` | 100 | 90 | 100 | 100 | 100 | 98 |

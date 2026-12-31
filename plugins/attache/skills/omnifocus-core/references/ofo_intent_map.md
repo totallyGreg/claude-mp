@@ -33,6 +33,7 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | Flagged projects | `ofo projects flagged` (active only; id, name, folder, dueDate, taskCount) |
 | A project's tasks | `ofo project tasks <id\|name>` (remaining tasks in order, with dates; add `--brief`) |
 | A project's next task | `ofo project next <id\|name>`: the first Next/Available task in order, compact, with its `doneWhen` lines |
+| What in a project no longer matches reality (round close) | `ofo project audit <id\|name>`: finished groups still open, a stale Now, waits on closed tasks, doubled sections, whose-move tags, duplicates, each with a fix when one is safe; `--prs` adds merged pull requests; `notChecked` lists what was skipped. Changes nothing |
 | A task's done criteria | `ofo info <id> --fields id,name,doneWhen` (`doneWhen`: the note's `Done when:` lines) |
 | Everything active in one snapshot (with notes, capped) | `ofo dump [--notes] [--limit N]` (no cap by default; a cut list says `truncated: true` and `totalTasks`) |
 | A task's children and its action group | `ofo info <id> --fields id,name,children,parent` (children: id, name, taskStatus; parent null outside an action group) |

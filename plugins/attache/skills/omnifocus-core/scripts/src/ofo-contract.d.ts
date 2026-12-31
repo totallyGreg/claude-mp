@@ -24,6 +24,7 @@ declare type OfoAction =
   | 'ofo-tags'
   | 'ofo-tagged'
   | 'ofo-similar'
+  | 'ofo-project-facts'
   | 'ofo-perspective'
   | 'ofo-perspective-configure'
   | 'ofo-perspective-rules'
