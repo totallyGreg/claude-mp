@@ -145,3 +145,11 @@ test('similar: names that differ in one distinguishing word, or as a Decide and 
   assert.deepEqual(pairs([named('a', 'Fix the login bug'), named('b', 'Fix the logon bug')], [['a', 'b', 0.75]]), ['a']);
   assert.deepEqual(pairs([named('a', 'Write the spec'), named('b', 'Write the spec')], [['a', 'b', 1]]), ['a']);
 });
+
+test('similar: a Decide: approval and its Apply: step are a pair by design, whatever the wording', () => {
+  const named = (id, name) => task(id, { name });
+  const f = facts([named('d', "Decide: save the lab's leftover files on a side branch?"), named('a', 'Apply: save the leftover lab files on a side branch')], { similar: [['d', 'a', 0.7]] });
+  assert.deepEqual(rules(auditProject(f), 'similar'), []);
+  const two = facts([named('a', 'Apply: rename the tag'), named('b', 'Apply: rename the tags')], { similar: [['a', 'b', 0.8]] });
+  assert.deepEqual(rules(auditProject(two), 'similar'), ['a']);
+});
