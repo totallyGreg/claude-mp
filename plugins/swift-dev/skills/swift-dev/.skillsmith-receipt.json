@@ -1,6 +1,6 @@
 {
   "skill_name": "swift-dev",
-  "content_hash": "9bab37a9eb035a24f49a6349ed39b1d4fb683d65181b30269d8daab69d60f353",
+  "content_hash": "cddc800035a6e691b8ecd9c91f21fbf2cdfad9cbcbb591d7982990b5a6ced17f",
   "score": 98,
   "metrics": {
     "conciseness": 100,
@@ -9,6 +9,6 @@
     "progressive_disclosure": 100,
     "description_quality": 100
   },
-  "tool_version": "6.13.0",
-  "date": "2026-10-26"
+  "tool_version": "6.17.0",
+  "date": "2027-01-01"
 }

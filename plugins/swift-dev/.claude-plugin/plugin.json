@@ -1,6 +1,6 @@
 {
   "name": "swift-dev",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Current Swift practice for macOS 26/27 apps (Swift 6.2-6.4, Xcode 26/27): approachable concurrency, Swift Testing, Liquid Glass, menu bar apps, toolchain, lint and release tooling",
   "author": {
     "name": "J. Greg Williams",

@@ -1,8 +1,8 @@
 ---
 name: swift-dev
-description: Current Swift and Apple-platform practice for apps on macOS 26 and macOS 27 (Swift 6.2–6.4, Xcode 26/27) — approachable concurrency, Swift Testing, Liquid Glass, menu bar apps, toolchain, linting and release tooling. Use when asked to "set up a Swift project", "review this Swift code", "fix a Swift 6 concurrency error", "write Swift Testing tests", "adopt Liquid Glass", "build a menu bar app", "notarize a Mac app", "build with Command Line Tools only", or "migrate Objective-C to Swift". Do NOT use for Xcode-shipped SwiftUI or App Intents API detail when Apple's own Xcode skills are installed (use swiftui-specialist / app-intents-specialist), or for non-Swift languages.
+description: Current Swift and Apple-platform practice for apps on macOS 26 and macOS 27 (Swift 6.2–6.4, Xcode 26/27) — approachable concurrency, Swift Testing, Liquid Glass, menu bar apps, toolchain, linting and release tooling. Use when asked to "set up a Swift project", "review this Swift code", "fix a Swift 6 concurrency error", "write Swift Testing tests", "adopt Liquid Glass", "build a menu bar app", "notarize a Mac app", "build with Command Line Tools only", "connect Claude Code to Xcode", or "migrate Objective-C to Swift". Do NOT use for Xcode-shipped SwiftUI or App Intents API detail when Apple's own Xcode skills are installed (use swiftui-specialist / app-intents-specialist), or for non-Swift languages.
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 license: MIT
 compatibility: claude-code. Python scripts need python3; guidance targets Swift 6.2+ and macOS 26+.
 ---
@@ -50,6 +50,8 @@ let package = Package(
 App targets in Xcode: `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES`.
 
 [→ Project tooling](references/project_tooling.md): pinned toolchain, `-warnings-as-errors`, `swift format` rules, build scratch outside iCloud, launching the right binary, notarization, CLT-only builds.
+
+[→ Connect an agent to Xcode](references/project_tooling.md#connect-an-agent-to-xcode): `xcrun mcpbridge` lets Claude Code build, test, render previews and search Apple's docs through Xcode.
 
 ## Concurrency defaults
 
@@ -107,7 +109,7 @@ Liquid Glass comes free with standard controls — don't paint materials over it
 | [swift_testing.md](references/swift_testing.md) | `@Test`, `#expect`, parameterized tests, traits, seams, CLT caveats |
 | [testing_strategies.md](references/testing_strategies.md) | XCTest, test doubles, UI and performance tests |
 | [macos_apps.md](references/macos_apps.md) | macOS 26/27: Liquid Glass, menu bar, login items, activation, signing |
-| [project_tooling.md](references/project_tooling.md) | Toolchain, lint, gates, run, release, CLT-only builds |
+| [project_tooling.md](references/project_tooling.md) | Toolchain, lint, gates, Xcode's MCP bridge, run, release, CLT-only builds |
 | [swift_language_features.md](references/swift_language_features.md) | Protocols, generics, errors, availability, version timeline |
 | [swiftui_components.md](references/swiftui_components.md) | Views, navigation, state |
 | [ios_macos_frameworks.md](references/ios_macos_frameworks.md) | SwiftData/Core Data, CloudKit, StoreKit 2, URLSession |
