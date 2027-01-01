@@ -34,7 +34,7 @@ test('tasks untouched for a year are counted and the oldest named with their idl
   assert.equal(d.open, 5);
   assert.deepEqual([d.untouched.days, d.untouched.n], [365, 1]);
   assert.deepEqual(d.untouched.oldest.map((t) => [t.id, t.idleDays]), [['t3', 400]]);
-  assert.equal(build({ staleDays: 25 }).untouched.n, 3);
+  assert.equal(build({ staleDays: 25 }).untouched.n, 2); // s1 and t3; the group g is a heading
 });
 
 test('groups list their open steps and their own next step', () => {
@@ -68,7 +68,7 @@ test('ofo project digest makes the three reads and changes nothing', () => {
   const shim = join(dir, 'osascript');
   const answers = {
     'ofo-info': { success: true, project: info },
-    'ofo-search': { success: true, tasks: [row('a', 3)] },
+    'ofo-search': { success: true, tasks: [row('P', 0, { taskStatus: 'Blocked' }), row('a', 3)] },
     'ofo-project-facts': { success: true, project: { id: 'P', name: 'Proj', note: '' }, tasks: [fact('a')], linked: {}, similar: [], moveTagIds: [], reviewRole: false },
   };
   writeFileSync(shim, `#!/bin/sh\nfor a in ${Object.keys(answers).join(' ')}; do case "$2" in *"\\"$a\\""*|*"\\\\\\"$a\\\\\\""*) echo $a >> '${log}'; printf '%s' '${JSON.stringify(answers['ofo-info'])}' > /dev/null; cat '${join(dir, 'ans-')}'$a;; esac; done\n`);
@@ -80,4 +80,10 @@ test('ofo project digest makes the three reads and changes nothing', () => {
   assert.equal(res.success, true);
   assert.equal(res.project.id, 'P');
   assert.equal(res.next.id, 'a');
+  assert.equal(res.open, 1); // the search also returns the project's own row: not a task
+});
+
+test('a project status read as an object string is plain text', () => {
+  assert.equal(build({ info: { ...info, status: '[object Project.Status: OnHold]' } }).project.status, 'OnHold');
+  assert.equal(build().project.status, 'Active');
 });
