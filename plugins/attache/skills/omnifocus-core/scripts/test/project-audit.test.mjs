@@ -131,3 +131,17 @@ test('ofo project audit sends one read, and passes the shaping flags', () => {
   assert.ok(res.findings.some((f) => f.rule === 'approval-block'));
   assert.ok(res.findings.every((f) => !('problem' in f)));
 });
+
+test('similar: names that differ in one distinguishing word, or as a Decide and its Apply, are no duplicates', () => {
+  const named = (id, name) => task(id, { name });
+  const pairs = (tasks, similar) => rules(auditProject(facts(tasks, { similar })), 'similar');
+  // Real misses: Monthly Review's Morning and Evening Ritual; the tool notes' Completed and Templates; an approval and its Apply step.
+  assert.deepEqual(pairs([named('m', 'Evaluate Morning Ritual'), named('e', 'Evaluate Evening Ritual')], [['m', 'e', 0.67]]), []);
+  assert.deepEqual(pairs([named('c', 'com.Salzke.CompletedTaskReport'), named('t', 'com.Salzke.Templates')], [['c', 't', 0.5]]), []);
+  assert.deepEqual(pairs([named('d', "Decide: save the lab's leftover files"), named('a', "Apply: save the lab's leftover files")], [['d', 'a', 0.8]]), []);
+  assert.deepEqual(pairs([named('v1', 'Ship release v1'), named('v2', 'Ship release v2')], [['v1', 'v2', 0.67]]), []);
+  // True matches stay: an inserted word, a reordered name, a one-letter typo in one word.
+  assert.deepEqual(pairs([named('a', 'Ship release notes'), named('b', 'Ship the release notes')], [['a', 'b', 0.75]]), ['a']);
+  assert.deepEqual(pairs([named('a', 'Fix the login bug'), named('b', 'Fix the logon bug')], [['a', 'b', 0.75]]), ['a']);
+  assert.deepEqual(pairs([named('a', 'Write the spec'), named('b', 'Write the spec')], [['a', 'b', 1]]), ['a']);
+});
