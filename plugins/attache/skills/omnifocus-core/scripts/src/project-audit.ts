@@ -120,6 +120,31 @@ function nowDate(note: string): string | null {
   return dates ? dates.sort().at(-1)! : null;
 }
 
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Two names that differ in one word and nothing else (Morning and Evening Ritual, v1 and v2, Decide: and Apply:) name
+ * different things. A one-word difference that is a typo (login, logon) or any other change (an inserted word) still
+ * counts as a match.
+ */
+export function differByOneWord(a: string, b: string): boolean {
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const x = words(a), y = words(b);
+  if (x.length !== y.length) return false;
+  const at = x.flatMap((w, i) => (w === y[i] ? [] : [i]));
+  if (at.length !== 1) return false;
+  const [p, q] = [x[at[0]!]!, y[at[0]!]!];
+  return /\d/.test(p + q) || editDistance(p, q) > 2;
+}
+
 export function auditProject(facts: Facts, opts: AuditOptions = {}): Audit {
   const findings: Finding[] = [];
   const notChecked: string[] = [];
@@ -185,7 +210,7 @@ export function auditProject(facts: Facts, opts: AuditOptions = {}): Audit {
   const byId = new Map(open.map((t) => [t.id, t]));
   for (const [a, b] of facts.similar) {
     const x = byId.get(a), y = byId.get(b);
-    if (x && y) add('similar', x, 'Looks like a duplicate of "' + y.name + '" (' + y.id + ').');
+    if (x && y && !differByOneWord(x.name, y.name)) add('similar', x, 'Looks like a duplicate of "' + y.name + '" (' + y.id + ').');
   }
 
   if (!opts.prStates) {
