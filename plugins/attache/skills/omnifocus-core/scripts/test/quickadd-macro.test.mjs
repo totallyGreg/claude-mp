@@ -14,7 +14,9 @@ const asset = (kind) => {
   const a = pkg.assets.find((x) => x.kind === kind);
   return { path: a.originalPath, text: Buffer.from(a.content, 'base64').toString('utf-8') };
 };
-const SCRIPT = asset('user-script'), TEMPLATE = asset('template');
+const SCRIPT = asset('user-script');
+// Not in the package: an import overwrites what it carries, and the layout is the user's to edit.
+const TEMPLATE = { path: '900 📐Templates/910 File Templates/918 Snippet Templates/Closed Today.md', text: readFileSync(new URL('Closed Today.md', assets), 'utf-8') };
 const load = () => { const m = { exports: {} }; new Function('module', 'exports', SCRIPT.text)(m, m.exports); return m.exports; };
 
 // Enough of Templater for our template and a New Day stub: <%* code %>, <% expression %>, -%> eats the newline.
@@ -54,6 +56,7 @@ function obsidian(files = {}) {
       adapter: { exists: async (p) => p in store, read: async (p) => store[p] },
       getAbstractFileByPath: file,
       createFolder: async (p) => { folders.add(p); },
+      create: async (p, text) => { assert.ok(!(p in store), 'never over a file'); store[p] = text; writes.push(p); return file(p); },
       read: async (f) => store[f.path],
       process: async (f, fn) => { const next = fn(store[f.path]); if (next !== store[f.path]) writes.push(f.path); store[f.path] = next; },
     },
@@ -187,7 +190,6 @@ test('config, journal and template problems say what to fix and write nothing', 
     [{ [CONFIG_PATH]: undefined }, vars(), /Journals config/],
     [{}, vars(REC, { journal: 'Nope' }), /no day journal "Nope"/],
     [{}, vars(REC, { journal: '☀️Periodic weekly' }), /no day journal/],
-    [{ [TEMPLATE.path]: undefined }, vars(), /template/i],
   ]) {
     const o = obsidian({ [NOTE_PATH]: NOTE, ...files });
     for (const [k, x] of Object.entries(files)) if (x === undefined) delete o.store[k];
@@ -218,6 +220,19 @@ test('a record that could do more than record is refused before anything is writ
     await assert.rejects(o.run(v), Error, name);
     assert.deepEqual(o.writes, [], name);
   }
+});
+
+test('the package carries the script alone; a missing layout template is made once and never overwritten', async () => {
+  assert.deepEqual(pkg.assets.map((a) => a.kind), ['user-script']);
+  const o = obsidian({ [NOTE_PATH]: NOTE });
+  delete o.store[TEMPLATE.path];
+  await o.run(vars());
+  assert.equal(o.store[TEMPLATE.path], TEMPLATE.text);
+  assert.ok(o.store[NOTE_PATH].includes('**Garden (2)**'));
+  o.store[TEMPLATE.path] = '### Closed today\n<% tp.config.record.closed.length %> done\n';
+  await o.run(vars());
+  assert.equal(o.store[TEMPLATE.path], '### Closed today\n<% tp.config.record.closed.length %> done\n');
+  assert.ok(o.store[NOTE_PATH].includes('### Closed today\n3 done\n'));
 });
 
 test('a template whose output would not survive a rerun is refused', async () => {
