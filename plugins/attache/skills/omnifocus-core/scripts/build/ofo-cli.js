@@ -25,6 +25,7 @@ import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
+import { digestProject } from './project-digest.js';
 import { reviewLoad } from './review-load.js';
 import { auditProject, prLinks } from './project-audit.js';
 import { expandRoles, mergeUserSet, applySet, ROLE_KEYS } from './system-map.js';
@@ -1684,6 +1685,10 @@ Commands:
                                     groups that won't close with their last step, a stale Now, waits on closed tasks, doubled
                                     sections, whose-move tags, approvals without a decision block, duplicate names; --prs asks gh
                                     for merged pull requests. notChecked lists what was skipped. Changes nothing.
+  project digest <id|name> [--prs]  What a review needs in one read: review interval and days since the last review, open count by status,
+                                    the next step (or noNext), groups with their next step, tasks untouched for a year (age as data, not a
+                                    finding), the open tasks oldest-idle first (capped, tasksTruncated says so), and the audit's findings.
+                                    Changes nothing.
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." (--folder NAME | --root) [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
   project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]
@@ -2299,6 +2304,36 @@ function cmdProjectAudit(args) {
     const audit = auditProject(facts, states ? { prStates: states } : {});
     emit({ success: true, project: { id: facts.project.id, name: facts.project.name }, checked: audit.checked, count: audit.findings.length, findings: audit.findings, notChecked: audit.notChecked });
 }
+/** `ofo project digest <id|name> [--prs]`: the reads a project review needs in one answer (info, tasks, audit). Changes nothing. */
+function cmdProjectDigest(args) {
+    const prs = args.includes('--prs');
+    const ref = args.filter(function (a) { return a !== '--prs'; }).join(' ').trim();
+    if (!ref)
+        die('Usage: ofo project digest <id|name> [--prs]');
+    const parse = function (raw) {
+        try {
+            return JSON.parse(raw);
+        }
+        catch {
+            process.stdout.write(raw);
+            process.exit(1);
+        }
+    };
+    const info = parse(runActionCapture('ofo-info', { id: parseOmniFocusUrl(ref), type: 'project' }));
+    if (!info.success || !info.project) {
+        emit(withPluginHint(JSON.stringify(info)));
+        process.exit(1);
+    }
+    const facts = parse(runActionCapture('ofo-project-facts', { id: info.project.id }, TIMEOUT_MS ?? 60_000));
+    if (!facts.success) {
+        emit(withPluginHint(JSON.stringify(facts)));
+        process.exit(1);
+    }
+    const found = parse(runActionCapture('ofo-search', { query: '', project: info.project.name, limit: 1000 }));
+    const open = facts.tasks.filter((t) => t.state === 'open');
+    const states = prs ? pullStates([...new Set(open.flatMap((t) => prLinks(t.note)))]) : undefined;
+    emit({ success: true, ...digestProject({ info: info.project, rows: (found.tasks ?? []).filter(function (t) { return t.id !== info.project.id; }), facts: facts.tasks, audit: auditProject(facts, states ? { prStates: states } : {}), nowIso: new Date().toISOString() }) });
+}
 /** Resolve a project id or exact name and return its tasks (search filters by name; an id is looked up first). */
 function projectTasks(args, verb) {
     const ref = args.join(' ').trim();
@@ -2363,6 +2398,10 @@ function cmdProject(args) {
     }
     if (sub === 'audit') {
         cmdProjectAudit(args.slice(1));
+        return;
+    }
+    if (sub === 'digest') {
+        cmdProjectDigest(args.slice(1));
         return;
     }
     if (sub === 'review') {
