@@ -190,6 +190,7 @@ Work through a project one verified round at a time:
 5. **Close**: rewrite the task note's Now section to match (see Working record), then `ofo complete <id>`
    (the guard asks the user, except for a task tagged `@agent` with no open subtasks, one
    `ofo complete` per command). Name each task you closed in the round report. Then check the shape of the tasks you touched (Working record).
+   After the round's changes run `ofo project audit <project>` and fix or name what it lists.
    A handoff closes differently (Working record).
 6. **Record** decisions in the project's decision note through the archivist; progress lives in OmniFocus.
    After the round's last OmniFocus change run `ofo sync` once, so other machines see the set; report a failed sync.

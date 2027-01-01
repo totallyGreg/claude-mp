@@ -194,15 +194,19 @@ function approvalProblem(note) {
     const words = block.replace(NOTE_URL_RE, function (_m, name) { return name || 'link'; }).split(/\s+/).filter(Boolean).length;
     return words > APPROVAL_MAX_WORDS ? 'the block above Feedback: has ' + words + ' words (at most ' + APPROVAL_MAX_WORDS + ')' : null;
 }
-/** The ID of the user's approval tag (the System Map's reviewTag); null when there is no map or no role. */
-function approvalTagId() {
+/** The System Map's conventions; empty when there is no map. */
+function mapConventions() {
     try {
         const map = flattenedTasks.byName('Attache System Map');
-        return JSON.parse(map.note).conventions.reviewTag || null;
+        return JSON.parse(map.note).conventions || {};
     }
     catch (_) {
-        return null;
+        return {};
     }
+}
+/** The ID of the user's approval tag (the System Map's reviewTag); null when there is no map or no role. */
+function approvalTagId() {
+    return mapConventions().reviewTag || null;
 }
 /** An error when `adding` holds the approval tag and `note` has no usable decision block. */
 function approvalError(adding, note) {
@@ -1001,6 +1005,13 @@ function nameTokens(name) {
         return true;
     });
 }
+/** Jaccard over two word sets. */
+function nameScore(a, b) {
+    let shared = 0;
+    b.forEach(function (w) { if (a.indexOf(w) !== -1)
+        shared++; });
+    return shared / (a.length + b.length - shared);
+}
 /** Active tasks whose names share words with a name (or a task's name): Jaccard over word sets. */
 function findSimilar(args) {
     let query = args.query || '';
@@ -1028,16 +1039,90 @@ function findSimilar(args) {
         const tTokens = nameTokens(t.name);
         if (tTokens.length === 0)
             return;
-        let shared = 0;
-        tTokens.forEach(function (w) { if (qTokens.indexOf(w) !== -1)
-            shared++; });
-        const score = shared / (qTokens.length + tTokens.length - shared);
+        const score = nameScore(qTokens, tTokens);
         if (score >= min)
             scored.push({ score: Math.round(score * 100) / 100, task: normalizeTask(t) });
     });
     scored.sort(function (a, b) { return b.score - a.score; });
     const top = scored.slice(0, limit).map(function (s) { return Object.assign({ score: s.score }, s.task); });
     return { success: true, query: query, min: min, count: top.length, tasks: top };
+}
+// === PROJECT FACTS (ofo project audit) ===
+function taskState(t) {
+    if (isRemaining(t))
+        return 'open';
+    return t.taskStatus === Task.Status.Dropped || t.effectivelyDropped ? 'dropped' : 'completed';
+}
+/** A task or project a note links to; null when OmniFocus has none with that ID. A project is tried first: its root task shares its ID. */
+function linkedState(id) {
+    const p = Project.byIdentifier(id);
+    if (p) {
+        const st = effectiveStatus(p);
+        return { name: p.name, state: st === Project.Status.Done ? 'completed' : st === Project.Status.Dropped ? 'dropped' : 'open' };
+    }
+    const t = Task.byIdentifier(id);
+    return t ? { name: t.name, state: taskState(t) } : null;
+}
+/**
+ * Read-only: one project's whole tree (completed and dropped tasks included) with what `ofo project audit` judges.
+ * One pass over the project; the only other lookups are the IDs its notes link to. The rules live in project-audit.ts.
+ */
+function getProjectFacts(args) {
+    const found = resolveProject(args.id);
+    const p = found.project;
+    if (!p)
+        return { success: false, error: String(found.error) };
+    const rootId = p.task.id.primaryKey;
+    const review = approvalTagId();
+    const links = {};
+    const collect = function (note) {
+        const re = /omnifocus:\/\/\/(?:task|project)\/([\w.-]*\w)/g;
+        let m;
+        while ((m = re.exec(note)) !== null)
+            links[m[1]] = true;
+    };
+    const words = [];
+    collect(p.note || '');
+    const tasks = p.flattenedTasks.map(function (t) {
+        const id = t.id.primaryKey;
+        const state = taskState(t);
+        const parentId = t.parent && t.parent.id.primaryKey !== rootId ? t.parent.id.primaryKey : null;
+        const note = state === 'open' ? t.note || '' : '';
+        const row = {
+            id: id, name: t.name, parentId: parentId, state: state, note: note,
+            tagIds: t.tags.map(function (tag) { return tag.id.primaryKey; }),
+            completionDate: t.completionDate ? t.completionDate.toISOString() : null,
+            completeWithLastAction: t.completedByChildren
+        };
+        if (state === 'open') {
+            collect(note);
+            words.push({ id: id, parentId: parentId, tokens: nameTokens(t.name) });
+            if (review && t.tags.some(function (tag) { return tag.id.primaryKey === review; })) {
+                const problem = approvalProblem(t.note);
+                if (problem)
+                    row.approvalProblem = problem;
+            }
+        }
+        return row;
+    });
+    const linked = {};
+    Object.keys(links).forEach(function (id) { linked[id] = linkedState(id); });
+    // A group and its own step often share words; that is no duplicate.
+    const similar = [];
+    for (let i = 0; i < words.length; i++) {
+        for (let j = i + 1; j < words.length; j++) {
+            const a = words[i], b = words[j];
+            if (a.parentId === b.id || b.parentId === a.id || a.tokens.length === 0 || b.tokens.length === 0)
+                continue;
+            const score = nameScore(a.tokens, b.tokens);
+            if (score >= 0.5)
+                similar.push([a.id, b.id, Math.round(score * 100) / 100]);
+        }
+    }
+    const map = mapConventions();
+    const moveTagIds = [map.agentTag, map.reviewTag, map.actionTag, map.waitingTag].filter(function (id) { return !!id; });
+    return { success: true, project: { id: p.id.primaryKey, name: p.name, note: p.note || '' }, tasks: tasks, linked: linked, similar: similar,
+        moveTagIds: moveTagIds, reviewRole: !!review };
 }
 // === LIST ===
 function listTasks(args) {
@@ -2704,6 +2789,7 @@ function dispatch(args) {
         case 'ofo-tags': return getTags(args);
         case 'ofo-tagged': return getTaggedTasks(args);
         case 'ofo-similar': return findSimilar(args);
+        case 'ofo-project-facts': return getProjectFacts(args);
         case 'ofo-create-batch': return createBatch(args);
         case 'ofo-dump': return dumpDatabase(args);
         case 'ofo-stats': return getStats(args);
@@ -2756,6 +2842,7 @@ lib.noteFields = noteFields;
   lib.getTags = getTags;
   lib.getTaggedTasks = getTaggedTasks;
   lib.findSimilar = findSimilar;
+lib.getProjectFacts = getProjectFacts;
   lib.createBatch = createBatch;
   lib.getPerspectiveRules = getPerspectiveRules;
   lib.dumpDatabase = dumpDatabase;

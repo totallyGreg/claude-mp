@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.19.0
+  version: 11.20.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -58,6 +58,7 @@ scripts/ofo update <id> --repeat FREQ=DAILY          # Set/change repeat (keeps 
 scripts/ofo update <id> --repeat-type FromCompletion --anchor DeferDate  # Regularly|FromCompletion|None; DeferDate|DueDate|PlannedDate
 scripts/ofo search "meeting"                 # Search active tasks by name/note
 scripts/ofo search "review" --project "Misc Financial"  # ...within one project
+scripts/ofo project audit <id|name> [--prs]   # What no longer matches reality (finished groups, stale Now, waits on closed tasks, tags, duplicates); changes nothing
 scripts/ofo similar "monthly review"          # Active tasks with similar names (duplicate check); --id <id>, --min 0.5
 scripts/ofo project update <id> --review-every 2 weeks --next-review 2026-11-24  # Review interval; stagger next review dates
 scripts/ofo project update <id> --single-actions        # Make a single-action list (--not-single-actions undoes)

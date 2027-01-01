@@ -25,6 +25,7 @@ import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
+import { auditProject, prLinks } from './project-audit.js';
 import { expandRoles, mergeUserSet, applySet, ROLE_KEYS } from './system-map.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
 const ATTACHE_PLUGIN_ID_DISPATCH = 'com.totallytools.omnifocus.attache';
@@ -107,20 +108,27 @@ function emit(result) {
     }
     process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result));
 }
-function runAction(action, args) {
-    const result = runActionCapture(action, args);
+/** An "unknown action" or missing plug-in answer, with the command that installs the right one. */
+function withPluginHint(result) {
     const stale = /"Unknown action/.test(result);
     // The never-changing stub (ofo-stub.js) still says "Run: npm run deploy"; the hint corrects it.
     if (stale || /Attache plug-?in not installed/.test(result)) {
         try {
             const parsed = JSON.parse(result);
-            parsed.hint = (stale ? 'The installed Attache plug-in is older than this CLI. ' : 'OmniFocus has no Attache plug-in. ') + DEPLOY_HINT;
-            process.stdout.write(JSON.stringify(parsed));
-            return;
+            parsed['hint'] = (stale ? 'The installed Attache plug-in is older than this CLI. ' : 'OmniFocus has no Attache plug-in. ') + DEPLOY_HINT;
+            return parsed;
         }
         catch { /* fall through */ }
     }
-    emit(result);
+    return result;
+}
+function runAction(action, args) {
+    const result = withPluginHint(runActionCapture(action, args));
+    // A hinted answer is an error: written as is, never shaped.
+    if (typeof result === 'string')
+        emit(result);
+    else
+        process.stdout.write(JSON.stringify(result));
 }
 /** Tag arguments of an action: `@role` becomes the tag the System Map holds for it. The map is read once per run, and only when a role is used. */
 function expandTagRoles(args) {
@@ -1668,6 +1676,10 @@ Commands:
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
+  project audit <id|name> [--prs]   What no longer matches reality, with a fix when one is safe: finished groups still open,
+                                    groups that won't close with their last step, a stale Now, waits on closed tasks, doubled
+                                    sections, whose-move tags, approvals without a decision block, duplicate names; --prs asks gh
+                                    for merged pull requests. notChecked lists what was skipped. Changes nothing.
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." (--folder NAME | --root) [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
   project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]
@@ -1712,7 +1724,7 @@ Filters for 'list':
 
 Output options (any read verb):
   --fields a,b,c            Keep only these keys on each listed item (and on info's task/project)
-  --brief                   Keep id, name, status (taskStatus|status), project, flagged
+  --brief                   Keep id, name, status (taskStatus|status), project, flagged (audit findings: rule, id, name)
   --only-flagged            Keep flagged items
   --only-tag NAME           Keep items carrying this tag
   --only-status next,available   Keep items with one of these statuses
@@ -2215,6 +2227,43 @@ function cmdProjectTasks(args) {
     const own = tasks.filter(function (t) { return id ? t['id'] !== id : !(t['name'] === name && String(t['taskStatus']).toLowerCase() === 'blocked'); });
     emit({ success: true, project: { id, name }, count: own.length, tasks: own });
 }
+/** gh's view of each linked pull request; null when gh is missing, logged out or can't see it. */
+function pullStates(urls) {
+    const out = {};
+    for (const url of urls) {
+        try {
+            out[url] = execFileSync('gh', ['pr', 'view', url, '--json', 'state', '--jq', '.state'], { encoding: 'utf-8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+        }
+        catch {
+            out[url] = null;
+        }
+    }
+    return out;
+}
+/** `ofo project audit <id|name> [--prs]`: what in the project no longer matches reality. Changes nothing. */
+function cmdProjectAudit(args) {
+    const prs = args.includes('--prs');
+    const ref = args.filter(function (a) { return a !== '--prs'; }).join(' ').trim();
+    if (!ref)
+        die('Usage: ofo project audit <id|name> [--prs]');
+    const raw = runActionCapture('ofo-project-facts', { id: parseOmniFocusUrl(ref) }, TIMEOUT_MS ?? 60_000);
+    let facts;
+    try {
+        facts = JSON.parse(raw);
+    }
+    catch {
+        process.stdout.write(raw);
+        process.exit(1);
+    }
+    if (!facts.success) {
+        emit(withPluginHint(raw));
+        process.exit(1);
+    }
+    const open = facts.tasks.filter((t) => t.state === 'open');
+    const states = prs ? pullStates([...new Set(open.flatMap((t) => prLinks(t.note)))]) : undefined;
+    const audit = auditProject(facts, states ? { prStates: states } : {});
+    emit({ success: true, project: { id: facts.project.id, name: facts.project.name }, checked: audit.checked, count: audit.findings.length, findings: audit.findings, notChecked: audit.notChecked });
+}
 /** Resolve a project id or exact name and return its tasks (search filters by name; an id is looked up first). */
 function projectTasks(args, verb) {
     const ref = args.join(' ').trim();
@@ -2275,6 +2324,10 @@ function cmdProject(args) {
     }
     if (sub === 'tasks') {
         cmdProjectTasks(args.slice(1));
+        return;
+    }
+    if (sub === 'audit') {
+        cmdProjectAudit(args.slice(1));
         return;
     }
     if (sub === 'review') {
