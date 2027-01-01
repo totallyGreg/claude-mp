@@ -334,25 +334,23 @@ func testUserRegistration() async throws {
 
 ### Preview Testing
 
+Use the `#Preview` macro. `PreviewProvider` is deprecated from the 27 SDKs ("Use #Preview instead"), and agents still suggest it because older guides do. Give previews stub data so they render without a network.
+
 ```swift
 import SwiftUI
 
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        Group {
-            ContentView()
-                .preferredColorScheme(.light)
-                .previewDisplayName("Light")
+#Preview("Light") {
+    ContentView()
+        .preferredColorScheme(.light)
+}
 
-            ContentView()
-                .preferredColorScheme(.dark)
-                .previewDisplayName("Dark")
+#Preview("Dark") {
+    ContentView()
+        .preferredColorScheme(.dark)
+}
 
-            ContentView()
-                .previewDevice("iPhone SE (3rd generation)")
-                .previewDisplayName("Small Screen")
-        }
-    }
+#Preview("Small window", traits: .fixedLayout(width: 320, height: 480)) {
+    ContentView()
 }
 ```
 
