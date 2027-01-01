@@ -31,6 +31,9 @@ Keep output small: add `--brief` (id, name, status, project, flagged) or `--fiel
 | Waiting for / someday-maybe | `ofo list waiting-for`, `ofo list someday-maybe` |
 | Stalled / neglected / due for review | `ofo projects stalled [--days N]`, `ofo projects neglected`, `ofo projects review` |
 | Flagged projects | `ofo projects flagged` (active only; id, name, folder, dueDate, taskCount) |
+| Prepare a project for its review (interval, days since the last review, next step or none, groups, tasks untouched for a year, audit findings) | `ofo project digest <id\|name> [--prs]`: one read instead of `info` + `project tasks` + `project audit`. Age is data for the reviewer, not a finding. Then `ofo project mark-reviewed <id>` and, when the interval no longer fits, `ofo project update <id> --review-every N <unit> --next-review YYYY-MM-DD` |
+| How many reviews fall in each coming week (is the load keepable?) | `ofo projects review --load [--weeks N]`: `weeks:[{week,n}]`, `overdue`, `steadyPerWeek`, `noInterval`; repeats each project at its interval. To see who is due: `ofo projects review [--before ISO]` |
+| Which projects newly came due at session start | `scripts/handoffs` (`reviewDue:{n, newly:[{id,name,days}], older}`: due in the last 7 days named, the rest counted) |
 | A project's tasks | `ofo project tasks <id\|name>` (remaining tasks in order, with dates; add `--brief`) |
 | A project's next task | `ofo project next <id\|name>`: the first Next/Available task in order, compact, with its `doneWhen` lines |
 | What in a project no longer matches reality (round close) | `ofo project audit <id\|name>`: finished groups still open, a stale Now, waits on closed tasks, doubled sections, whose-move tags, duplicates, each with a fix when one is safe; `--prs` adds merged pull requests; `notChecked` lists what was skipped. Changes nothing |

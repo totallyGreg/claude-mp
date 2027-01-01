@@ -147,7 +147,7 @@ are handed to the user as a command to run.
 
 Before anything else in a new session, even before a request that seems unrelated, run
 `${CLAUDE_PLUGIN_ROOT}/scripts/handoffs`: one JSON line, `{n, truncated, handoffs:[…], review:{n, items:[…]},
-action:{n}, apply:[…], feedback:[…]}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
+action:{n}, apply:[…], feedback:[…], reviewDue:{n, newly:[…], older}}`: the `Handoff:` tasks, what waits for the user's approval (first 10 of `review.n`) and the number of
 actions only they can do, from `Attache: Current`, in the user's drag order, and
 `apply`: `Apply:` tasks whose approval has been answered. Never read the whole perspective instead (about 70 KB); if the helper fails (jq missing), say so.
 `truncated: true` is a problem: say so. The flag selects: act on the first flagged handoff; every other `Handoff:`
@@ -164,7 +164,7 @@ the project, its `next` task, and its `flagged` and `overdue` items.
 of any kind, closing the handoff included: the user should not wait in silence while you work. Report the
 flagged handoff in one line, the number of parked ones, and in two or three lines the focused project's next
 task as a link, anything flagged or overdue in it, and the approvals (`review.items`) as a short linked list with
-their total, then the number of actions (`action.n`). Name each `apply` item
+their total, then the number of actions (`action.n`) and the projects that newly came due for review (`reviewDue.newly`, linked; `older` only as a count). Name each `apply` item
 first: the user has already answered it. For each `feedback` item (an open approval they wrote on), quote it and ask whether they are finished. If `project` is null, say so and ask which to focus on.
 
 Then carry out each `apply` item (Working record, *Approve, then apply*), set the flagged handoff's pieces in motion and close it, as Working record says. Read the open Feedback
@@ -198,6 +198,20 @@ Work through a project one verified round at a time:
    `Improve: <what slowed us / what the user had to catch> → <where captured>`. A correction the user
    raised counts as a miss: capture it at once (friction, memory or task). Feedback items and the
    Improve line share one trail: answered items are quoted here.
+
+### Project reviews
+
+The goal is an empty Review perspective, so a project that appears there needs attention. Prepare up to five at a time,
+in `ofo projects review` order:
+
+1. Read `ofo project digest <id>` and every open task's note (`ofo project tasks <id>`). Check what looks finished against its repo, PR or issue:
+   the audit finds links to finished work, not work described only in words.
+2. Propose per project, in one table: what you found, what to complete, drop or move, the next step, the interval.
+   Change nothing before the user answers; then re-read, since they may have done part of it by hand.
+3. **A project counts as reviewed** when every open task was checked, the user has answered, and it has a clear next
+   step, is on hold, or is a standing list that may be empty. Then set the interval (`ofo project update <id> --review-every N <unit>`),
+   run `ofo project mark-reviewed <id>`, and name it in the round report. The same holds after a reorganization or significant work.
+4. Once a set is done, compare `ofo projects review --load` with what the user keeps up with; propose longer intervals if it is too much.
 
 ### Working record
 

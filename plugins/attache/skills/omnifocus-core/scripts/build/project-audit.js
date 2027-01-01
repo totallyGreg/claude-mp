@@ -77,6 +77,38 @@ function nowDate(note) {
     const dates = text.match(/\b\d{4}-\d{2}-\d{2}\b/g);
     return dates ? dates.sort().at(-1) : null;
 }
+function editDistance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+        const row = [i];
+        for (let j = 1; j <= b.length; j++)
+            row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = row;
+    }
+    return prev[b.length];
+}
+/**
+ * Two names that differ in one word and nothing else (Morning and Evening Ritual, v1 and v2, Decide: and Apply:) name
+ * different things. A one-word difference that is a typo (login, logon) or any other change (an inserted word) still
+ * counts as a match.
+ */
+export function differByOneWord(a, b) {
+    const words = (s) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const x = words(a), y = words(b);
+    if (x.length !== y.length)
+        return false;
+    const at = x.flatMap((w, i) => (w === y[i] ? [] : [i]));
+    if (at.length !== 1)
+        return false;
+    const [p, q] = [x[at[0]], y[at[0]]];
+    return /\d/.test(p + q) || editDistance(p, q) > 2;
+}
+/** An approval (Decide:) and the step that applies it are a pair by design (docs/reference/note-template.md). */
+function decideAndApply(a, b) {
+    const kind = (s) => /^\s*(Decide|Apply):/i.exec(s)?.[1].toLowerCase();
+    const [x, y] = [kind(a), kind(b)];
+    return !!x && !!y && x !== y;
+}
 export function auditProject(facts, opts = {}) {
     const findings = [];
     const notChecked = [];
@@ -152,7 +184,7 @@ export function auditProject(facts, opts = {}) {
     const byId = new Map(open.map((t) => [t.id, t]));
     for (const [a, b] of facts.similar) {
         const x = byId.get(a), y = byId.get(b);
-        if (x && y)
+        if (x && y && !differByOneWord(x.name, y.name) && !decideAndApply(x.name, y.name))
             add('similar', x, 'Looks like a duplicate of "' + y.name + '" (' + y.id + ').');
     }
     if (!opts.prStates) {

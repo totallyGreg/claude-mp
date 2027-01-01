@@ -4,7 +4,9 @@
 #                               action:{n}, apply:[{id, name, project}], feedback}: the Handoff: tasks, what waits for the user's approval
 #                               (first 10 of n), how many actions only the user can do (null: no @action role set), and the
 #                               Apply: tasks that are not blocked, so their approval has been answered, and feedback:[{id, name,
-#                               project, text}]: open approvals the user wrote on (null: not read). In the user's order;
+#                               project, text}]: open approvals the user wrote on (null: not read), and reviewDue:{n, newly:
+#                               [{id, name, days}], older}: projects whose review date has passed, those that came due in the last
+#                               7 days (first 10, newest first) named, the rest counted (null: not read). In the user's order;
 #                               tags by role (@review, @action).
 #   handoffs next [project]     {truncated, project, next, flagged:[], overdue:[]}: the project's first item, and its flagged
 #                               and overdue ones; no project: the first flagged project in that order (null: none)
@@ -34,6 +36,12 @@ case "$mode" in
         text: ((.note // "") | gsub("\\*\\*"; "") | ([match("(?:^|\n)Feedback:((?:(?!\n(?:Outcome|Why|Done when|Not in scope|Now|State|Next|Next action|Response|Verify|Then|Source|Log|History|Tracker|Reply to|Applied|Decision)(?: \\([^)\n]*\\))?:)[\\s\\S])*)").captures[0].string][0] // "")
           | gsub("^\\s+|\\s+$"; "") | .[0:200])} | select(.text != "")]' 2>/dev/null)" || true
       [ -n "$feedback" ] || feedback=null
+      # Projects due for review, by their own review date; null when unreadable. Newly: due within the last 7 days.
+      due="$("$ofo" projects review 2>/dev/null | jq -c 'if .success == true and (.projects | type) == "array" then
+        [.projects[] | {id, name: .name[0:60], days: ((now - (.nextReviewDate | sub("\\.[0-9]+"; "") | fromdateiso8601)) / 86400 | floor)}] as $p
+        | {n: ($p | length), newly: ([$p[] | select(.days < 7)] | sort_by(.days) | .[:10]), older: ([$p[] | select(.days >= 7)] | length)}
+        else null end' 2>/dev/null)" || true
+      [ -n "$due" ] || due=null
       filter="$brief"'
     [.items[] | select(.name | startswith("Handoff:"))] as $h
     | [.items[] | select(any(.tags[]?; . == $roles.reviewTag))] as $r
@@ -41,8 +49,8 @@ case "$mode" in
        review: {n: ($r | length), items: ($r[:10] | map(brief | del(.flagged)))},
        action: {n: (if $roles.actionTag then ([.items[] | select(any(.tags[]?; . == $roles.actionTag))] | length) else null end)},
        apply: [.items[] | select((.name | startswith("Apply:")) and .taskStatus != "Blocked") | brief | del(.flagged)],
-       feedback: $feedback}'
-      jqargs=(--argjson roles "$roles" --argjson feedback "$feedback") ;;
+       feedback: $feedback, reviewDue: $due}'
+      jqargs=(--argjson roles "$roles" --argjson feedback "$feedback" --argjson due "$due") ;;
   next)
       if [ -n "${2:-}" ]; then projects="$(jq -cn --arg p "$2" '[$p]')"
       else projects="$("$ofo" projects flagged | jq -c '[(.projects? // .)[].name]')" || die "ofo projects flagged failed"; fi

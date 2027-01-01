@@ -25,6 +25,8 @@ import { openVault } from './eod-vault.js';
 import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
+import { digestProject } from './project-digest.js';
+import { reviewLoad } from './review-load.js';
 import { auditProject, prLinks } from './project-audit.js';
 import { expandRoles, mergeUserSet, applySet, ROLE_KEYS } from './system-map.js';
 import { parseAiCheckArgs, verdict, frontmostReport, parseLsappinfoName } from './ai-check.js';
@@ -1674,12 +1676,19 @@ Commands:
   projects on-hold                  Projects whose own status is On Hold (id, name, folder)
   projects neglected [--days N]     Active projects not modified in N days (default 30)
   projects review [--before <ISO>]  Active/onHold projects whose nextReviewDate ≤ before date (default now)
+  projects review --load [--weeks N]  Reviews per coming week (default 8) at the current intervals, each repeated at its interval:
+                                    weeks:[{week (Monday), n}], overdue, projects, onHold, steadyPerWeek (the load once nothing is late),
+                                    noInterval. One read. Overdue ones count in the first week.
   project next <id|name>            The project's next task (first Next/Available in order), compact, with doneWhen
   project tasks <id|name>           The project's remaining tasks in order, with dates (use --brief / --fields)
   project audit <id|name> [--prs]   What no longer matches reality, with a fix when one is safe: finished groups still open,
                                     groups that won't close with their last step, a stale Now, waits on closed tasks, doubled
                                     sections, whose-move tags, approvals without a decision block, duplicate names; --prs asks gh
                                     for merged pull requests. notChecked lists what was skipped. Changes nothing.
+  project digest <id|name> [--prs]  What a review needs in one read: review interval and days since the last review, open count by status,
+                                    the next step (or noNext), groups with their next step, tasks untouched for a year (age as data, not a
+                                    finding), the open tasks oldest-idle first (capped, tasksTruncated says so), and the audit's findings.
+                                    Changes nothing.
   project mark-reviewed <id> [--date <ISO>]  Mark project as reviewed (sets lastReviewDate; advances nextReviewDate)
   project create --name "..." (--folder NAME | --root) [--sequential|--parallel] [--note] [--due] [--defer] [--review-every N <unit>]
   project create --template <id|name> [--fill "NAME=value" ...] [--folder NAME | --root]
@@ -2168,6 +2177,29 @@ function cmdProjectFromTemplate(args) {
         die('Give --folder or --root, not both.');
     runAction('ofo-project-from-template', { template: parseOmniFocusUrl(template), values, ...(folder ? { folder } : {}), ...(root ? { root } : {}) });
 }
+/** `ofo projects review --load [--weeks N]`: reviews per coming week at the current intervals. One read, changes nothing. */
+function cmdReviewLoad(weeks) {
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52)
+        die('--weeks takes a whole number from 1 to 52.');
+    const far = new Date();
+    far.setFullYear(far.getFullYear() + 10);
+    const raw = runActionCapture('ofo-list-projects-for-review', { beforeDate: far.toISOString() });
+    let res;
+    try {
+        res = JSON.parse(raw);
+    }
+    catch {
+        process.stdout.write(raw);
+        process.exit(1);
+    }
+    if (!res.success) {
+        emit(withPluginHint(raw));
+        process.exit(1);
+    }
+    const load = reviewLoad(res.projects ?? [], new Date().toISOString(), weeks);
+    emit({ success: true, ...load, truncated: !!res.truncated,
+        notChecked: ['projects with no next review date are not listed by OmniFocus, so they are not counted', 'each review is assumed done on its date; a late one shifts the weeks after it'] });
+}
 function cmdProjects(args) {
     const sub = args[0];
     if (!sub)
@@ -2199,10 +2231,18 @@ function cmdProjects(args) {
         return;
     }
     if (sub === 'review') {
-        let before = null;
+        let before = null, load = false, weeks = 8;
         for (let i = 1; i < args.length; i++) {
             if (args[i] === '--before')
                 before = args[++i] || null;
+            else if (args[i] === '--load')
+                load = true;
+            else if (args[i] === '--weeks')
+                weeks = parseInt(args[++i] || '', 10);
+        }
+        if (load) {
+            cmdReviewLoad(weeks);
+            return;
         }
         const payload = {};
         if (before)
@@ -2263,6 +2303,36 @@ function cmdProjectAudit(args) {
     const states = prs ? pullStates([...new Set(open.flatMap((t) => prLinks(t.note)))]) : undefined;
     const audit = auditProject(facts, states ? { prStates: states } : {});
     emit({ success: true, project: { id: facts.project.id, name: facts.project.name }, checked: audit.checked, count: audit.findings.length, findings: audit.findings, notChecked: audit.notChecked });
+}
+/** `ofo project digest <id|name> [--prs]`: the reads a project review needs in one answer (info, tasks, audit). Changes nothing. */
+function cmdProjectDigest(args) {
+    const prs = args.includes('--prs');
+    const ref = args.filter(function (a) { return a !== '--prs'; }).join(' ').trim();
+    if (!ref)
+        die('Usage: ofo project digest <id|name> [--prs]');
+    const parse = function (raw) {
+        try {
+            return JSON.parse(raw);
+        }
+        catch {
+            process.stdout.write(raw);
+            process.exit(1);
+        }
+    };
+    const info = parse(runActionCapture('ofo-info', { id: parseOmniFocusUrl(ref), type: 'project' }));
+    if (!info.success || !info.project) {
+        emit(withPluginHint(JSON.stringify(info)));
+        process.exit(1);
+    }
+    const facts = parse(runActionCapture('ofo-project-facts', { id: info.project.id }, TIMEOUT_MS ?? 60_000));
+    if (!facts.success) {
+        emit(withPluginHint(JSON.stringify(facts)));
+        process.exit(1);
+    }
+    const found = parse(runActionCapture('ofo-search', { query: '', project: info.project.name, limit: 1000 }));
+    const open = facts.tasks.filter((t) => t.state === 'open');
+    const states = prs ? pullStates([...new Set(open.flatMap((t) => prLinks(t.note)))]) : undefined;
+    emit({ success: true, ...digestProject({ info: info.project, rows: (found.tasks ?? []).filter(function (t) { return t.id !== info.project.id; }), facts: facts.tasks, audit: auditProject(facts, states ? { prStates: states } : {}), nowIso: new Date().toISOString() }) });
 }
 /** Resolve a project id or exact name and return its tasks (search filters by name; an id is looked up first). */
 function projectTasks(args, verb) {
@@ -2328,6 +2398,10 @@ function cmdProject(args) {
     }
     if (sub === 'audit') {
         cmdProjectAudit(args.slice(1));
+        return;
+    }
+    if (sub === 'digest') {
+        cmdProjectDigest(args.slice(1));
         return;
     }
     if (sub === 'review') {
