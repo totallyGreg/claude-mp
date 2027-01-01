@@ -112,6 +112,13 @@ const journalVars = (j, date, moment) => (text) =>
   text.replace(/\{\{(date|start_date|end_date|journal_name)(?::([^{}]*))?\}\}/g, (_m, v, fmt) =>
     v === "journal_name" ? j.name : moment(date, "YYYY-MM-DD", true).format(fmt || (v === "date" ? j.dateFormat : "YYYY-MM-DD")));
 
+// The layout is the user's to edit, so it is not in the package (an import overwrites): made once, when missing.
+async function createBlockTemplate(app) {
+  const dir = TEMPLATE.slice(0, TEMPLATE.lastIndexOf("/"));
+  if (!app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
+  return app.vault.create(TEMPLATE, DEFAULT_TEMPLATE);
+}
+
 // A missing note is made as Journals would: its template through Templater, then the journal's fields and variables.
 async function createNote(app, templater, j, date, render, path) {
   const template = app.vault.getAbstractFileByPath(j.templates[0]);
@@ -141,8 +148,7 @@ async function run({ app, obsidian, variables: vars }) {
 
   const templater = app.plugins.plugins["templater-obsidian"]?.templater;
   if (!templater) throw new Error("Templater is not enabled");
-  const blockTemplate = app.vault.getAbstractFileByPath(TEMPLATE);
-  if (!blockTemplate) throw new Error(`no template at ${TEMPLATE}`);
+  const blockTemplate = app.vault.getAbstractFileByPath(TEMPLATE) || (await createBlockTemplate(app));
   const journal = await dayJournal(app, vars.journal || DEFAULT_JOURNAL);
   const render = journalVars(journal, record.date, obsidian.moment);
   const path = `${render(journal.folder)}/${render(journal.nameTemplate)}.md`;
