@@ -120,7 +120,7 @@ If you have the old "Attache End of Day" Shortcut, delete it.
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-12-31
+**Score: 98/100** (Excellent) — 2027-01-01
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
@@ -130,6 +130,7 @@ If you have the old "Attache End of Day" Shortcut, delete it.
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 1.5.0 | 2027-01-01 | - | Attache bundle 2.70.0: **End of Day** asks for a day and opens an `obsidian://` link; `ofoCore` gains `dayRecord` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.4.0 | 2026-12-31 | - | Attache bundle 2.65.1: Clarify Tasks rebuilt around the shared work-item fields; ofoCore gains `noteFields` +v1.4.1 +v1.4.2 +v1.4.3 +v1.4.4 | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.3.0 | 2026-12-28 | - | Attache bundle 2.64.1: Clarify Tasks can suggest steps; new `selectionEdits` library saves half-typed text before three actions read the selection; ofoCore gains `completeAndWait` and `projectFromTemplate` | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2026-12-24 | [#319](https://github.com/totallyGreg/claude-mp/issues/319) | Attache bundle 2.63.5: ofoCore gains the friction labels, dump `sequential` and project notes, and tag lookup by ID, link or name (unknown tags fail). | 100 | 90 | 100 | 100 | 100 | 98 |
@@ -191,6 +192,7 @@ If you have the old "Attache End of Day" Shortcut, delete it.
 
 | Version | Date | Issue | Summary | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|---------|-------|--------|------|-------|-------|-------|
+| 11.22.0 | 2027-01-01 | - | End of Day without a shell: `ofo end-of-day --write` runs a QuickAdd macro; the record comes from `ofoCore` (needs the 2.70.0 bundle); `--create` and `--keep-summary` removed; `trigger install` makes only the Weekly Review Shortcut | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.21.0 | 2027-01-01 | - | `ofo project digest`, `ofo projects review --load`; audit no longer flags one-word differences or a Decide:/Apply: pair as duplicates | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.20.0 | 2026-12-31 | - | `ofo project audit <id\|name>` lists what in a project no longer matches reality, each with a fix when one is safe (needs the 2.69.0 bundle); `--prs` adds merged pull requests; changes nothing | 100 | 90 | 100 | 100 | 100 | 98 |
 | 11.19.0 | 2026-12-31 | - | `ofo` refuses to change the note of a selected item or an open approval, unless `--force` | 100 | 90 | 100 | 100 | 100 | 98 |
