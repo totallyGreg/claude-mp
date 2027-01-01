@@ -6,6 +6,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,7 +17,7 @@ FIXTURE = ROOT / "tests" / "fixtures" / "handoffs" / "perspective.json"
 ROLES = {"reviewTag": "My Approval ✅", "actionTag": "My Action 👤"}
 
 
-def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None):
+def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None, due=None):
     """Run the helper with HANDOFFS_OFO pointing at a stub that prints the fixture."""
     with tempfile.TemporaryDirectory() as d:
         stub = Path(d, "ofo")
@@ -26,6 +27,9 @@ def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None):
         if tagged is not None:
             Path(d, "tagged.json").write_text(json.dumps({"groups": [{"tasks": tagged}]}))
             answer += f"if [ \"$1 $2\" = 'list tagged' ]; then cat '{d}/tagged.json'; exit 0; fi\n"
+        if due is not None:
+            Path(d, "due.json").write_text(json.dumps(due))
+            answer += f"if [ \"$1 $2\" = 'projects review' ]; then cat '{d}/due.json'; exit 0; fi\n"
         stub.write_text(f"{shebang}\n{answer}{rest}")
         stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
         env = {**os.environ, "HANDOFFS_OFO": str(stub)}
@@ -37,6 +41,12 @@ def run(*args, ofo_body=None, path=None, roles=ROLES, tagged=None):
 def show(items):
     """An ofo stub whose perspective holds these items."""
     return "#!/bin/sh\ncat <<'EOF'\n" + json.dumps({"truncated": False, "items": items}) + "\nEOF\n"
+
+
+def due_project(i, days_ago, name=None, status="[object Project.Status: Active]"):
+    when = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    return {"id": i, "name": name or f"Project {i}", "folder": "F", "status": status,
+            "nextReviewDate": when.strftime("%Y-%m-%dT%H:%M:%S.000Z")}
 
 
 class HandoffsTests(unittest.TestCase):
@@ -138,6 +148,24 @@ class HandoffsTests(unittest.TestCase):
         self.assertEqual(out["next"]["id"], "a")
         self.assertEqual([i["id"] for i in out["flagged"]], ["b"])
         self.assertEqual([i["id"] for i in out["overdue"]], ["c"])
+
+    def test_projects_that_newly_came_due_are_named_and_the_older_backlog_only_counted(self):
+        rows = [due_project("old1", 40), due_project("new1", 2, "Repaint the porch"), due_project("old2", 9), due_project("new2", 0.5)]
+        out = json.loads(run(due={"success": True, "projects": rows}).stdout)["reviewDue"]
+        self.assertEqual(out["n"], 4)
+        self.assertEqual(out["older"], 2)
+        self.assertEqual([p["id"] for p in out["newly"]], ["new2", "new1"])
+        self.assertEqual(out["newly"][1], {"id": "new1", "name": "Repaint the porch", "days": 2})
+
+    def test_newly_due_stops_at_ten_and_still_counts_all(self):
+        rows = [due_project(f"p{i}", 1) for i in range(12)]
+        out = json.loads(run(due={"success": True, "projects": rows}).stdout)["reviewDue"]
+        self.assertEqual((out["n"], len(out["newly"]), out["older"]), (12, 10, 0))
+
+    def test_nothing_due_is_zero_and_an_unreadable_answer_is_null(self):
+        self.assertEqual(json.loads(run(due={"success": True, "projects": []}).stdout)["reviewDue"], {"n": 0, "newly": [], "older": 0})
+        self.assertIsNone(json.loads(run().stdout)["reviewDue"])  # the stub answers the perspective, not projects
+        self.assertIsNone(json.loads(run(due={"success": False, "error": "x"}).stdout)["reviewDue"])
 
     def test_missing_jq_stops_without_fallback(self):
         r = run(path="/nonexistent")
