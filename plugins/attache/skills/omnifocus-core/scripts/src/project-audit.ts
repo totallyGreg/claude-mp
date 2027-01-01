@@ -174,8 +174,9 @@ export function auditProject(facts: Facts, opts: AuditOptions = {}): Audit {
   else {
     for (const t of open) if (moves(t) > 1) add('whose-move', t, 'The task has ' + moves(t) + ' whose-move tags; keep one.');
     const untagged = leaves.filter((t) => moves(t) === 0);
-    if (managed) for (const t of untagged) add('whose-move', t, 'No whose-move tag (agent, review, action or waiting).');
-    else if (untagged.length) notChecked.push('missing whose-move tags: fewer than half the open tasks have one, so Attache is taken not to manage this project');
+    // One finding for all of them: listed one by one they drowned everything else (50 of 55 in a real project).
+    if (managed && untagged.length) add('whose-move', facts.project, untagged.length + ' task(s) have no whose-move tag (agent, review, action or waiting): ' + untagged.map((t) => t.name.slice(0, 60) + ' (' + t.id + ')').join('; ') + '.');
+    else if (!managed && untagged.length) notChecked.push('missing whose-move tags: fewer than half the open tasks have one, so Attache is taken not to manage this project');
   }
 
   if (!facts.reviewRole) notChecked.push('approval-block: the System Map has no reviewTag');

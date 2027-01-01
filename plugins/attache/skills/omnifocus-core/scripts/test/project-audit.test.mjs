@@ -70,10 +70,11 @@ test('doubled sections are found under either name; background after --- has its
   assert.deepEqual(duplicateSections('Outcome: a\n\n--- Background from the approval ---\nOutcome: b'), []);
 });
 
-test('whose-move tags: exactly one on a leaf; a project Attache does not manage is not flagged for none', () => {
+test('whose-move tags: exactly one on a leaf; untagged ones share one finding; a project Attache does not manage gets none', () => {
   const none = { tagIds: [] }, two = { tagIds: ['AGENT', 'REVIEW'] };
-  const managed = auditProject(facts([task('a'), task('b', two), task('c', none), task('g', none), task('s', { parentId: 'g' })]));
-  assert.deepEqual(rules(managed, 'whose-move'), ['b', 'c']);
+  const managed = auditProject(facts([task('a'), task('a2'), task('a3'), task('b', two), task('c', none), task('d', none), task('g', none), task('s', { parentId: 'g' })]));
+  assert.deepEqual(rules(managed, 'whose-move'), ['b', 'P']);
+  assert.match(managed.findings.find((f) => f.id === 'P').problem, /^2 task\(s\).*c \(c\); d \(d\)/);
   const other = auditProject(facts([task('a'), task('b', none), task('c', none)]));
   assert.deepEqual(rules(other, 'whose-move'), []);
   assert.match(other.notChecked.join(), /not to manage/);

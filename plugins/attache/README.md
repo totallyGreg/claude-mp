@@ -175,7 +175,7 @@ The OmniFocus and Siri triggers have no Claude to ask, so they write without a p
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-12-31
+**Score: 98/100** (Excellent) — 2027-01-01
 
 | Concs | Complx | Spec | Progr | Descr |
 |-------|--------|------|-------|-------|
