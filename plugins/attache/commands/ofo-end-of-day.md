@@ -5,8 +5,9 @@ allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo:*), 
 ---
 
 <!--
-/attache:ofo-end-of-day - Close the day into the daily note.
-ofo reads OmniFocus and writes through the archivist's vault-write. This command never edits vault files itself.
+/attache:ofo-end-of-day - Record the day in its daily note.
+ofo reads OmniFocus and runs the "End of Day" QuickAdd macro in Obsidian (docs/reference/integration-patterns.md).
+This command never edits vault files itself.
 -->
 
 Date: use `$ARGUMENTS` if given, else today (`date +%F`). Call it `<d>`.
@@ -14,15 +15,15 @@ Date: use `$ARGUMENTS` if given, else today (`date +%F`). Call it `<d>`.
 ## Step 1: Preview
 
 ```bash
-${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --vault Notes --summarize --print
+${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --summarize --print
 ```
 
-Show the user: the frontmatter keys, Closed today, the Summary callout, and any `LINT ERRORS` block (say so if there is one).
-If it says the daily note does not exist, tell the user and stop at Step 3 to ask about `--create`.
+Show the user: the properties, the closed list and the Summary callout. The note's layout comes from the vault's
+Closed Today template, and routine work is left out.
 
 ## Step 2: Your analysis
 
-Read the record: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --vault Notes --json`.
+Read the record: `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --json`.
 If useful, also `${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo perspective show "Attache: Current"`.
 
 Write 2-4 short lines: what moved, what is stuck, one suggestion for tomorrow. Use only what the record or the perspective shows.
@@ -38,10 +39,11 @@ On yes:
 ${CLAUDE_PLUGIN_ROOT}/skills/omnifocus-core/scripts/ofo end-of-day --date <d> --vault Notes --summarize --agent-summary <file> --agent-name Claude --write
 ```
 
-If the note is missing, say so and ask before adding `--create` (it makes the note the way the Obsidian Journals plugin would, from that journal's template; `--journal NAME` or `OFO_JOURNAL_DAILY` picks another journal).
+A missing note is made from the Journals config. The summary replaces only the Summary callout.
+If ofo says the macro is missing or out of date, point the user to integration-patterns.md § End of Day; don't write the note another way.
 
 ## Step 4: Report
 
-Say what ofo reported it wrote (keys changed, section merged, or "nothing: already up to date") and the note's name.
+Say what ofo reported (`completed_count`, and `verified: false` if it could not read the note back) and the date.
 
 Never edit vault files directly. Never use osascript.
