@@ -8,8 +8,47 @@
  * is unavailable stays absent; a real zero is 0.
  */
 import { DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { dayBounds, localDate, mdLiteral, sectionBounds, summarize } from './eod.js';
+import { dayBounds, localDate, summarize } from './eod.js';
+import { mdLiteral } from './md-literal.js';
 import { extractKeys, listBlock, mergeBlocks, readScalar, scalarBlock } from './frontmatter.js';
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const HEADING = /^(#{1,6})\s/;
+function outsideFences(lines) {
+    let fence = null;
+    return lines.map((l) => {
+        const m = FENCE.exec(l);
+        if (m) {
+            if (fence === null) {
+                fence = m[1];
+                return false;
+            }
+            if (m[1][0] === fence[0]) {
+                fence = null;
+                return false;
+            }
+        }
+        return fence === null;
+    });
+}
+/** Line range [start, end) of the section under `heading` (to the next heading of the same or higher level), or null. */
+export function sectionBounds(text, heading) {
+    const lines = text.split('\n');
+    const outside = outsideFences(lines);
+    const starts = lines.map((l, i) => (outside[i] && l.trimEnd() === heading ? i : -1)).filter((i) => i >= 0);
+    if (starts.length !== 1)
+        return null;
+    const start = starts[0];
+    const level = (HEADING.exec(heading)?.[1] ?? '##').length;
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+        const m = HEADING.exec(lines[i]);
+        if (outside[i] && m && m[1].length <= level) {
+            end = i;
+            break;
+        }
+    }
+    return { start, end };
+}
 export const WEEK_KEYS = ['completed_count', 'dropped_count', 'projects_dropped_count', 'projects_completed'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (y, m, d) => new Date(y, m - 1, d);

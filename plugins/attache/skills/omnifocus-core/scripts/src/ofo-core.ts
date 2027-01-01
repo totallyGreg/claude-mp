@@ -2013,6 +2013,28 @@ function listDropped(args: OfoArgs): OfoResult {
   return { success: true, since: since.toISOString(), count: tasks.length, tasks: tasks, projects: projects };
 }
 
+/** The compiled eod.ts: build-attache.sh defines it inside the library, so the record has one definition. */
+declare const eod: typeof import('./eod.js');
+
+/**
+ * dayRecord — the facts of one local day, for the daily note. The plug-in's End of Day action and
+ * `ofo end-of-day` both call this. `linkVault` adds the link that runs the "End of Day" macro there.
+ */
+function dayRecord(args: OfoArgs): OfoResult {
+  const date = args['date'] as string | undefined;
+  if (!date || !eod.isDay(date)) return { success: false, error: 'date must be YYYY-MM-DD' };
+  const { since, until } = eod.dayBounds(date);
+  const window = { sinceDate: since, untilDate: until, includeProjects: true, limit: 100000 };
+  const done = listRecentlyCompleted({ action: 'ofo-list-recently-completed', ...window });
+  const drops = listDropped({ action: 'ofo-list-dropped', ...window });
+  const record = eod.buildRecord(date, {
+    tasks: done['tasks'] as any[], projects: done['projects'] as any[],
+    droppedTasks: drops['tasks'] as any[], droppedProjects: drops['projects'] as any[],
+  }, args['excludeTags'] as string[] | undefined);
+  const vault = args['linkVault'] as string | undefined;
+  return { success: true, record, ...(vault ? { link: eod.endOfDayLink(vault, record) } : {}) };
+}
+
 /**
  * listProjectsForReview — active or on-hold projects whose nextReviewDate ≤ beforeDate (default now).
  */
@@ -2678,6 +2700,7 @@ function dispatch(args: OfoArgs): OfoResult | Promise<OfoResult> {
     case 'ofo-list-neglected-projects':  return listNeglectedProjects(args);
     case 'ofo-list-recently-completed':  return listRecentlyCompleted(args);
     case 'ofo-list-dropped':             return listDropped(args);
+    case 'ofo-day-record':               return dayRecord(args);
     case 'ofo-list-projects-for-review': return listProjectsForReview(args);
     case 'ofo-list-on-hold-projects':    return listOnHoldProjects(args);
     // D6.2 — project lifecycle

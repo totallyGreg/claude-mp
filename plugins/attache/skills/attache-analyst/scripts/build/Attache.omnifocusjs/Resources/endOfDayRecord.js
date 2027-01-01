@@ -1,35 +1,41 @@
 /**
- * End of Day: write the day's record into the daily note
+ * End of Day: record a day in its daily note
  *
- * A plug-in cannot run shell commands, so this opens the Shortcut "Attache End of Day" (made by
- * `ofo trigger install`), which runs ~/.local/bin/attache-trigger end-of-day: the same
- * `ofo end-of-day ... --write` Claude's /ofo-end-of-day runs, so the note is identical whoever starts it.
- * No form and no preview: the command is idempotent and refuses on drift. The x-callback form
- * brings OmniFocus back to the front when the Shortcut finishes; its notification carries the result.
+ * Asks for the day (today by default), reads it with ofoCore.dayRecord (the same record `ofo end-of-day`
+ * reads) and opens an obsidian://quickadd link that runs the "End of Day" macro in the Notes vault.
+ * The macro writes the note; run it as often as you like. It shows its own notice in Obsidian.
  *
  * Requirements:
  * - OmniFocus 4.8+
- * - The Shortcut "Attache End of Day" (run `ofo trigger install` once)
+ * - Obsidian with QuickAdd and Templater, and the "End of Day" package imported (see integration-patterns.md)
  */
 
 (() => {
-    const SHORTCUT = "Attache End of Day";
+    const VAULT = "Notes";
 
     const action = new PlugIn.Action(async function(selection, sender) {
         try {
-            // A bare "omnifocus:///" makes OmniFocus alert "Invalid URL"; returnUrl always gives a path.
-            const back = encodeURIComponent(this.plugIn.library("returnUrl").forWindow());
-            const url = URL.fromString(
-                "shortcuts://x-callback-url/run-shortcut?name=" + encodeURIComponent(SHORTCUT) +
-                "&x-success=" + back + "&x-error=" + back
-            );
-            if (!url) throw new Error("Could not build the Shortcuts URL");
+            const form = new Form();
+            form.addField(new Form.Field.Date("date", "Day", new Date()));
+            let result;
+            try {
+                result = await form.show("End of Day", "Record");
+            } catch (cancelled) {
+                return;
+            }
+            if (!result) return;
+            const day = result.values.date || new Date();
+            const pad = n => String(n).padStart(2, "0");
+            const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+
+            const read = this.plugIn.library("ofoCore").dayRecord({ date, linkVault: VAULT });
+            if (!read.success) throw new Error(read.error);
+            const url = URL.fromString(read.link);
+            if (!url) throw new Error("Could not build the Obsidian link");
             url.open();
         } catch (error) {
-            console.error("End of Day: write the day's record into the daily note error:", error);
-            const errorAlert = new Alert("End of Day Error",
-                error.message + "\n\nThe Shortcut \"" + SHORTCUT + "\" must exist: run `ofo trigger install` once.");
-            errorAlert.show();
+            console.error("End of Day error:", error);
+            new Alert("End of Day Error", error.message).show();
         }
     });
 

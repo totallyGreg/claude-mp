@@ -21,10 +21,11 @@ import { canonical, sinceWord } from './verbs.js';
 import { transport, transportName, buildDispatchScript, buildInlineScript, buildSyncScript, syncWhenFree, isWriteCall, TransportTimeout, EXIT_OUTCOME_UNKNOWN } from './ofo-transport.js';
 import { runTriggerInstall, defaultUuid } from './trigger-install.js';
 import { BUNDLE_NAME, pluginDirCandidates, installedCopies, attacheCopies, ofoCoreCopies, readCopy, bundleProblems, readManifest, installPlan, runInstall, type InstallEnv, type InstalledCopy } from './plugin-install.js';
-import { buildRecord, dayBounds, localDate, renderKeys, renderSection, currentSection, type DayData } from './eod.js';
-import { writeDay, dailyNote, previewDay, introducedLint, lintHeader } from './eod-write.js';
-import { openVault } from './eod-vault.js';
-import { summarizeDay, renderSummaryCallout, summaryForWrite } from './eod-summary.js';
+import { CHOICE, MACRO_VERSION, PACKAGE_NAME, localDate, type DayData, type EodRecord } from './eod.js';
+import { renderClosed, renderKeys } from './eod-preview.js';
+import { introducedLint, lintHeader } from './note-write.js';
+import { openVault } from './vault-session.js';
+import { summarizeDay, renderSummaryCallout } from './eod-summary.js';
 import { buildWeekRecord, weekRange, weekKeysOf, mergeWeekNote, closedBlock, CLOSED_HEADING, WEEK_SECTION, isoWeekOf, isoWeekRange, rangeBounds } from './weekly.js';
 import { writeWeek, weeklyNote } from './weekly-write.js';
 import { digestProject, type DigestInput } from './project-digest.js';
@@ -1314,12 +1315,13 @@ Commands:
                                     (Replace when its manifest version is newer). 'ofo bundle install Attache' installs the
                                     plug-in ofo talks to; no name lists the bundles ofo ships. Reads no Plug-Ins folder, never
                                     quits OmniFocus. --print: show the path, open nothing
-  trigger install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri triggers for end of day and the weekly review: copies the launcher stub to
-                                    ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the two Shortcuts ("Attache End of Day",
-                                    "Attache Weekly Review") and signs them into ~/Library/Caches/ofo/shortcuts/, then prints the open commands
-                                    that import them (one click each in Shortcuts). --open: run them. --print: show the plan, change nothing.
+  trigger install [--print] [--open] [--dev|--no-dev] Set up the OmniFocus-button and Siri trigger for the weekly review: copies the launcher stub to
+                                    ~/.local/bin/attache-trigger (a different one is backed up; the stub runs the newest Attache's launcher), builds the Shortcut
+                                    "Attache Weekly Review" and signs it into ~/Library/Caches/ofo/shortcuts/, then prints the open command
+                                    that imports it (one click in Shortcuts). --open: run it. --print: show the plan, change nothing.
                                     --dev: write ~/.config/attache/trigger.env so the launcher uses THIS ofo (a clone, or a release not yet in
-                                    the plugin cache): the Shortcuts can be tested before release. --no-dev removes that line again.
+                                    the plugin cache): the Shortcut can be tested before release. --no-dev removes that line again.
+                                    End of Day needs no Shortcut.
   clarity [--limit N]               Tasks with lowest clarity score (no estimate/tags/project); default limit 10
   projects stalled [--days N]              Active projects with no available next action or not modified in N days (default 14)
   health                            System health: inbox, overdue (with Catch Up metadata), flagged — single call
@@ -1329,22 +1331,18 @@ Commands:
                                     A bare YYYY-MM-DD is local midnight. Each task carries tags and repeating.
   dropped [--since <date>] [--until <date>] [--exclude-routine [--exclude-tag NAME]]   Tasks and projects dropped in the window (default: last 24h). Only items whose own
                                     dropDate is in the window: tasks dropped via their project or folder are left out.
-  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]... [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]
-                                    The day's history for the daily note (default: today, vault Notes). Non-routine tasks completed
-                                    (not tagged Routine🔁; --exclude-tag NAME, repeatable, overrides), projects completed, tasks/projects dropped. --json: the record;
-                                    --markdown: the Evening Wind Down section; --print (default): the keys and section --write would
-                                    leave, merged with the current note. --write: through the archivist's vault-write; keys replaced in
-                                    place, section merged (a human Summary, Ran overnight, Needs you tomorrow, Usage are kept), reruns
-                                    change nothing. --create: make a missing note the way the Obsidian Journals plugin would: its folder, name and template come from the
-                                    plugin's config (--journal NAME or OFO_JOURNAL_DAILY, default ☀️Periodic daily), then the journal key, date fields and
-                                    {{date}} variables are filled. Never edits files itself.
-                                    --summarize: the Summary callout ("> [!ai]- Summary · by: Apple Foundation Models") gets a headline and up to
-                                    three highlights from Apple's on-device model (/usr/bin/fm), prompted from the record only; if fm fails the callout
-                                    says "AI unavailable: <error>" and the write still lands. --agent-summary FILE: the caller's own markdown (e.g.
-                                    Claude's) goes in the same callout under "> **<NAME>:**" (--agent-name, default agent). With either flag the
-                                    callout is replaced as a whole (fm output varies, so a rerun may rewrite it); without them it is kept untouched.
-                                    --keep-summary (with --summarize): a Summary that already has real text (not "none yet", not "AI unavailable") is
-                                    kept and fm is not asked, so a rerun from the OmniFocus button or Siri writes nothing.
+  end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print|--write] [--vault NAME] [--journal NAME] [--exclude-tag NAME]... [--summarize] [--agent-summary FILE [--agent-name NAME]]
+                                    The day's record for the daily note (default: today, vault Notes). Tasks completed and not routine
+                                    (Routine🔁 on the task or its project; --exclude-tag NAME, repeatable, replaces the tag), projects
+                                    completed, tasks/projects dropped. The same record as the End of Day action in OmniFocus.
+                                    --print (default) and --markdown list it; --json is the record. None of them reads the vault.
+                                    --write: runs the "End of Day" QuickAdd macro through the obsidian CLI and reads the note back. The
+                                    macro replaces the properties and "### Closed today" (layout: the vault's "Closed Today" template), makes a
+                                    missing note from the Journals config (--journal NAME or OFO_JOURNAL_DAILY), and keeps all else.
+                                    It does not go through vault-write, so no lint or zone check applies.
+                                    Facts only by default. --summarize: a Summary callout from Apple's on-device model (/usr/bin/fm);
+                                    --agent-summary FILE: your own markdown in that callout (--agent-name, default agent). Either replaces
+                                    only the callout; without them, or when fm fails, the note's callout is kept.
   weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME] [--journal NAME] [--exclude-tag NAME]...
                                     The week's OmniFocus numbers for the weekly note (default: the current ISO week, vault Notes).
                                     Range: the note's journal-start-date..journal-end-date inclusive (else the ISO week Monday..Sunday, said on stderr).
@@ -2172,18 +2170,43 @@ function readPeriod(since: string, until: string): DayData {
   return data;
 }
 
+/** One `obsidian` CLI call in a named vault; never brings Obsidian forward or opens a note. */
+function obsidianCli(vault: string, args: string[]): string {
+  try {
+    return execFileSync('obsidian', [`vault=${vault}`, ...args], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    const err = e as { stdout?: string; stderr?: string; message: string };
+    throw new Error(`obsidian ${args[0]} failed: ${(err.stdout || err.stderr || err.message).trim()}`);
+  }
+}
+
+/** Run the "End of Day" QuickAdd macro, then read the note back. QuickAdd itself confirms nothing about a macro. */
+function writeDailyNote(vault: string, record: EodRecord, extra: { journal?: string; summary?: string }): void {
+  const vars = { record: JSON.stringify(record), macro: String(MACRO_VERSION), ...extra };
+  const out = obsidianCli(vault, ['quickadd:run', `choice=${CHOICE}`, `vars=${JSON.stringify(vars)}`]);
+  let reply: { ok?: boolean; error?: string } = {};
+  try { reply = JSON.parse(out); } catch { reply = { ok: false, error: out.trim() }; }
+  if (!reply.ok) die(`End of Day was not written: ${reply.error ?? 'QuickAdd gave no reason'}\nThe macro "${CHOICE}" comes from ${PACKAGE_NAME}: see integration-patterns.md § End of day.`);
+  // Journals names daily notes by date unless its name template says otherwise; then there is nothing to read back by.
+  const note = obsidianCli(vault, ['read', `file=${record.date}`]);
+  const verified = !note.startsWith('Error:');
+  if (verified && !new RegExp(`^completed_count: ${record.completed_count}$`, 'm').test(note)) {
+    die(`QuickAdd reported success, but the note read back for ${record.date} does not show completed_count: ${record.completed_count}. Check the note.`);
+  }
+  process.stdout.write(JSON.stringify({ success: true, vault, date: record.date, completed_count: record.completed_count, verified }, null, 2) + '\n');
+}
+
 function cmdEndOfDay(args: string[]): void {
   let date = localDate(new Date());
   let mode: 'json' | 'markdown' | 'print' = 'print';
-  let write = false, create = false, summarize = false, keepSummary = false;
+  let write = false, summarize = false;
   let agentFile = '', agentName = 'agent';
-  let vault = 'Notes', journal: string | undefined;
+  let vault = 'Notes', journal = process.env['OFO_JOURNAL_DAILY'] || undefined;
   const excludeTags: string[] = [];
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--exclude-tag': excludeTags.push(args[++i] || die('--exclude-tag requires a tag name')); break;
       case '--summarize': summarize = true; break;
-      case '--keep-summary': keepSummary = true; break;
       case '--agent-summary': agentFile = args[++i] || die('--agent-summary requires a file'); break;
       case '--agent-name': agentName = args[++i] || die('--agent-name requires a name'); break;
       case '--date':     date = args[++i] || ''; break;
@@ -2191,7 +2214,6 @@ function cmdEndOfDay(args: string[]): void {
       case '--markdown': mode = 'markdown'; break;
       case '--print':    mode = 'print'; break;
       case '--write':    write = true; break;
-      case '--create':   create = true; break;
       case '--vault':    vault = args[++i] || ''; break;
       case '--journal':  journal = args[++i] || die('--journal requires a name'); break;
       default: die('Unknown flag: ' + args[i]);
@@ -2199,58 +2221,31 @@ function cmdEndOfDay(args: string[]): void {
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) die('--date must be YYYY-MM-DD');
   if (!vault) die('--vault needs a name');
-  if (create && !write) die('--create only applies with --write');
-  if (keepSummary && !summarize) die('--keep-summary only applies with --summarize');
-  if (keepSummary && agentFile) die('--keep-summary and --agent-summary conflict: the agent summary replaces the callout');
   let agentText = '';
   if (agentFile) {
     try { agentText = readFileSync(agentFile, 'utf-8'); } catch (e) { die('--agent-summary: ' + (e instanceof Error ? e.message : String(e))); }
     if (!agentText.trim()) die('--agent-summary file is empty: ' + agentFile);
   }
 
-  const { since, until } = dayBounds(date);
-  const tags = excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG];
-  const data = readPeriod(since, until);
-  const warnings = routineWarnings(tags);
+  const read = JSON.parse(runActionCapture('ofo-day-record', { date, ...(excludeTags.length ? { excludeTags } : {}) }));
+  if (!read.success) die('Reading the day failed: ' + (read.error ?? 'unknown error') + (/Unknown action/.test(read.error ?? '') ? '. ' + DEPLOY_HINT : ''));
+  const record = read.record as EodRecord;
+  const warnings = routineWarnings(excludeTags.length ? excludeTags : [DEFAULT_EXCLUDE_TAG]);
   for (const w of warnings) process.stderr.write(w + '\n');
-  const rec = buildRecord(date, data, tags);
-  // Without --summarize / --agent-summary the callout is left as it is; with either, it is replaced as a whole.
-  // --keep-summary: a real callout already in the note stays, and fm is not asked (the OmniFocus button and Siri rerun this).
-  const makeSummary = (): string | null => {
-    const fm = summarize ? summarizeDay(rec) : null;
-    if (fm && !fm.ok) process.stderr.write('note: AI unavailable: ' + fm.error + '\n');
-    return renderSummaryCallout(fm, agentText ? { name: agentName, text: agentText } : undefined);
-  };
-  const noteText = (): string | null => {
-    try { const s = openVault(vault); try { return s.io.read(dailyNote(s.io, date, vault, journal).note); } finally { s.close(); } } catch { return null; }
-  };
-  const summary = keepSummary ? summaryForWrite({ keep: true, note: noteText(), run: makeSummary }) : makeSummary();
+
+  // Facts only unless asked. A failed model run sends no callout, so the note keeps the one it has.
+  const fm = summarize ? summarizeDay(record) : null;
+  if (fm && !fm.ok) process.stderr.write('note: AI unavailable, the facts are written without it: ' + fm.error + '\n');
+  const summary = renderSummaryCallout(fm?.ok ? fm.summary : null, agentText ? { name: agentName, text: agentText } : undefined) ?? undefined;
 
   if (write) {
-    const session = openVault(vault);
-    try {
-      const r = writeDay(session.io, rec, { create, vault, summary, journal });
-      process.stdout.write(JSON.stringify({ success: true, vault, ...r, wrote: r.wrote.length ? r.wrote : ['nothing: already up to date'] }, null, 2) + '\n');
-    } catch (e) {
-      die(e instanceof Error ? e.message : String(e));
-    } finally { session.close(); }
+    try { writeDailyNote(vault, record, { ...(journal ? { journal } : {}), ...(summary ? { summary } : {}) }); } catch (e) { die(e instanceof Error ? e.message : String(e)); }
     return;
   }
-  if (mode === 'json') { process.stdout.write(JSON.stringify({ success: true, ...rec, ...(summary ? { summary } : {}) }, null, 2) + '\n'); return; }
-  if (mode === 'markdown') { process.stdout.write(renderSection(rec, null, summary)); return; }
-
-  // --print: exactly what --write would leave, merged with the current note when it can be read
-  let note = '(unknown: see below)';
-  let current: string | null = null, state = 'not read', lint = '';
-  try {
-    const session = openVault(vault);
-    try {
-      note = dailyNote(session.io, date, vault, journal).note;
-      current = session.io.read(note); state = current === null ? 'missing (--write needs --create)' : 'exists';
-      lint = lintHeader(introducedLint(session.io, note, current, previewDay(current, rec, summary)));
-    } finally { session.close(); }
-  } catch (e) { state = 'not read: ' + (e instanceof Error ? e.message : String(e)); }
-  process.stdout.write(`${lint}${warnings.map((w) => 'warning: ' + w + '\n').join('')}note: ${vault}/${note} (${state})\n\n--- frontmatter keys (replaced in place) ---\n${renderKeys(rec)}\n\n--- section ---\n${renderSection(rec, current === null ? null : currentSection(current), summary)}`);
+  if (mode === 'json') { process.stdout.write(JSON.stringify({ success: true, ...record, ...(summary ? { summary } : {}) }, null, 2) + '\n'); return; }
+  const section = (summary ? summary + '\n\n' : '') + renderClosed(record) + '\n';
+  if (mode === 'markdown') { process.stdout.write(section); return; }
+  process.stdout.write(`${warnings.map((w) => 'warning: ' + w + '\n').join('')}day: ${date} (the note's layout comes from the vault's "Closed Today" template)\n\n--- properties ---\n${renderKeys(record)}\n\n--- closed ---\n${section}`);
 }
 
 function cmdWeeklyReview(args: string[]): void {

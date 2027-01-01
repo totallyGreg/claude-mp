@@ -34,7 +34,7 @@ export function openVault(vault, env = process.env) {
     let tmp = null;
     const vwEnv = { ...env };
     if (bound !== root) {
-        tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+        tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
         const swapped = m ? cfg.replace(/^vault_path:.*$/m, `vault_path: ${root}`) : `vault_path: ${root}\n${cfg}`;
         writeFileSync(join(tmp, 'local.md'), swapped);
         vwEnv['ARCHIVIST_LOCAL_MD'] = join(tmp, 'local.md');
@@ -46,7 +46,7 @@ export function openVault(vault, env = process.env) {
         },
         apply(note, content, { base }) {
             if (!tmp)
-                tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+                tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
             const src = join(tmp, 'content.md');
             writeFileSync(src, content);
             const args = ['apply', note, '--from', src, '--base', base];
@@ -61,7 +61,7 @@ export function openVault(vault, env = process.env) {
         },
         lint(note, content) {
             if (!tmp)
-                tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+                tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
             const src = join(tmp, 'check.md');
             writeFileSync(src, content);
             const r = spawnSync(vw, ['check', src, '--as', note], { encoding: 'utf-8', env: vwEnv });

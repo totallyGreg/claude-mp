@@ -77,9 +77,18 @@ Decided 2026-12-23 ([#300](https://github.com/totallyGreg/claude-mp/issues/300))
 6. **Computed facts are fields, not verbs**: `info` returns `doneWhen` (`--fields id,name,doneWhen`) rather than a `done-when` verb.
 7. **Renames keep the old name as a hidden alias**: `canonical()` maps the public name to the internal command, so the old name still dispatches; `ofo help`, the intent map, the agent and the skills show only the new name. Removing an alias is a breaking change (major version).
 8. **Say which plugin.** Two things are called Attache: the Claude Code plugin `attache` (agent, skills, ofo; updated with `claude plugin update`) and the Attache OmniFocus bundle, `Attache.omnifocusjs` (runs inside OmniFocus; installed with `ofo bundle install Attache`). In docs that cover both, "plugin" alone means the Claude Code plugin; the other is "the Attache bundle" or "the Attache OmniFocus plug-in". ofo itself knows only OmniFocus and its bundle, never the Claude plugin or the agent that calls it, so inside ofo "plugin" (`pluginVersion`, `pluginWarning`) means the bundle.
-9. **Unchanged on purpose**: `end-of-day` and `weekly-review` (Shortcuts and the trigger launcher call them), `stats`, `health`, `dump`, `api`, `system-map`.
+9. **Unchanged on purpose**: `end-of-day` and `weekly-review` (the slash commands and the trigger launcher call them), `stats`, `health`, `dump`, `api`, `system-map`.
 
 When you add a verb: pick its noun first, check `ofo help` for a word that already means something, add the help line in `helpText()` (verb help is found by its first words), a row in `references/ofo_intent_map.md`, and a `verbs.test.mjs` case if it renames anything.
+
+## The End of Day record and macro
+
+Design and install: `docs/reference/integration-patterns.md` § End of Day.
+
+- **Record:** `omnifocus-core/scripts/src/eod.ts`, compiled twice: into the CLI, and into `ofoCore` (build-attache.sh wraps it in its own scope) for the `ofo-day-record` action. Keep it import-free apart from `completed-filter.ts`.
+- **Macro:** sources in `omnifocus-core/assets/quickadd/` (`endOfDay.js`, `Closed Today.md`). `build-quickadd.mjs` (part of `npm run build:cli`) adds the markdown escaping (`md-literal.ts`), the macro version and the default journal, and writes the committed package.
+- **Version:** raise `MACRO_VERSION` in `eod.ts` with any change to the script or to what the triggers send it, so an old install is refused. The package file name carries it. The default template is only used when a vault has none.
+- **Tests:** `test/quickadd-macro.test.mjs` runs the packaged script against a stand-in Obsidian; `test/day-record.test.mjs` shows both triggers send the same record.
 
 ## Adding a New ofo Action
 

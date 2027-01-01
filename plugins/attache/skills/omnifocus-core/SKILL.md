@@ -6,7 +6,7 @@ description: |
   Do NOT trigger for: "create OmniFocus plugin" (use omnifocus-generator skill), "analyze my system" or "discover my patterns" (use attache-analyst skill), pure GTD methodology questions (use gtd-coach skill).
 license: MIT
 metadata:
-  version: 11.21.0
+  version: 11.22.0
   author: totally-tools
 compatibility:
   platforms: [macos]
@@ -79,13 +79,13 @@ scripts/ofo perspective rules                # All custom perspectives with reso
 scripts/ofo perspective rules "Name"         # Single perspective filter rules (IDs → named links)
 scripts/ofo perspective set --name "View" --rules '[...]'  # Set perspective filter rules
 scripts/ofo completed --since today [--by-tag]   # Today's completions (JSON)
-scripts/ofo end-of-day --markdown              # The day's history formatted for the daily note
+scripts/ofo end-of-day --markdown              # The day's closed tasks as a list
 scripts/ofo completed --since today --exclude-routine [--exclude-tag NAME]  # Drop tasks carrying the routine tag (default Routine🔁; --exclude-tag repeatable)
 scripts/ofo completed --since <date> [--until <date>] [--projects] [--exclude-routine]  # Tasks (and projects) completed in a window
 scripts/ofo dropped [--since <date>] [--until <date>]  # Tasks and projects dropped in a window (own dropDate only)
-scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print] [--write [--create]] [--vault NAME] [--summarize [--keep-summary]] [--agent-summary FILE [--agent-name NAME]]  # The day's history for the daily note (write goes through vault-write); --summarize / --agent-summary fill the Summary callout
+scripts/ofo end-of-day [--date YYYY-MM-DD] [--json|--markdown|--print|--write] [--vault NAME] [--summarize] [--agent-summary FILE [--agent-name NAME]]  # The day's record; --write runs the End of Day QuickAdd macro (not vault-write); docs/reference/integration-patterns.md
 scripts/ofo weekly-review [--week YYYY-Www | --date YYYY-MM-DD] [--json|--print] [--write [--create]] [--vault NAME]  # The week's numbers into the weekly note's frontmatter (write goes through vault-write; --create makes a missing note from the New Week template)
-scripts/ofo trigger install [--print] [--open] [--dev|--no-dev]  # Outside-Claude triggers: copies scripts/attache-trigger to ~/.local/bin, builds and signs the Shortcuts "Attache End of Day" / "Attache Weekly Review" into ~/Library/Caches/ofo/shortcuts/, prints the `open` commands (one click each); --dev points the launcher at this ofo through ~/.config/attache/trigger.env (test before release), --no-dev undoes it; the OmniFocus Automation menu and Siri then run the same ofo command as Claude
+scripts/ofo trigger install [--print] [--open] [--dev|--no-dev]  # Weekly review outside Claude: copies scripts/attache-trigger to ~/.local/bin, builds and signs the Shortcut "Attache Weekly Review" into ~/Library/Caches/ofo/shortcuts/, prints the `open` command; --dev points the launcher at this ofo (test before release), --no-dev undoes it. End of Day needs no Shortcut
 scripts/ofo dump                             # Snapshot JSON: all active tasks (--limit N, --notes), projects, perspectives
 scripts/ofo stats                            # Counts: inbox/flagged/overdue/projects/tasks/reviewOverdue/plannedToday/withEstimate;
                                              # pluginWarning when the installed Attache plug-in is older than the source

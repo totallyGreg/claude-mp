@@ -53,7 +53,6 @@ export function parseJournal(text, name, type, vault) {
 export function loadJournal(io, name, type, vault) {
     return parseJournal(io.read(JOURNALS_CONFIG), name, type, vault);
 }
-export const dayPeriod = (date) => ({ start: date, end: date });
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const p2 = (n) => String(n).padStart(2, '0');

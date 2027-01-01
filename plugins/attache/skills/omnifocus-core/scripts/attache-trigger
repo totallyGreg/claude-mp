@@ -1,9 +1,8 @@
 #!/bin/zsh -l
-# attache-trigger — the one stable entry point for end of day and the weekly review started outside Claude:
+# attache-trigger — the one stable entry point for the weekly review started outside Claude:
 # the OmniFocus Automation menu / toolbar, Siri, a Shortcut. `ofo trigger-install` installs a thin
 # stub (attache-trigger-stub) at ~/.local/bin/attache-trigger that execs the newest Attache's copy of this file.
 #
-#   attache-trigger end-of-day     ofo end-of-day --vault Notes --summarize --keep-summary --write --create
 #   attache-trigger weekly-review  ofo weekly-review --vault Notes --write --create
 #   attache-trigger --resolve      print what it would run; changes nothing
 #
@@ -71,9 +70,10 @@ case "${1:-}" in
     print "node=$(command -v node || print 'not found')"
     print "obsidian=$(command -v obsidian || print 'not found')"
     exit 0 ;;
-  end-of-day)    LABEL="End of day";     ARGS=(end-of-day --vault "$VAULT" --summarize --keep-summary --write --create) ;;
+  # End of Day is an OmniFocus action now; an old Shortcut may still call this.
+  end-of-day)    print 'End of Day now runs inside OmniFocus (Automation menu > End of Day): delete the Shortcut "Attache End of Day".'; exit 0 ;;
   weekly-review) LABEL="Weekly review";  ARGS=(weekly-review --vault "$VAULT" --write --create) ;;
-  *) print "attache-trigger: usage: end-of-day | weekly-review | --resolve"; exit 0 ;;
+  *) print "attache-trigger: usage: weekly-review | --resolve"; exit 0 ;;
 esac
 
 [[ -n "$OFO" && -x "$OFO" ]] || { print "$LABEL failed: ofo not found (is the Attache plugin installed under $CACHE/attache?)"; exit 0; }

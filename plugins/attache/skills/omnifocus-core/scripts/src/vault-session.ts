@@ -7,7 +7,7 @@ import { execFileSync, spawnSync } from 'child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
-import type { NoteIO } from './eod-write.js';
+import type { NoteIO } from './note-write.js';
 
 function configPath(env: NodeJS.ProcessEnv): string {
   if (env['ARCHIVIST_LOCAL_MD']) return env['ARCHIVIST_LOCAL_MD'];
@@ -38,7 +38,7 @@ export function openVault(vault: string, env: NodeJS.ProcessEnv = process.env): 
   let tmp: string | null = null;
   const vwEnv: NodeJS.ProcessEnv = { ...env };
   if (bound !== root) {
-    tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+    tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
     const swapped = m ? cfg.replace(/^vault_path:.*$/m, `vault_path: ${root}`) : `vault_path: ${root}\n${cfg}`;
     writeFileSync(join(tmp, 'local.md'), swapped);
     vwEnv['ARCHIVIST_LOCAL_MD'] = join(tmp, 'local.md');
@@ -50,7 +50,7 @@ export function openVault(vault: string, env: NodeJS.ProcessEnv = process.env): 
       return existsSync(p) ? readFileSync(p, 'utf-8') : null;
     },
     apply(note, content, { base }) {
-      if (!tmp) tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+      if (!tmp) tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
       const src = join(tmp, 'content.md');
       writeFileSync(src, content);
       const args = ['apply', note, '--from', src, '--base', base];
@@ -60,7 +60,7 @@ export function openVault(vault: string, env: NodeJS.ProcessEnv = process.env): 
       if (res.ok === false) throw new Error('vault-write refused: ' + (res.error ?? out));
     },
     lint(note, content) {
-      if (!tmp) tmp = mkdtempSync(join(tmpdir(), 'ofo-eod-'));
+      if (!tmp) tmp = mkdtempSync(join(tmpdir(), 'ofo-note-'));
       const src = join(tmp, 'check.md');
       writeFileSync(src, content);
       const r = spawnSync(vw, ['check', src, '--as', note], { encoding: 'utf-8', env: vwEnv });

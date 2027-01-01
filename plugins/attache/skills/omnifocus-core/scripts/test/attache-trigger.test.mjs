@@ -47,18 +47,18 @@ test('a dir without ofo is skipped: the newest dir that has it wins', () => {
 test('ATTACHE_OFO and VAULT_WRITE override the cache', () => {
   const c = fakeCache(['13.9.0'], ['2.8.1'], DONE);
   const mine = join(c.root, 'my-ofo'); exe(mine, '#!/bin/sh\necho "mine $*" >> "' + c.root + '/log"\n' + DONE + '\n');
-  const r = run(c, ['end-of-day'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' });
+  const r = run(c, ['weekly-review'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' });
   assert.equal(r.status, 0);
-  assert.match(c.log(), /^mine end-of-day /);
+  assert.match(c.log(), /^mine weekly-review /);
   assert.match(run(c, ['--resolve'], { ATTACHE_OFO: mine, VAULT_WRITE: '/x/vault-write' }).stdout, /ofo=.*my-ofo \(env\)\n[^]*vault-write=\/x\/vault-write \(env\)/);
 });
 
-test('end-of-day runs the one command with the cache vault-write; one line, exit 0', () => {
-  const c = fakeCache(['13.10.0'], ['2.8.1'], DONE);
+test('end-of-day runs nothing any more: one line saying where it went, exit 0 (an old Shortcut may still call it)', () => {
+  const c = fakeCache(['13.32.0'], ['2.8.1'], DONE);
   const r = run(c, ['end-of-day']);
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, 'End of day: wrote frontmatter + section → 2026-12-22.md\n');
-  assert.equal(c.log(), `13.10.0 end-of-day --vault Notes --summarize --keep-summary --write --create VW=${c.cache}/archivist/2.8.1/bin/vault-write\n`);
+  assert.equal(r.stdout, 'End of Day now runs inside OmniFocus (Automation menu > End of Day): delete the Shortcut "Attache End of Day".\n');
+  assert.equal(c.log(), '');
 });
 
 test('weekly-review runs ofo weekly-review --vault Notes --write --create', () => {
@@ -70,9 +70,9 @@ test('weekly-review runs ofo weekly-review --vault Notes --write --create', () =
 
 test('nothing to write is "already up to date"; a created note says so', () => {
   const up = fakeCache(['13.10.0'], [], `echo '{"success":true,"note":"a/2026-12-22.md","created":false,"wrote":["nothing: already up to date"]}'`);
-  assert.equal(run(up, ['end-of-day']).stdout, 'End of day: already up to date → 2026-12-22.md\n');
+  assert.equal(run(up, ['weekly-review']).stdout, 'Weekly review: already up to date → 2026-12-22.md\n');
   const made = fakeCache(['13.10.0'], [], `echo '{"success":true,"note":"a/2026-12-22.md","created":true,"wrote":["frontmatter+section"]}'`);
-  assert.equal(run(made, ['end-of-day']).stdout, 'End of day: note created, wrote frontmatter+section → 2026-12-22.md\n');
+  assert.equal(run(made, ['weekly-review']).stdout, 'Weekly review: note created, wrote frontmatter+section → 2026-12-22.md\n');
 });
 
 test('failure: ofo exits 1 with {success:false,error} on stderr -> one "failed:" line, exit 0', () => {
@@ -84,19 +84,19 @@ test('failure: ofo exits 1 with {success:false,error} on stderr -> one "failed:"
 
 test('failure without JSON (crash) and success:false on stdout are still one line', () => {
   const crash = fakeCache(['13.10.0'], [], 'echo "boom: no OmniFocus" >&2; exit 3');
-  assert.equal(run(crash, ['end-of-day']).stdout, 'End of day failed: boom: no OmniFocus\n');
+  assert.equal(run(crash, ['weekly-review']).stdout, 'Weekly review failed: boom: no OmniFocus\n');
   const soft = fakeCache(['13.10.0'], [], `echo '{"success":false,"error":"plug-in too old"}'`);
-  assert.equal(run(soft, ['end-of-day']).stdout, 'End of day failed: plug-in too old\n');
+  assert.equal(run(soft, ['weekly-review']).stdout, 'Weekly review failed: plug-in too old\n');
 });
 
 test('no ofo in the cache, and an unknown subcommand: a line, exit 0', () => {
   const c = fakeCache([], [], DONE);
-  const r = run(c, ['end-of-day']);
+  const r = run(c, ['weekly-review']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^End of day failed: ofo not found/);
+  assert.match(r.stdout, /^Weekly review failed: ofo not found/);
   const u = run(c, ['bogus']);
   assert.equal(u.status, 0);
-  assert.match(u.stdout, /usage: end-of-day \| weekly-review \| --resolve/);
+  assert.match(u.stdout, /usage: weekly-review \| --resolve/);
 });
 
 // The settings file ~/.config/attache/trigger.env: parsed, never sourced; env wins; only three keys.
@@ -126,7 +126,7 @@ test('settings file: injection is plain text, never run; the last line wins; no 
   assert.equal(r['ofo'], `$(touch ${pwn}) (file)`);
   assert.equal(r['vault-write'], '$HOME/x (file)', 'no variable expansion');
   assert.equal(r['vault'], 'Last (file)');
-  run(c, ['end-of-day']);
+  run(c, ['weekly-review']);
   assert.equal(existsSync(pwn), false, 'nothing in the file was executed');
 });
 
@@ -137,8 +137,8 @@ test('precedence: environment over file over cache; an unset key falls back to t
   let r = resolved(c);
   assert.equal(r['ofo'], `${mine} (file)`);
   assert.match(r['vault-write'], /archivist\/2\.8\.1\/bin\/vault-write \(cache\)$/);
-  run(c, ['end-of-day']);
-  assert.match(c.log(), /^file end-of-day --vault Work --summarize/);
+  run(c, ['weekly-review']);
+  assert.match(c.log(), /^file weekly-review --vault Work --write/);
   r = resolved(c, { ATTACHE_OFO: '/env/ofo', ATTACHE_VAULT: 'Env' });
   assert.equal(r['ofo'], '/env/ofo (env)');
   assert.equal(r['vault'], 'Env (env)');

@@ -2,15 +2,14 @@
 // The Journals config as ofo reads it: parsing, where a note goes, what Journals adds to a note it creates.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseJournal, loadJournal, journalName, journalNotePath, renderVars, formatDate, applyJournal, dayPeriod, DEFAULT_JOURNAL } from '../build/journals.js';
+import { parseJournal, loadJournal, journalName, journalNotePath, renderVars, formatDate, applyJournal, DEFAULT_JOURNAL } from '../build/journals.js';
 import { isoWeekRange } from '../build/weekly.js';
-import { writeDay } from '../build/eod-write.js';
 import { writeWeek } from '../build/weekly-write.js';
-import { buildRecord } from '../build/eod.js';
 import { buildWeekRecord } from '../build/weekly.js';
-import { sha256, stableSha } from '../build/eod-write.js';
+import { sha256, stableSha } from '../build/note-write.js';
 import { CONFIG, CONFIG_PATH, DAY, WEEK } from './journals-fixture.mjs';
 
+const dayPeriod = (date) => ({ start: date, end: date });
 const day = () => parseJournal(CONFIG, DEFAULT_JOURNAL.day, 'day', 'Notes');
 const week = () => parseJournal(CONFIG, DEFAULT_JOURNAL.week, 'week', 'Notes');
 
@@ -90,21 +89,7 @@ function vault(tpl) {
     apply(n, c, { base }) { if (sha256(files[n]) !== base && stableSha(files[n]) !== base) throw new Error('drift'); files[n] = c; },
     createFromTemplate(n, t) { made.push([n, t]); files[n] = tpl; } };
 }
-const DAYTPL = '---\naliases:\n- Sunday\nWeek: "[[2026-W51]]"\nMonth: "[[2026-12|December]]"\nQuarter: "[[2026Q4]]"\nYear: "[[2026]]"\nfileClass: journal\njournal: ☀️Periodic daily\nwins: []\n---\n# 🌎 x\n[[2026-12-21|Yesterday]] <=> [[2026-12-23|Tomorrow]]\n';
 
-test('writeDay --create: Journals path and template, journal-date set, Month/Quarter/Year from the date, rerun writes nothing', () => {
-  const io = vault(DAYTPL);
-  const rec = buildRecord('2027-01-01', { tasks: [] });
-  const r = writeDay(io, rec, { create: true, vault: 'Notes' });
-  assert.equal(r.note, DAY('2027-01-01')); assert.deepEqual(io.made, [[DAY('2027-01-01'), '900 📐Templates/910 File Templates/🌄 New Day.md']]);
-  const t = io.files[DAY('2027-01-01')];
-  assert.equal(t.match(/^journal: /gm).length, 1);
-  for (const l of ['journal-date: 2027-01-01', 'Month: "[[2027-01|January]]"', 'Quarter: "[[2027Q1]]"', 'Year: "[[2027]]"']) assert.ok(t.includes(l + '\n'), l);
-  assert.ok(!t.includes('journal-start-date') && !t.includes('journal-end-date'));
-  assert.ok(t.includes('[[2026-12-31|Yesterday]] <=> [[2027-01-02|Tomorrow]]'));
-  const again = writeDay(io, rec, { create: true, vault: 'Notes' });
-  assert.deepEqual([again.created, again.wrote], [false, []]); assert.equal(io.made.length, 1);
-});
 
 test('writeWeek --create across 2026-W53 and 2027-W01: path, key set, rerun writes nothing', () => {
   for (const [wk, start, end] of [['2026-W53', '2026-12-28', '2027-01-03'], ['2027-W01', '2027-01-04', '2027-01-10']]) {
@@ -120,10 +105,9 @@ test('writeWeek --create across 2026-W53 and 2027-W01: path, key set, rerun writ
 });
 
 test('a custom journal name is honoured, and a missing config is a clear error before anything is made', () => {
-  const io = vault(DAYTPL);
-  assert.throws(() => writeDay(io, buildRecord('2026-12-20', { tasks: [] }), { create: true, vault: 'Notes', journal: 'Other' }), /no journal "Other"/);
+  const io = vault(NOTE);
+  assert.throws(() => writeWeek(io, buildWeekRecord('2026-W51', { ...isoWeekRange('2026-W51'), source: 'iso-week' }, { tasks: [] }), { vault: 'Notes', create: true, journal: 'Other' }), /no journal "Other"/);
   const bare = { ...io, read: () => null };
-  assert.throws(() => writeDay(bare, buildRecord('2026-12-20', { tasks: [] }), { create: true, vault: 'Notes' }), /No Journals config/);
   assert.throws(() => writeWeek(bare, buildWeekRecord('2026-W51', { ...isoWeekRange('2026-W51'), source: 'iso-week' }, { tasks: [] }), { vault: 'Notes', create: true }), /No Journals config/);
   assert.equal(io.made.length, 0);
 });

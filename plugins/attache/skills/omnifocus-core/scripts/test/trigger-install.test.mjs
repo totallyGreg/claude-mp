@@ -1,5 +1,5 @@
 // Run: node --test test/trigger-install.test.mjs  (after `npm run build:cli`)
-// `ofo trigger-install` in a fake HOME with a stubbed `shortcuts`: stub copy and backup, both Shortcuts built and
+// `ofo trigger-install` in a fake HOME with a stubbed `shortcuts`: stub copy and backup, the Weekly Review Shortcut built and
 // signed into the cache, the open commands printed (not run), --print changing nothing, --open running them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,27 +38,26 @@ test('installs the stub (not the full launcher), builds and signs both Shortcuts
   assert.deepEqual(readFileSync(DEST(f.home)), launcher);
   assert.notDeepEqual(readFileSync(DEST(f.home)), fullLauncher);
   assert.ok(statSync(DEST(f.home)).mode & 0o100, 'launcher is executable');
-  assert.deepEqual(readdirSync(CACHE(f.home)).sort(), ['Attache End of Day.shortcut', 'Attache Weekly Review.shortcut'], 'no .unsigned leftovers');
-  assert.deepEqual(out.open, [`open "${CACHE(f.home)}/Attache End of Day.shortcut"`, `open "${CACHE(f.home)}/Attache Weekly Review.shortcut"`]);
+  assert.deepEqual(readdirSync(CACHE(f.home)).sort(), ['Attache Weekly Review.shortcut'], 'no .unsigned leftovers');
+  assert.deepEqual(out.open, [`open "${CACHE(f.home)}/Attache Weekly Review.shortcut"`]);
   const log = f.log().trim().split('\n');
-  assert.equal(log.length, 2);
-  assert.match(log[0], /^sign --mode people-who-know-me --input .*\.unsigned\/Attache End of Day\.shortcut --output .*Attache End of Day\.shortcut$/);
+  assert.equal(log.length, 1);
+  assert.match(log[0], /^sign --mode people-who-know-me --input .*\.unsigned\/Attache Weekly Review\.shortcut --output .*Attache Weekly Review\.shortcut$/);
 });
 
-test('each Shortcut runs the launcher with its subcommand, then shows the result as a notification', () => {
+test('the Shortcut runs the launcher with its subcommand, then shows the result as a notification', () => {
   const f = fake(); f.run();
   // the signed files are binary plists: read them as XML
   const xml = (n) => spawnSync('plutil', ['-convert', 'xml1', '-o', '-', join(CACHE(f.home), n + '.shortcut')], { encoding: 'utf8' }).stdout;
-  const eod = xml('Attache End of Day'), wk = xml('Attache Weekly Review');
-  assert.match(eod, /<string>exec "\$HOME\/\.local\/bin\/attache-trigger" end-of-day<\/string>/);
+  const wk = xml('Attache Weekly Review');
   assert.match(wk, /<string>exec "\$HOME\/\.local\/bin\/attache-trigger" weekly-review<\/string>/);
-  for (const t of [eod, wk]) {
+  for (const t of [wk]) {
     assert.match(t, /is\.workflow\.actions\.runshellscript[^]*is\.workflow\.actions\.notification/);
     const ids = [...t.matchAll(/<key>UUID<\/key>\s*<string>([0-9A-F-]{36})<\/string>/g)].map((m) => m[1]);
     assert.equal(ids.length, 3, 'comment, script, notification');
     assert.ok(t.includes(`<key>OutputUUID</key>\n          <string>${ids[1]}`) || t.includes(`<string>${ids[1]}</string>`), 'the notification reads the script output');
   }
-  const lint = spawnSync('plutil', ['-lint', join(CACHE(f.home), 'Attache End of Day.shortcut')], { encoding: 'utf8' });
+  const lint = spawnSync('plutil', ['-lint', join(CACHE(f.home), 'Attache Weekly Review.shortcut')], { encoding: 'utf8' });
   if (lint.error === undefined) assert.equal(lint.status, 0, lint.stdout + lint.stderr);
 });
 
@@ -91,8 +90,7 @@ test('an old full copy of the launcher is replaced by the stub (backed up); --pr
 test('every Shortcut starts with a Comment: Purpose, Use when, Needs, Input / Output, Used by, Source (with the version)', () => {
   const f = fake(); f.run();
   const json = (n) => JSON.parse(spawnSync('plutil', ['-convert', 'json', '-o', '-', join(CACHE(f.home), n + '.shortcut')], { encoding: 'utf8' }).stdout);
-  for (const [n, who] of [['Attache End of Day', 'Siri ("Attache End of Day"), OmniFocus Automation menu (End of Day), Claude (/attache:ofo-end-of-day)'],
-                          ['Attache Weekly Review', 'Siri ("Attache Weekly Review"), OmniFocus Automation menu (Weekly Review: Record the Week), Claude (/attache:ofo-weekly-review)']]) {
+  for (const [n, who] of [['Attache Weekly Review', 'Siri ("Attache Weekly Review"), OmniFocus Automation menu (Weekly Review: Record the Week), Claude (/attache:ofo-weekly-review)']]) {
     const first = json(n).WFWorkflowActions[0];
     assert.equal(first.WFWorkflowActionIdentifier, 'is.workflow.actions.comment');
     const lines = first.WFWorkflowActionParameters.WFCommentActionText.split('\n');
@@ -109,7 +107,8 @@ test('--print shows the plan and changes nothing (no launcher, no files, shortcu
   const out = JSON.parse(f.run('--print').stdout);
   assert.equal(out.dryRun, true);
   assert.equal(out.launcher.state, 'installed');
-  assert.equal(out.open.length, 2);
+  assert.equal(out.open.length, 1);
+  assert.match(out.next, /delete the old .Attache End of Day. Shortcut/i);
   assert.ok(!existsSync(join(f.home, '.local')) && !existsSync(join(f.home, 'Library')));
   assert.equal(f.log(), '');
 });
@@ -179,8 +178,8 @@ test('the file handed to `shortcuts sign` is a binary plist (bplist00) named *.s
   writeFileSync(stub, `#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --input) i="$2";; --output) o="$2";; esac; shift; done\nhead -c 8 "$i" >> "${f.root}/magic.log"; echo >> "${f.root}/magic.log"; case "$i" in *.shortcut) ;; *) echo "bad extension: $i" >&2; exit 1;; esac; cp "$i" "$o"\n`);
   assert.equal(f.run().status, 0);
   assert.ok(readFileSync(join(f.root, 'magic.log'), 'latin1').length > 0);
-  assert.deepEqual(readFileSync(join(f.root, 'magic.log'), 'latin1').trim().split('\n'), ['bplist00', 'bplist00']);
-  for (const n of ['Attache End of Day', 'Attache Weekly Review']) {
+  assert.deepEqual(readFileSync(join(f.root, 'magic.log'), 'latin1').trim().split('\n'), ['bplist00']);
+  for (const n of ['Attache Weekly Review']) {
     const file = join(CACHE(f.home), `${n}.shortcut`);
     assert.equal(readFileSync(file).subarray(0, 8).toString('latin1'), 'bplist00');
     const lint = spawnSync('plutil', ['-lint', file], { encoding: 'utf8' });

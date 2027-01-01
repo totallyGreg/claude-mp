@@ -1,8 +1,13 @@
 // Run: node --test test/end-of-day.test.mjs  (after `npm run build:cli`; pure functions, no OmniFocus, no vault)
-// The end-of-day record: what the day closed, as frontmatter keys and an Evening Wind Down section.
+// The end-of-day record: what the day closed, and how names are written as literal markdown.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecord, renderSection, mergeFrontmatter, sectionBounds, applySection, dayBounds, renderKeys, SECTION_HEADING } from '../build/eod.js';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildRecord, dayBounds } from '../build/eod.js';
+import { renderClosed, renderKeys } from '../build/eod-preview.js';
 
 const at = (h, m, day = 20) => new Date(2026, 11, day, h, m).toISOString();
 const t = (id, project, h, m, extra = {}) => ({ id, name: 'Task ' + id, project, completionDate: at(h, m), tags: [], repeating: false, ...extra });
@@ -58,64 +63,18 @@ test('unavailable sources leave keys absent; a real zero is 0', () => {
   assert.equal(z.projects_dropped_count, 0);
 });
 
-const SECTION_EMPTY = [SECTION_HEADING, '', '> [!ai]- Summary', '> none yet', '', '### Closed today', 'none', '', '### Ran overnight', 'none', '', '### Needs you tomorrow', 'none', '', '### Usage', 'none', ''].join('\n');
 
-test('empty day renders none everywhere with the summary placeholder', () => {
-  assert.equal(renderSection(buildRecord('2026-12-20', { tasks: [] }), null), SECTION_EMPTY);
-});
 
-test('closed today groups by project with HH:MM bullets and omnifocus links', () => {
-  const md = renderSection(buildRecord('2026-12-20', { tasks: [t('a1', 'Alpha', 9, 5, { name: 'Fix [the] thing' }), t('a2', 'Alpha', 10, 0), t('b1', 'Beta', 8, 0)] }), null);
-  assert.ok(md.includes('### Closed today\n**Alpha (2)**\n- 09:05 · [Fix \\[the\\] thing](omnifocus:///task/a1)\n- 10:00 · [Task a2](omnifocus:///task/a2)\n\n**Beta (1)**\n- 08:00 · [Task b1](omnifocus:///task/b1)\n\n### Ran overnight'), md);
-});
 
-test('rerun keeps a human summary, human sections and unknown subsections; replaces Closed today', () => {
-  const existing = [SECTION_HEADING, '', '> [!ai]- Summary · by: attache', '> Real summary.', '', '### Closed today', 'old stuff', '', '### Ran overnight', 'Backup ran at 3am', '', '### Needs you tomorrow', 'none', '', '### Usage', '12k tokens', '', '### My own heading', 'keep me', '---', ''].join('\n');
-  const md = renderSection(buildRecord('2026-12-20', { tasks: [t('a1', 'Alpha', 9, 5)] }), existing);
-  assert.ok(md.includes('> Real summary.') && !md.includes('none yet'));
-  assert.ok(md.includes('Backup ran at 3am') && md.includes('12k tokens') && md.includes('### My own heading\nkeep me'));
-  assert.ok(!md.includes('old stuff') && md.includes('**Alpha (1)**'));
-  assert.ok(md.includes('### Needs you tomorrow\nnone'));
-  assert.ok(md.trimEnd().endsWith('---'), 'the separator that closed the section stays');
-  assert.equal(renderSection(buildRecord('2026-12-20', { tasks: [t('a1', 'Alpha', 9, 5)] }), md), md, 'idempotent');
-});
 
-test('a note with a summary callout of another shape still gets the placeholder only when no ai Summary exists', () => {
-  const existing = [SECTION_HEADING, '---', '', ''].join('\n');
-  const md = renderSection(buildRecord('2026-12-20', { tasks: [] }), existing);
-  assert.ok(md.includes('> [!ai]- Summary\n> none yet'));
-  assert.ok(md.trimEnd().endsWith('---') && !md.startsWith(SECTION_HEADING + '\n---'), 'template separator moves to the tail');
-});
 
-const NOTE = ['---', 'tags:', '- x', 'journal-date: 2026-12-20', 'frictions: []', 'wins: []', 'challenges: []', '---', '# T', '', SECTION_HEADING, '---', '', '# Summary', ''].join('\n');
 
-test('frontmatter: replace in place, add missing, never duplicate, skip absent keys', () => {
-  const rec = buildRecord('2026-12-20', { tasks: [t('a1', 'Alpha, "the" one: x', 9, 5), t('a2', 'Alpha, "the" one: x', 9, 6)] });
-  const once = mergeFrontmatter(NOTE, rec);
-  assert.ok(once.includes('wins:\n  - "Alpha, \\"the\\" one: x · 2 tasks"\ncompleted_count: 2\nchallenges: []'));
-  assert.ok(once.includes('completed_count: 2'));
-  assert.ok(!once.includes('projects_completed') && !once.includes('dropped_count'));
-  assert.equal(once.split('wins:').length, 2);
-  assert.equal(mergeFrontmatter(once, rec), once, 'twice → same');
-  const longer = mergeFrontmatter(once, buildRecord('2026-12-20', { tasks: [t('a1', 'B', 9, 5)], projects: [], droppedTasks: [], droppedProjects: [] }));
-  assert.equal(longer.split('wins:').length, 2);
-  assert.ok(longer.includes('wins:\n  - "B · 1 task"\ncompleted_count: 1\nprojects_completed: []\ndropped_count: 0\nprojects_dropped_count: 0\nchallenges: []') && longer.includes('projects_completed: []') && longer.includes('dropped_count: 0'));
-  assert.equal(longer.split('completed_count:').length, 2);
-});
 
 test('frontmatter: list values with commas survive as one entry each', () => {
   const lines = renderKeys(buildRecord('2026-12-20', { tasks: [t('a', 'A, B', 1, 0)], projects: [{ id: 'q', name: 'X, Y', completionDate: at(2, 0) }] }));
   assert.ok(lines.includes('  - "A, B · 1 task"') && lines.includes('  - "2026-12-20 · X, Y"'));
 });
 
-test('sections: bounds ignore code fences; applySection appends when missing', () => {
-  const noSection = '---\na: 1\n---\n# T\n```\n## 🌒 Evening Wind Down\n```\n';
-  assert.equal(sectionBounds(noSection, SECTION_HEADING), null);
-  const sec = renderSection(buildRecord('2026-12-20', { tasks: [] }), null);
-  const out = applySection(noSection, sec);
-  assert.ok(out.endsWith('\n' + sec) && sectionBounds(out, SECTION_HEADING));
-  assert.equal(applySection(out, renderSection(buildRecord('2026-12-20', { tasks: [] }), sec)), out);
-});
 
 test('a repeating project without the routine tag is listed', () => {
   const r = buildRecord('2026-12-20', { tasks: [], projects: [{ id: 'q', name: 'Quarterly review', completionDate: at(9, 0), repeating: true }] });
@@ -158,4 +117,45 @@ test('record: tasks inside a routine project (or a copy of one) are left out; in
   assert.equal(r.completed_count, 2);
   assert.deepEqual(r.wins, ['Taxes · 2 tasks']);
   assert.deepEqual(r.closed.map((c) => c.id), ['x3', 'x4']);
+});
+
+// --- markdown-sensitive names ---
+const NASTY = [
+  'S85 step 3: abctl abs <METHOD> <path>', 'fix [x] and [[link]]', 'a|b|c', '#tag first', 'see #42 and a#b', '*bold* and **more** _it_ snake_case',
+  'C:\\dir\\', 'trailing slash \\', 'price $5 and $10', 'a ~~b~~ ==c== %%d%%', 'R&amp;D &#35; & more', 'it`s odd <X>', 'run `<keep>` and <drop> <a href="x">',
+  '<https://example.com> auto', '1 < 2 > 0', '![img](x) [^1]', '`=evil()` code', 'tab\there   spaces',
+];
+const nastyRec = (names) => buildRecord('2026-12-20', { tasks: names.map((n, i) => t('n' + i, n, 9, i, { name: n })), projects: [], droppedTasks: [], droppedProjects: [] });
+
+test('the backfill form: <…> spans in a name are wrapped in backticks', () => {
+  const sec = renderClosed(nastyRec(['S85 step 3: abctl abs <METHOD> <path>']));
+  assert.ok(sec.includes('[S85 step 3: abctl abs `<METHOD>` `<path>`](omnifocus:///task/n0)'), sec);
+});
+
+
+test('no name is read as markup: escapes cover [ ] | # * _ $ ~ = % & \\ ` <', () => {
+  const sec = renderClosed(nastyRec(['a [x] b|c #d *e* f_ $g ~~h~~ ==i== %%j%% &amp; k\\ `l']));
+  const line = sec.split('\n').find((l) => l.startsWith('- '));
+  assert.ok(line.includes('a \\[x\\] b\\|c \\#d \\*e\\* f\\_ \\$g \\~\\~h\\~\\~ \\=\\=i\\=\\= \\%\\%j\\%\\% \\&amp; k\\\\ &#96;l'), line);
+  assert.ok(renderClosed(nastyRec(['snake_case_name v1.2_x'])).includes('[snake_case_name v1.2_x]'));
+});
+
+test('project group headings and YAML strings take the same names', () => {
+  const rec = buildRecord('2026-12-20', { tasks: [t('p', '<P> *x*', 9, 0, { name: 't' })], projects: [{ id: 'pp', name: 'Proj "q" \\ <Z>', completionDate: at(10, 0) }], droppedTasks: [], droppedProjects: [] });
+  const sec = renderClosed(rec);
+  assert.ok(sec.includes('**`<P>` \\*x\\* (1)**'), sec);
+  const keys = renderKeys(rec);
+  assert.ok(keys.includes('  - "<P> *x* · 1 task"') && keys.includes('  - "2026-12-20 · Proj \\"q\\" \\\\ <Z>"'), keys);
+});
+
+const hasVWc = spawnSync('vault-write', ['--help']).status === 0;
+test('every nasty name passes the real vault-write lint (check), as a bullet and as a heading', { skip: !hasVWc }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'eod-lint-'));
+  for (const name of NASTY) {
+    const rec = nastyRec([name]);
+    const f = join(root, 'n.md');
+    writeFileSync(f, '---\nwins: []\n---\n# T\n\n' + renderClosed(rec));
+    const r = spawnSync('vault-write', ['check', f], { encoding: 'utf-8' });
+    assert.equal(r.status, 0, name + ' -> ' + r.stdout);
+  }
 });

@@ -1,5 +1,5 @@
 // Run: node --test test/trigger-actions.test.mjs  (after `npm run build:cli`)
-// The OmniFocus menu actions "End of Day" and "Weekly Review: Record the Week" only open a Shortcut by name; that name
+// The OmniFocus menu action "Weekly Review: Record the Week" only opens a Shortcut by name; that name
 // must be the one `ofo trigger-install` builds, and the action must be in the manifest with its strings in the bundle.
 import { test } from 'node:test';
 import vm from 'node:vm';
@@ -27,7 +27,7 @@ async function run(id) {
   return { action, opened, alerts };
 }
 
-for (const [id, kind] of [['endOfDayRecord', 'end-of-day'], ['weeklyRecord', 'weekly-review']]) {
+for (const [id, kind] of [['weeklyRecord', 'weekly-review']]) {
   test(`${id} opens the x-callback Shortcut "${kind}" builds, and returns to OmniFocus`, async () => {
     const name = SHORTCUTS.find((s) => s.kind === kind).name;
     const { action, opened, alerts } = await run(id);

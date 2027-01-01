@@ -6,7 +6,8 @@ import { spawnSync } from 'child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { release, tmpdir } from 'os';
 import { join } from 'path';
-import { mdLiteral, hasRealSummary, type EodRecord } from './eod.js';
+import type { EodRecord } from './eod.js';
+import { mdLiteral } from './md-literal.js';
 
 export const FM_BY = 'Apple Foundation Models';
 const CHARS_PER_TOKEN = 2.4;   // JSON of names and ids, per references/apple-fm.md (same as foundationModelsUtils.ts)
@@ -117,27 +118,16 @@ export function dropCopiedHighlights(highlights: string[], rec: EodRecord): stri
 
 const quote = (line: string): string => (line.trim() === '' ? '>' : '> ' + line);
 
-/** The Summary callout: the model's part (or why it is missing), then the calling agent's own part. null when there is nothing to put in it. */
-export function renderSummaryCallout(fm: SummaryResult | null, agent?: { name: string; text: string }): string | null {
+/** The Summary callout: the model's part, then the calling agent's own part. null when there is nothing to put in it. */
+export function renderSummaryCallout(fm: FmSummary | null, agent?: { name: string; text: string }): string | null {
   const text = agent?.text.replace(/\s+$/, '') ?? '';
   const agentName = mdLiteral(agent?.name || 'agent');
   if (!fm && !text) return null;
   const lines: string[] = [`> [!ai]- Summary · by: ${fm ? FM_BY : agentName}`];
-  if (fm) {
-    if (fm.ok) lines.push(`> ${mdLiteral(fm.summary.headline)}`, ...fm.summary.highlights.map((h) => `> - ${mdLiteral(h)}`));
-    else lines.push(`> AI unavailable: ${mdLiteral(fm.error)}`);
-  }
+  if (fm) lines.push(`> ${mdLiteral(fm.headline)}`, ...fm.highlights.map((h) => `> - ${mdLiteral(h)}`));
   if (text) {
     if (fm) lines.push('>', `> **${agentName}:**`);
     lines.push(...text.split('\n').map(quote));
   }
   return lines.join('\n');
-}
-
-/**
- * The callout a write should use. With `keep` and a real Summary already in the note, null: the note's callout stays
- * and the on-device model is not asked, so a second tap on the button changes nothing. Otherwise `run()` makes it.
- */
-export function summaryForWrite(o: { keep: boolean; note: string | null; run: () => string | null }): string | null {
-  return o.keep && hasRealSummary(o.note) ? null : o.run();
 }

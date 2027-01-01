@@ -54,6 +54,14 @@ cat > "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_HEADER'
 
 IIFE_HEADER
 
+# The day record (eod.ts and the routine rule it uses), scoped so its helpers can't collide with ofoCore's.
+{
+  echo "  const eod = (() => {"
+  sed -E '/^import /d; s/^export //' "${INTERMEDIATE_DIR}/completed-filter.js" "${INTERMEDIATE_DIR}/eod.js"
+  echo "  return { isDay, dayBounds, buildRecord, endOfDayLink };"
+  echo "  })();"
+} >> "${BUNDLE_DIR}/Resources/ofoCore.js"
+
 echo "$CORE_JS" >> "${BUNDLE_DIR}/Resources/ofoCore.js"
 
 cat >> "${BUNDLE_DIR}/Resources/ofoCore.js" << 'IIFE_FOOTER'
@@ -88,6 +96,7 @@ lib.getProjectFacts = getProjectFacts;
   lib.listNeglectedProjects = listNeglectedProjects;
   lib.listRecentlyCompleted = listRecentlyCompleted;
   lib.listDropped = listDropped;
+  lib.dayRecord = dayRecord;
   lib.listProjectsForReview = listProjectsForReview;
   // D6.2 — Project lifecycle
   lib.markProjectReviewed = markProjectReviewed;
@@ -155,7 +164,7 @@ EXPECTED_FNS=(
   getPerspective configurePerspective tagTask getTags getTaggedTasks findSimilar getProjectFacts createBatch
   getPerspectiveRules dumpDatabase getStats assessClarity stalledProjects getHealth
   listWaitingFor listSomedayMaybe listNeglectedProjects listRecentlyCompleted
-  listProjectsForReview markProjectReviewed listFolders createProject projectFromTemplate updateProject
+  dayRecord listProjectsForReview markProjectReviewed listFolders createProject projectFromTemplate updateProject
   createFolder renameFolder moveFolder aiCheck
   dispatch
 )

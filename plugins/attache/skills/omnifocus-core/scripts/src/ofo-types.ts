@@ -41,6 +41,7 @@ export type OfoAction =
   | 'ofo-list-neglected-projects'
   | 'ofo-list-recently-completed'
   | 'ofo-list-dropped'
+  | 'ofo-day-record'
   | 'ofo-list-projects-for-review'
   | 'ofo-list-on-hold-projects'
   // D6.2 — Project lifecycle
