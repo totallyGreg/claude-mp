@@ -7,7 +7,7 @@
     "clean": "rm -rf build/Attache.omnifocusjs build/ofo-cli.js build/ofo-types.js build/ofo-stub.js build/intermediate",
     "build": "npm run build:plugin && npm run build:cli",
     "build:plugin": "bash ../../attache-analyst/scripts/build-attache.sh",
-    "build:cli": "tsc --project src/tsconfig.cli.json && cp src/ofo-stub.js build/ofo-stub.js",
+    "build:cli": "tsc --project src/tsconfig.cli.json && cp src/ofo-stub.js build/ofo-stub.js && node build-quickadd.mjs",
     "deploy": "open ../../attache-analyst/scripts/build/Attache.omnifocusjs"
   },
   "keywords": [

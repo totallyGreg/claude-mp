@@ -8,8 +8,40 @@
  * is unavailable stays absent; a real zero is 0.
  */
 import { DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { dayBounds, localDate, mdLiteral, sectionBounds, summarize, type DayData } from './eod.js';
+import { dayBounds, localDate, summarize, type DayData } from './eod.js';
+import { mdLiteral } from './md-literal.js';
 import { extractKeys, listBlock, mergeBlocks, readScalar, scalarBlock, type KeyBlock } from './frontmatter.js';
+
+const FENCE = /^\s*(`{3,}|~{3,})/;
+const HEADING = /^(#{1,6})\s/;
+
+function outsideFences(lines: string[]): boolean[] {
+  let fence: string | null = null;
+  return lines.map((l) => {
+    const m = FENCE.exec(l);
+    if (m) {
+      if (fence === null) { fence = m[1] as string; return false; }
+      if ((m[1] as string)[0] === fence[0]) { fence = null; return false; }
+    }
+    return fence === null;
+  });
+}
+
+/** Line range [start, end) of the section under `heading` (to the next heading of the same or higher level), or null. */
+export function sectionBounds(text: string, heading: string): { start: number; end: number } | null {
+  const lines = text.split('\n');
+  const outside = outsideFences(lines);
+  const starts = lines.map((l, i) => (outside[i] && l.trimEnd() === heading ? i : -1)).filter((i) => i >= 0);
+  if (starts.length !== 1) return null;
+  const start = starts[0] as number;
+  const level = (HEADING.exec(heading)?.[1] ?? '##').length;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = HEADING.exec(lines[i] as string);
+    if (outside[i] && m && (m[1] as string).length <= level) { end = i; break; }
+  }
+  return { start, end };
+}
 
 export const WEEK_KEYS = ['completed_count', 'dropped_count', 'projects_dropped_count', 'projects_completed'];
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { applyClosedWeek, closedBlock, buildWeekRecord, weekRange, isoWeekOf, isoWeekRange, rangeBounds, mergeWeek, weekKeysOf } from '../build/weekly.js';
 import { CONFIG, CONFIG_PATH, WEEK } from './journals-fixture.mjs';
 import { writeWeek } from '../build/weekly-write.js';
-import { sha256, stableSha } from '../build/eod-write.js';
+import { sha256, stableSha } from '../build/note-write.js';
 
 const at = (d, h = 9, m = 0) => new Date(2026, 11, d, h, m).toISOString();
 const task = (id, d, o = {}) => ({ id, name: o.name ?? 'Task ' + id, project: 'P', completionDate: at(d, o.h ?? 9), tags: o.tags ?? [], repeating: !!o.repeating });

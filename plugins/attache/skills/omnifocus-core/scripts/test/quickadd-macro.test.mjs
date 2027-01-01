@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MACRO_VERSION, PACKAGE_NAME } from '../build/eod.js';
-import { formatDate, journalNotePath, parseJournal, dayPeriod } from '../build/journals.js';
+import { formatDate, journalNotePath, parseJournal } from '../build/journals.js';
 import { CONFIG, CONFIG_PATH, DAY } from './journals-fixture.mjs';
 
 const assets = new URL('../../assets/quickadd/', import.meta.url);
@@ -173,7 +173,7 @@ test('a summary replaces only the Summary callout; without one the callout is ke
 test('a missing note is made from the Journals config, with what Journals adds', async () => {
   const o = obsidian();
   await o.run(vars());
-  const path = journalNotePath(parseJournal(CONFIG, '☀️Periodic daily', 'day', 'x'), dayPeriod(D));
+  const path = journalNotePath(parseJournal(CONFIG, '☀️Periodic daily', 'day', 'x'), { start: D, end: D });
   assert.equal(path, NOTE_PATH);
   const t = o.store[path];
   assert.ok(t, 'the note is where Journals would put it');
@@ -230,4 +230,19 @@ test('an out-of-date macro says so and writes nothing', async () => {
   const o = obsidian({ [NOTE_PATH]: NOTE });
   await assert.rejects(o.run(vars(REC, { macro: String(MACRO_VERSION + 1) })), new RegExp(`version ${MACRO_VERSION}.*needs version ${MACRO_VERSION + 1}.*import`, 'i'));
   assert.deepEqual(o.writes, []);
+});
+
+test('text already in the section before the first run is never taken for ours', async () => {
+  for (const section of ['\nTYPED\n\n---\n', '\nTYPED\n', '\n> [!ai]- Summary\n> none yet\n\nTYPED\n---\n', '---\n', '\n']) {
+    const o = obsidian({ [NOTE_PATH]: NOTE.replace('## 🌒 Evening Wind Down\n---\n', `## 🌒 Evening Wind Down\n${section}`) });
+    await o.run(vars());
+    const first = o.store[NOTE_PATH];
+    await o.run(vars());
+    await o.run(vars({ ...REC, completed_count: 1, closed: [REC.closed[0]] }));
+    await o.run(vars());
+    const t = o.store[NOTE_PATH];
+    assert.equal(t, first, section);
+    if (section.includes('TYPED')) assert.ok(t.indexOf('TYPED') < t.indexOf('### Closed today'), t);
+    assert.ok(t.endsWith('# Summary 🏁\nmine\n'));
+  }
 });

@@ -49,8 +49,8 @@ test('every result has a path after omnifocus:///', () => {
   }
 });
 
-test('both actions use the helper and never the bare URL', () => {
-  for (const a of ['endOfDayRecord', 'weeklyRecord']) {
+test('the Shortcut action uses the helper and never the bare URL', () => {
+  for (const a of ['weeklyRecord']) {
     const src = fs.readFileSync(path.join(dir, `assets/Attache.omnifocusjs/Resources/${a}.js`), 'utf8');
     assert.match(src, /library\("returnUrl"\)\.forWindow\(\)/);
     assert.doesNotMatch(src, /encodeURIComponent\("omnifocus:\/\/\/"\)/);

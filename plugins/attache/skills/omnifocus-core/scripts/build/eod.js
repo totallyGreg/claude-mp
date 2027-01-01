@@ -1,17 +1,15 @@
 /**
- * End-of-day record: what a local day closed in OmniFocus, as daily-note frontmatter keys and the
- * "## 🌒 Evening Wind Down" section. Pure (no OmniFocus, no I/O): unit-testable under plain node.
- *
- * Contract: frontmatter keys are replaced in place and never appended twice; a key whose source is
- * unavailable is left out; the section keeps what a human wrote (Summary callout, Ran overnight,
- * Needs you tomorrow, Usage, unknown subsections) and replaces only "### Closed today".
+ * End-of-day record: the facts of what a local day closed in OmniFocus. Pure (no OmniFocus, no I/O).
+ * The one definition for both triggers: build-attache.sh compiles it into ofoCore, which the plug-in's
+ * End of Day action and `ofo end-of-day` (action ofo-day-record) both call. The "End of Day" QuickAdd
+ * macro writes the record into the daily note; the vault's "Closed Today" template decides the layout.
+ * Routine work (tag Routine🔁 on the task or its project) is left out.
  */
 import { isRoutine, DEFAULT_EXCLUDE_TAG } from './completed-filter.js';
-import { listBlock, scalarBlock, mergeBlocks } from './frontmatter.js';
-export const SECTION_HEADING = '## 🌒 Evening Wind Down';
-export const SUMMARY_PLACEHOLDER = '> [!ai]- Summary\n> none yet';
-const OURS = '### Closed today';
-const HUMAN_SUBSECTIONS = ['### Ran overnight', '### Needs you tomorrow', '### Usage'];
+/** Raise with any change to the macro's script or template, or to what the triggers send it. */
+export const MACRO_VERSION = 1;
+export const CHOICE = 'End of Day';
+export const PACKAGE_NAME = `attache-end-of-day-v${MACRO_VERSION}.quickadd.json`;
 const SEP = '·'; // U+00B7
 const pad = (n) => (n < 10 ? '0' : '') + n;
 /** Local midnight to the next local midnight for YYYY-MM-DD, as ISO instants (the window is [since, until)). */
@@ -61,209 +59,13 @@ export function buildRecord(date, data, excludeTag = DEFAULT_EXCLUDE_TAG) {
         rec.projects_dropped_count = s.projects_dropped_count;
     return rec;
 }
-// --- Frontmatter ---
-/** The managed keys as YAML lines, in contract order; keys without a source are not rendered. */
-export function renderKeys(rec) {
-    return keyBlocks(rec).map((b) => b.lines.join('\n')).join('\n');
+/** True for a real calendar day written YYYY-MM-DD. */
+export function isDay(date) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    return !!m && localDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) === date;
 }
-function keyBlocks(rec) {
-    const out = [listBlock('wins', rec.wins), scalarBlock('completed_count', rec.completed_count)];
-    if (rec.projects_completed)
-        out.push(listBlock('projects_completed', rec.projects_completed));
-    if (rec.dropped_count !== undefined)
-        out.push(scalarBlock('dropped_count', rec.dropped_count));
-    if (rec.projects_dropped_count !== undefined)
-        out.push(scalarBlock('projects_dropped_count', rec.projects_dropped_count));
-    return out;
-}
-export function mergeFrontmatter(note, rec) { return mergeBlocks(note, keyBlocks(rec)); }
-// --- Section ---
-const FENCE = /^\s*(`{3,}|~{3,})/;
-const HEADING = /^(#{1,6})\s/;
-function outsideFences(lines) {
-    let fence = null;
-    return lines.map((l) => {
-        const m = FENCE.exec(l);
-        if (m) {
-            if (fence === null) {
-                fence = m[1];
-                return false;
-            }
-            if (m[1][0] === fence[0]) {
-                fence = null;
-                return false;
-            }
-        }
-        return fence === null;
-    });
-}
-/** Line range [start, end) of the section under `heading` (to the next heading of the same or higher level), or null. */
-export function sectionBounds(text, heading) {
-    const lines = text.split('\n');
-    const outside = outsideFences(lines);
-    const starts = lines.map((l, i) => (outside[i] && l.trimEnd() === heading ? i : -1)).filter((i) => i >= 0);
-    if (starts.length !== 1)
-        return null;
-    const start = starts[0];
-    const level = (HEADING.exec(heading)?.[1] ?? '##').length;
-    let end = lines.length;
-    for (let i = start + 1; i < lines.length; i++) {
-        const m = HEADING.exec(lines[i]);
-        if (outside[i] && m && m[1].length <= level) {
-            end = i;
-            break;
-        }
-    }
-    return { start, end };
-}
-// What vault-write's linter reads as an inline code span / an HTML-like tag (kept in step with archivist's vault-write).
-const CODE_SPAN = /(`+)(.+?)\1/g;
-const MARKUP = new RegExp([
-    String.raw `<\/?[A-Za-z][\w-]*(?:\s[^<>\x60]*)?\/?>`, // <METHOD>, <path>, <a href="x">: wrapped in backticks, the linter's own advice
-    String.raw `\\|[*\[\]|<$]`, // backslash, emphasis, link/wikilink brackets, table pipe, stray <, math
-    '`', // a lone backtick (code spans in the name are kept whole)
-    String.raw `&(?=#?\w+;)`, // &amp; would render as &
-    '~~|==|%%', // strikethrough, highlight, comment
-    String.raw `(?<![A-Za-z0-9_])#(?=[^\s#])`, // #tag
-    String.raw `(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])`, // emphasis underscore, not snake_case
-].join('|'), 'g');
-function escapeText(s) {
-    return s.replace(MARKUP, (m) => {
-        if (m.length > 1 && m[0] === '<')
-            return '`' + m + '`';
-        if (m === '`')
-            return '&#96;'; // a bare backtick would pair with a wrapped span in the linter's eyes
-        return m.replace(/./g, '\\$&');
-    });
-}
-/** A task/project name as literal markdown text (link text or a bold heading): code spans kept, everything else escaped. Deterministic, so a rerun renders the same bytes. */
-export function mdLiteral(name) {
-    const s = oneLine(name);
-    let out = '', at = 0;
-    for (const m of s.matchAll(CODE_SPAN)) {
-        const body = m[2].trim();
-        if (body.startsWith('=') || body.startsWith('$='))
-            continue; // Dataview would run it: escaped as plain text
-        out += escapeText(s.slice(at, m.index)) + m[0];
-        at = m.index + m[0].length;
-    }
-    return out + escapeText(s.slice(at));
-}
-function renderClosed(rec) {
-    if (!rec.closed.length)
-        return 'none';
-    const groups = new Map();
-    for (const c of rec.closed)
-        groups.set(c.project, [...(groups.get(c.project) ?? []), c]);
-    return [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-        .map(([p, cs]) => [`**${mdLiteral(p)} (${cs.length})**`, ...cs.map((c) => `- ${c.time} ${SEP} [${mdLiteral(c.task)}](omnifocus:///task/${c.id})`)].join('\n'))
-        .join('\n\n');
-}
-const SUMMARY_CALLOUT = /^>\s*\[!ai\][+-]?\s*Summary/im;
-/** `text` without its Summary callout: the header line and the `>` lines that follow it. */
-function dropCallout(text) {
-    const lines = text.split('\n');
-    const at = lines.findIndex((l) => SUMMARY_CALLOUT.test(l));
-    if (at < 0)
-        return text;
-    let end = at + 1;
-    while (end < lines.length && /^>/.test(lines[end]))
-        end++;
-    return [...lines.slice(0, at), ...lines.slice(end)].join('\n').trim();
-}
-/**
- * True when the note's Evening Wind Down section holds a Summary callout with real text: not the "none yet" placeholder
- * and not a failed run ("AI unavailable: ..."), which should be tried again. `--keep-summary` leaves such a callout alone.
- */
-export function hasRealSummary(note) {
-    if (!note)
-        return false;
-    const lines = (currentSection(note) ?? note).split('\n');
-    const at = lines.findIndex((l) => SUMMARY_CALLOUT.test(l));
-    if (at < 0)
-        return false;
-    const body = [];
-    for (let i = at + 1; i < lines.length && /^>/.test(lines[i]); i++)
-        body.push(lines[i].replace(/^>\s?/, '').trim());
-    const text = body.join(' ').trim();
-    return text !== '' && text !== 'none yet' && !/^AI unavailable:/i.test(text);
-}
-/** The section for the note: ours rebuilt, the rest kept from `existing` (the current section text, or null). */
-export function renderSection(rec, existing, summary) {
-    let preamble = '';
-    const kept = new Map();
-    const extra = [];
-    let separator = false;
-    if (existing !== null) {
-        let lines = existing.split('\n').slice(1); // drop the heading line
-        while (lines.length && lines[0]?.trim() === '')
-            lines.shift();
-        if (lines[0]?.trim() === '---') {
-            separator = true;
-            lines.shift();
-        }
-        while (lines.length && lines[lines.length - 1]?.trim() === '')
-            lines.pop();
-        if (lines[lines.length - 1]?.trim() === '---') {
-            separator = true;
-            lines.pop();
-        }
-        const outside = outsideFences(lines);
-        let cur = null;
-        let buf = [];
-        const flush = () => {
-            const body = buf.join('\n').trim();
-            if (cur === null)
-                preamble = body;
-            else if (cur === OURS) { /* rebuilt below */ }
-            else if (HUMAN_SUBSECTIONS.includes(cur))
-                kept.set(cur, body);
-            else
-                extra.push([cur, body]);
-        };
-        lines.forEach((l, i) => {
-            if (outside[i] && /^### /.test(l)) {
-                flush();
-                cur = l.trimEnd();
-                buf = [];
-            }
-            else
-                buf.push(l);
-        });
-        flush();
-    }
-    const parts = [SECTION_HEADING, ''];
-    if (summary) {
-        preamble = dropCallout(preamble);
-        parts.push(summary, '');
-    } // a new summary replaces the callout as a whole
-    else if (!SUMMARY_CALLOUT.test(preamble))
-        parts.push(SUMMARY_PLACEHOLDER, '');
-    if (preamble)
-        parts.push(preamble, '');
-    parts.push(OURS, renderClosed(rec), '');
-    for (const h of HUMAN_SUBSECTIONS) {
-        const body = kept.get(h) ?? '';
-        parts.push(h, body === '' || body === 'none' ? 'none' : body, '');
-    }
-    for (const [h, body] of extra)
-        parts.push(h, body, '');
-    if (separator)
-        parts.push('---', '');
-    return parts.join('\n');
-}
-/** Put `section` into the note: replace the existing one, or append at the end when missing. */
-export function applySection(note, section) {
-    const b = sectionBounds(note, SECTION_HEADING);
-    if (!b)
-        return (note.endsWith('\n') ? note : note + '\n') + '\n' + section;
-    const lines = note.split('\n');
-    const tail = lines.slice(b.end);
-    const block = section.replace(/\n+$/, '').split('\n');
-    return [...lines.slice(0, b.start), ...block, ...(tail.length ? ['', ...tail] : [''])].join('\n');
-}
-/** The current section text (heading to the line before the next heading), or null. */
-export function currentSection(note) {
-    const b = sectionBounds(note, SECTION_HEADING);
-    return b ? note.split('\n').slice(b.start, b.end).join('\n') : null;
+/** The link the plug-in opens: runs the macro in `vault` with the record. */
+export function endOfDayLink(vault, record) {
+    const q = [['vault', vault], ['choice', CHOICE], ['value-record', JSON.stringify(record)], ['value-macro', String(MACRO_VERSION)]];
+    return 'obsidian://quickadd?' + q.map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 }

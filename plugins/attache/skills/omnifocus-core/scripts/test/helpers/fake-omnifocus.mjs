@@ -34,6 +34,8 @@ export function loadBundleCore(tasks = TASKS, projects = PROJECTS) {
     flattenedProjects: { forEach: (f) => projects.forEach(f) },
     Task: { Status: { Completed: 'Completed', Dropped: 'Dropped' } },
     Project: { Status: {}, byIdentifier: () => null },
+    tags: [{ id: { primaryKey: 'g' }, name: 'Routine🔁', status: 'Active', children: [], remainingTasks: [] }],
+    Tag: { Status: { Active: 'Active', Dropped: 'Dropped' } },
   };
   return new Function(...Object.keys(env), 'return ' + src.slice(src.indexOf('(() => {')))(...Object.values(env));
 }

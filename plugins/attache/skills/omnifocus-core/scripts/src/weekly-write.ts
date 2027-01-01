@@ -1,8 +1,8 @@
 /**
- * Write the weekly record into a weekly note through a guarded writer (same NoteIO as end-of-day).
+ * Write the weekly record into a weekly note through a guarded writer (NoteIO in note-write.ts).
  * A missing note is made from the weekly journal's template only with `create`; rerun-safe: nothing is written when nothing changed.
  */
-import { applyWhole, readOrCreate, type NoteIO } from './eod-write.js';
+import { applyWhole, readOrCreate, type NoteIO } from './note-write.js';
 import { applyJournal, journalName, journalNotePath, loadJournal, type Journal } from './journals.js';
 import { isoWeekRange, mergeWeekNote, type WeekRecord } from './weekly.js';
 
