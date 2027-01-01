@@ -103,6 +103,12 @@ export function differByOneWord(a, b) {
     const [p, q] = [x[at[0]], y[at[0]]];
     return /\d/.test(p + q) || editDistance(p, q) > 2;
 }
+/** An approval (Decide:) and the step that applies it are a pair by design (docs/reference/note-template.md). */
+function decideAndApply(a, b) {
+    const kind = (s) => /^\s*(Decide|Apply):/i.exec(s)?.[1].toLowerCase();
+    const [x, y] = [kind(a), kind(b)];
+    return !!x && !!y && x !== y;
+}
 export function auditProject(facts, opts = {}) {
     const findings = [];
     const notChecked = [];
@@ -178,7 +184,7 @@ export function auditProject(facts, opts = {}) {
     const byId = new Map(open.map((t) => [t.id, t]));
     for (const [a, b] of facts.similar) {
         const x = byId.get(a), y = byId.get(b);
-        if (x && y && !differByOneWord(x.name, y.name))
+        if (x && y && !differByOneWord(x.name, y.name) && !decideAndApply(x.name, y.name))
             add('similar', x, 'Looks like a duplicate of "' + y.name + '" (' + y.id + ').');
     }
     if (!opts.prStates) {
