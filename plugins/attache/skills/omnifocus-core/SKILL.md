@@ -59,6 +59,8 @@ scripts/ofo update <id> --repeat-type FromCompletion --anchor DeferDate  # Regul
 scripts/ofo search "meeting"                 # Search active tasks by name/note
 scripts/ofo search "review" --project "Misc Financial"  # ...within one project
 scripts/ofo project audit <id|name> [--prs]   # What no longer matches reality (finished groups, stale Now, waits on closed tasks, tags, duplicates); changes nothing
+scripts/ofo project digest <id|name> [--prs]  # A project review in one read: interval, days since review, next step, groups, untouched tasks, audit findings
+scripts/ofo projects review --load [--weeks N]  # Reviews per coming week at the current intervals (overdue, steadyPerWeek)
 scripts/ofo similar "monthly review"          # Active tasks with similar names (duplicate check); --id <id>, --min 0.5
 scripts/ofo project update <id> --review-every 2 weeks --next-review 2026-11-24  # Review interval; stagger next review dates
 scripts/ofo project update <id> --single-actions        # Make a single-action list (--not-single-actions undoes)
