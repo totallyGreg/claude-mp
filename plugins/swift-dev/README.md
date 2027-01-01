@@ -51,7 +51,7 @@ Pull it into Swift projects so code and tooling follow current practice for apps
 
 | Version | Date | Issue | Summary | Conc | Comp | Spec | Disc | Desc | Overall |
 |---------|------|-------|---------|------|------|------|------|------|---------|
-| 2.1.0 | 2027-01-01 | - | Connect an agent to Xcode: bridge setup and approval, which tool for what, traps, and linking Apple's own skills so an Xcode update can't break them silently | 100 | 90 | 100 | 100 | 100 | 98 |
+| 2.1.0 | 2027-01-01 | - | Connect an agent to Xcode: bridge setup and approval, which tool for what, traps, and linking Apple's own skills so an Xcode update can't break them silently. 2.1.1: `#Preview` replaces the deprecated `PreviewProvider` example, April 2027 App Store SDK minimums | 100 | 90 | 100 | 100 | 100 | 98 |
 | 2.0.0 | 2026-10-26 | - | Rebaselined on Swift 6.2–6.4 / macOS 26–27: approachable concurrency, Swift Testing, macOS apps, project tooling and CLT-only references; SKILL.md 263→113 lines | 100 | 90 | 100 | 100 | 100 | 98 |
 | 1.2.0 | 2025-01-25 | #19 | Conciseness refactoring: SKILL.md reduced 70% (897→272 lines), all 11 reference files integrated | 82 | 80 | 80 | 100 | - | 84 |
 | 1.1.0 | 2025-12-01 | - | Enhanced Objective-C to Swift 6 migration support, improved tooling and dedicated migration guide | - | - | - | - | - | - |

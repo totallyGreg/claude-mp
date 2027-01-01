@@ -2,7 +2,7 @@
 name: swift-dev
 description: Current Swift and Apple-platform practice for apps on macOS 26 and macOS 27 (Swift 6.2–6.4, Xcode 26/27) — approachable concurrency, Swift Testing, Liquid Glass, menu bar apps, toolchain, linting and release tooling. Use when asked to "set up a Swift project", "review this Swift code", "fix a Swift 6 concurrency error", "write Swift Testing tests", "adopt Liquid Glass", "build a menu bar app", "notarize a Mac app", "build with Command Line Tools only", "connect Claude Code to Xcode", or "migrate Objective-C to Swift". Do NOT use for Xcode-shipped SwiftUI or App Intents API detail when Apple's own Xcode skills are installed (use swiftui-specialist / app-intents-specialist), or for non-Swift languages.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
 license: MIT
 compatibility: claude-code. Python scripts need python3; guidance targets Swift 6.2+ and macOS 26+.
 ---
@@ -16,7 +16,7 @@ What "current" means for a Swift app today, and where the deeper guidance lives.
 | | Floor | Latest |
 |---|---|---|
 | macOS | 26 (Tahoe) | 27 |
-| Xcode | 26.x (Swift 6.3) | 27.x (Swift 6.4, Apple silicon only) |
+| Xcode | 26.x (Swift 6.3) | 27.x (Swift 6.4, Apple silicon only; 27.3 needs macOS 26.6+) |
 | Language mode | Swift 6, with approachable concurrency | |
 
 Support the latest macOS and one back. Build a **deprecation canary** at the newest deployment target — deprecation warnings only fire at the target you build for, so the floor build is blind to them. Gate new APIs with `if #available(macOS 27, *)`; most 27 SwiftUI APIs do not back-deploy.

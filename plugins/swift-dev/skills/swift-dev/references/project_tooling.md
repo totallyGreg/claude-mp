@@ -156,6 +156,7 @@ Keep `xcodebuild` and `swift build` as the gate: they run in CI and need no wind
 - Listing tools needs no approval, so a full tool list doesn't prove that calls will work. Make one real call.
 - Pass the `workspaceIdentifier` that `XcodeListWorkspaces` returns. Without it the headless server may answer "No workspaces are currently open" while the project is open in the window.
 - Reading the code is not a render. If `RenderPreview` is unavailable, say the preview wasn't checked.
+- A render shows layout, not feel. Ask the user to judge scrolling, animation and responsiveness in the running app.
 
 **Apple's own skills**
 
@@ -182,6 +183,8 @@ Guessing the app's path (`find DerivedData -name MyApp.app | head -1`) launches 
 The same applies when reading a crash report: check `app_version` and the process path before debugging HEAD.
 
 ## Release: signing and notarization
+
+App Store: from April 2027, uploads must be built with the 27 SDK for iOS, iPadOS, tvOS, visionOS or watchOS, and iOS and iPadOS apps must target iOS 15 or later. Apple lists no macOS minimum and gives no day; check [Apple's submission requirements](https://developer.apple.com/app-store/submissions/) before a release.
 
 Outside the App Store:
 
