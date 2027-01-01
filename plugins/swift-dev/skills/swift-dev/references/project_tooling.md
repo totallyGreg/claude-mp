@@ -11,6 +11,7 @@ Toolchain, build gates, linting, launching and releasing a Swift app on macOS 26
 - [swift format](#swift-format)
 - [Ratchets](#ratchets)
 - [Editor and agent diagnostics](#editor-and-agent-diagnostics)
+- [Connect an agent to Xcode](#connect-an-agent-to-xcode)
 - [Launch the binary you just built](#launch-the-binary-you-just-built)
 - [Release: signing and notarization](#release-signing-and-notarization)
 - [Command Line Tools only builds](#command-line-tools-only-builds)
@@ -119,7 +120,52 @@ For costs you can count but can't remove today — `@unchecked Sendable`, `nonis
 
 - `sourcekit-lsp` ships with Xcode (`xcrun --find sourcekit-lsp`). A `.sourcekit-lsp/config.json` that turns on background indexing and passes `-warnings-as-errors` gives the same errors as the package build in seconds.
 - It indexes SwiftPM targets from `Package.swift`. An `.xcodeproj` app target needs `xcode-build-server` to be indexed; otherwise use Xcode (or its MCP bridge's code-issue refresh) for app-target files and `xcodebuild` as the truth.
-- Xcode 27 ships agent skills (SwiftUI, App Intents, accessibility, test modernization); link them into a project's `.claude/skills/` rather than copying, and re-link after an Xcode update.
+- For app targets, previews and Apple's own skills, [connect the agent to Xcode](#connect-an-agent-to-xcode).
+
+## Connect an agent to Xcode
+
+Xcode is an MCP server: an outside agent can build, test, render previews, read a file's compiler errors and search Apple's documentation through it. Commands and tool names below were checked on Xcode 27.3; the bridge needs 26.3 or later, and `xcrun mcp-server` and `xcrun agent` need 27.
+
+**Set up, once per project**
+
+1. In Xcode, Settings > Intelligence > Model Context Protocol: turn on Xcode Tools.
+2. Register the bridge. Project scope writes `.mcp.json`, so the whole team gets it:
+   ```bash
+   claude mcp add --scope project xcode-tools -- xcrun mcpbridge
+   ```
+   Other MCP clients take the same command (`xcrun`) and argument (`mcpbridge`).
+3. Open the project in Xcode, then call any Xcode tool. Xcode approves each agent separately, and the user has to click Allow.
+4. Check with `xcrun mcp-server status`: it lists the permitted agents and folders.
+
+For work without the Xcode window, the user runs `sudo xcrun mcp-server enable` and `sudo xcrun mcp-server allow-folder <project>`; `xcrun mcp-server open <workspace>` then opens it. Never suggest `--unsafe-always-allow-all-agents`.
+
+**Which tool for what**
+
+| Need | Tool |
+|---|---|
+| Errors in one app-target file, without a full build | `XcodeRefreshCodeIssuesInFile` |
+| Build, then read the errors | `BuildProject`, `GetBuildLog` |
+| Evidence of how a view looks | `RenderPreview` |
+| Run only the tests that matter | `GetTestList`, `RunSomeTests` |
+| Current API detail | `DocumentationSearch` |
+
+Keep `xcodebuild` and `swift build` as the gate: they run in CI and need no window.
+
+**Traps**
+
+- Listing tools needs no approval, so a full tool list doesn't prove that calls will work. Make one real call.
+- Pass the `workspaceIdentifier` that `XcodeListWorkspaces` returns. Without it the headless server may answer "No workspaces are currently open" while the project is open in the window.
+- Reading the code is not a render. If `RenderPreview` is unavailable, say the preview wasn't checked.
+
+**Apple's own skills**
+
+Xcode 27 ships agent skills (SwiftUI, App Intents, accessibility, test modernization). This prints the folder that holds them:
+
+```bash
+xcrun agent plugin path --plugin-format claude    # …/ExportedPlugins/<Xcode build>/claude
+```
+
+Link the folders under `skills/` into the project's `.claude/skills/` rather than copying them, and keep the links out of git because they point into `~/Library`. The path contains the Xcode build number, so **every Xcode update can break the links silently**: compare each link with the current path in the project's health check, and re-link when they differ. Don't load the whole plugin beside `.mcp.json`; it registers the bridge a second time.
 
 ## Launch the binary you just built
 
