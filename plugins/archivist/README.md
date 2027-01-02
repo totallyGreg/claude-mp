@@ -64,6 +64,7 @@ The archivist prints the command that creates `~/.config/archivist/local.md` on 
 vault_path: /Users/username/Documents/MyVault
 curator_write_zones: 700 Notes, 600 Projects
 move_source_zones: Inbox 📥   # optional: folders notes may be moved OUT of, never written into
+full_access_vaults: notes-test # optional: other vaults agents may write to, in any folder (see `--vault` below)
 untrusted_zones: Inbox 📥     # optional: raw web clippings; the hooks ask the main session, and deny subagents, before a clipping is read
 ```
 
@@ -83,7 +84,10 @@ vault-write check new.md                                           # lint only
 vault-write force …                                                # may skip base/zone checks: ask the user first
 vault-write move-batch --manifest moves.json [--dry-run]           # move many notes: one confirmation, one snapshot
 vault-write audit --since 2h                                       # changed files no ledger entry explains
+vault-write apply "Any/note.md" --vault notes-test --from new.md   # another vault, listed in full_access_vaults
 ```
+
+**Other vaults.** Every command but `check` takes `--vault NAME`, the name of a vault Obsidian knows. It works when you listed that vault in `full_access_vaults`; any folder but the dot-folders is then writable, with the same hash check, lint and snapshot, so list only vaults where that is fine. An unlisted vault is refused with the line to add. Naming the configured vault keeps its zones, even if it is listed. `--sandbox` is short for `--vault "Obsidian Sandbox"`, which needs no config.
 
 `apply` refuses writes outside the configured zones and writes over a note that changed since `--base` (the *stable* hash ignores trailing whitespace and `date modified`). It blocks unclosed code fences, callout lines indented 4+ spaces after `>`, unbalanced backticks, the Templater opener outside `900 📐Templates/`, and inline code that starts with `$=` (DataviewJS runs JavaScript; `= expr` inline queries are read-only and allowed; fenced blocks aren't linted), warns on unresolved wikilinks and on inline `=` Dataview queries outside templates, commits a git snapshot of the note first, then writes atomically and verifies. It never deletes or moves notes. Output is one line of JSON; exit codes 0 ok, 2 refused, 3 lint.
 
@@ -99,7 +103,7 @@ vault-write audit --since 2h                                       # changed fil
 - **zone-checked for everyone:** `templater:create-from-template file=` and a QuickAdd `vars.path`; other QuickAdd runs ask.
 - **ask** for `move`, `rename`, `command`, `template:insert`, `base:create`, `history:restore`, `sync:restore` and plugin/theme installs. For `move`/`rename` the source and destination are zone-checked: an archivist role is **denied** when either is outside its zones (or `path=`/`to=` is missing); the source may instead be in `move_source_zones`; other callers get the ask plus a warning when the destination is outside the zones.
 - **deny, for every caller, any write to the zone config** (`~/.config/archivist/`, `$XDG_CONFIG_HOME/archivist/`, `$ARCHIVIST_LOCAL_MD`), because the zones it defines are the policy and an agent must not widen its own. Covered (`hooks/write_rules.py`): redirects, `tee`, `cp`/`mv`/`install`/`rsync`/`ln`/`rm`/`touch`/`dd`, `sed -i`/`perl -i`, `find -delete`, and python/node/ruby code that names the path with a write call; symlinks, `~`, `$HOME`, `cd` and globs are resolved. Reads are allowed. A command that names the config and the guard can't classify (an unexpandable variable, an unknown program, interpreter code with no write call) asks. The reason tells the user to run the command with `!`. The Write/Edit/NotebookEdit guard denies it too.
-- **Sandbox Vault** (Help → Open Sandbox Vault): the same rules, checked against that vault. `obsidian vault="Obsidian Sandbox" …` writes pass with an explicit `path=` outside the dot-folders, and `vault-write … --sandbox` writes there with the usual hash check, lint and snapshot.
+- **Sandbox Vault** (Help → Open Sandbox Vault): the same rules, checked against that vault. `obsidian vault="Obsidian Sandbox" …` writes pass with an explicit `path=` outside the dot-folders, and `vault-write … --sandbox` writes there with the usual hash check, lint and snapshot. A vault listed in `full_access_vaults` works the same way, by its own name; any other vault is refused.
 - **ask, and deny for any subagent,** whatever shows itself in Obsidian and takes your focus: `open`, `daily`, `tab:open`, `search:open`, `history:open`, `sync:open`, `reload`, `restart`, an `open`/`newtab` flag, any command on a vault that isn't open, and macOS `open obsidian://…`.
 - **ask** for any other write into the vault or the Sandbox Vault from a caller that isn't an archivist role: a redirect, `tee`, `cp`/`mv`/`rm`/`rsync`/`ln` into it, `sed -i`/`perl -i`, `find -delete`/`-exec`, `git checkout`/`restore`/`reset`/`clean` in it, or a python/node/ruby/osascript script (or one run from a directory in the vault) that names it. Reads (`cat`, `grep`, `rg`, `ls`, `find`, `awk`, `jq`, `head`) are not asked. The archivist roles are denied (above).
 
@@ -184,6 +188,7 @@ Overall score: **71%** ([#160](https://github.com/totallyGreg/claude-mp/issues/1
 
 | Version | Date | Issue | Summary |
 |---------|------|-------|---------|
+| 2.10.0 | 2027-01-01 | - | `vault-write --vault NAME` and `obsidian vault="NAME" …` can write to any vault the user lists in the new `full_access_vaults` config key, not just the Sandbox Vault. Unlisted vaults are refused with the line to add; the configured vault keeps its zones when named. `--sandbox` works as before. |
 | 2.9.0 | 2026-12-30 | - | Vault edits go through Obsidian or `vault-write` in every vault, and agents never take your focus. The guard used to refuse correct CLI writes to the Sandbox Vault and let direct file writes through; now it's the reverse. Both agents are denied Edit/Write on any vault file; commands that show something in Obsidian ask, and are denied to subagents. New `vault-write --sandbox`. `/session-log` writes its sections with `vault-write`, not Edit. vault-curator 1.25.3 (92) |
 | 2.8.9 | 2026-12-28 | - | Two plan docs use a home-relative path instead of an absolute one. |
 | 2.8.8 | 2026-12-28 | - | `session-log` Linking convention uses generic example links (placeholder hosts and channel id). |

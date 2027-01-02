@@ -22,8 +22,8 @@ match reliably (a `*` in the middle of a rule spans one token, so argument order
     with path= outside the write zones     -> deny
 - templater:create-from-template file=…   -> the same vault= rule, and file= zone-checked
 - quickadd:run / quickadd:run-template     -> vars.path zone-checked when given, else ask
-- any of these with vault="Obsidian Sandbox" (tests) -> checked against the Sandbox Vault instead: every
-    folder but the dot-folders is a zone (vault-write's sandbox_config, the same as its --sandbox)
+- any of these with vault="Obsidian Sandbox", or a vault in the user's full_access_vaults -> checked against that
+    vault instead: every folder but the dot-folders is a zone (vault-write's --vault)
 - whatever shows itself in Obsidian: open, daily, tab:open, search:open, …, an `open`/`newtab` flag, a
     vault that isn't open, macOS `open obsidian://…` -> ask, any subagent -> deny. It takes the user's focus
 - obsidian move/rename/command/template:insert/history:restore/sync:restore,
@@ -230,12 +230,13 @@ def vault_roots(vw, cfg, role: str | None) -> list[Path]:
 
 
 def config_for(vault: str | None, vw, cfg):
-    """The config a call is checked against: the Sandbox Vault's when it names that vault, else the user's."""
-    if cfg and _vault_key(vault or "") == _vault_key(vw.SANDBOX):
+    """The config a call is checked against: the named vault's when the user opened it to agents (the Sandbox Vault,
+    full_access_vaults), else the configured one's."""
+    if cfg and vault:
         try:
-            return vw.sandbox_config()
+            return vw.load_config(vault)
         except vw.Refused:
-            pass  # not a vault Obsidian knows: the usual vault= rule refuses it
+            pass  # not listed, or not a vault Obsidian knows: the usual vault= rule refuses it
     return cfg
 
 
@@ -600,7 +601,7 @@ def check_role_shell(toks: list[str], role: str, cwd: Path, roots: list[Path]) -
     deny = ("deny", f"Archivist policy: the {role} works on the vault only through `obsidian` and `vault-write` "
             "(and the archivist's scripts), so Obsidian can track every change. Read notes with your read/grep/find "
             "tools; write with `vault-write`; move, rename and set properties with `obsidian`. The Sandbox Vault is no "
-            "exception: `vault-write apply --sandbox`, `obsidian vault=\"Obsidian Sandbox\" …`.")
+            "exception: `vault-write apply --sandbox`, `obsidian vault=\"Obsidian Sandbox\" …`. For another vault: `--vault NAME`.")
     if any(_inside(cwd, root) for root in roots):
         return deny
     # The vault's path inside a longer argument (code for -c, a --flag=… value). A path the code builds

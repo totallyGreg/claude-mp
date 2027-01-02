@@ -46,7 +46,7 @@ def decide(payload: dict, vw, cfg) -> tuple[str, str] | None:
     if root is None:
         return None
     rel = p.relative_to(root).as_posix()
-    flag = " --sandbox" if root.name == vw.SANDBOX else ""
+    flag = "" if root == cfg["root"] else " --sandbox" if root.name == vw.SANDBOX else f' --vault "{root.name}"'
     if role:
         return "deny", (f"Archivist policy: {rel} is in the vault {root.name}, which the {role} changes only through Obsidian "
                         f"or `vault-write`, so every change is tracked. Edit a draft outside the vault, then "

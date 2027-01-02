@@ -116,3 +116,67 @@ def test_sandbox_cli_write_is_logged_against_the_sandbox(vault, sandbox):
     ledger = Path(os.environ["XDG_STATE_HOME"]) / "archivist" / "ledger.jsonl"
     entry = json.loads(ledger.read_text().splitlines()[-1])
     assert "Obsidian Sandbox" in json.dumps(entry) and entry["path"] == "x.md"
+
+
+# --- full_access_vaults: other vaults the user lists -----------------------------------------------
+
+@pytest.fixture
+def testing_vault(vault, sandbox, tmp_path):
+    """A vault the user listed, another they didn't (Other), and the configured one, all open in Obsidian."""
+    root = tmp_path / "notes-test"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    obs = Path(os.environ["ARCHIVIST_OBSIDIAN_JSON"])
+    vaults = json.loads(obs.read_text())["vaults"]
+    vaults["b"]["open"] = True
+    vaults |= {"c": {"path": str(root), "open": True}, "d": {"path": str(vault), "open": True}}
+    obs.write_text(json.dumps({"vaults": vaults}))
+    with open(os.environ["ARCHIVIST_LOCAL_MD"], "a") as f:
+        f.write("full_access_vaults: notes-test, vault\n")
+    return root.resolve()
+
+
+def test_vault_write_to_a_listed_vault(vault, testing_vault):
+    code, out = vw("apply", "Any Folder/x.md", "--vault", "Notes-Test", "--from", "-", text="# X\n")
+    assert code == 0 and (testing_vault / "Any Folder/x.md").read_text() == "# X\n" and not list(vault.iterdir())
+    assert vw("apply", ".obsidian/app.json", "--vault", "notes-test", "--from", "-", text="{}")[0] == 2
+    assert vw("config")[1]["full_access_vaults"] == ["notes-test", "vault"]
+
+
+def test_vault_write_refuses_an_unlisted_vault(testing_vault, other_vault):
+    code, out = vw("apply", "x.md", "--vault", "Other", "--from", "-", text="x\n")
+    assert code == 2 and "full_access_vaults: notes-test, vault, Other" in out["detail"] and not list(other_vault.iterdir())
+
+
+@pytest.mark.parametrize("name", ["vault", "VAULT"])
+def test_the_configured_vault_keeps_its_zones(vault, testing_vault, name):
+    """Even when it is listed: naming it is not a way around its zones."""
+    assert vw("apply", "Elsewhere/x.md", "--vault", name, "--from", "-", text="x\n")[0] == 2
+    assert vw("config", "--vault", name)[1]["curator_write_zones"] == ["Notes"]
+    assert decide(f'obsidian vault="{name}" append path="Elsewhere/x.md" content="a"', ARCHITECT) == "deny"
+
+
+def test_two_vaults_with_one_name_are_refused(testing_vault, tmp_path):
+    twin = tmp_path / "copy" / "notes-test"
+    twin.mkdir(parents=True)
+    obs = Path(os.environ["ARCHIVIST_OBSIDIAN_JSON"])
+    known = json.loads(obs.read_text())
+    known["vaults"]["e"] = {"path": str(twin), "open": False}
+    obs.write_text(json.dumps(known))
+    code, out = vw("apply", "x.md", "--vault", "notes-test", "--from", "-", text="x\n")
+    assert code == 2 and "2 vaults" in out["detail"]
+
+
+@pytest.mark.parametrize("command,expected", [
+    ('obsidian vault="notes-test" create path="Any/x.md" content="a"', None),
+    ('obsidian vault="notes-test" create path=".obsidian/x.json" content="a"', "deny"),
+    ('obsidian vault="Other" create path="Any/x.md" content="a"', "deny"),
+])
+def test_cli_writes_follow_the_list(testing_vault, command, expected):
+    assert decide(command, ARCHITECT) == decide(command) == expected
+
+
+def test_the_file_guard_names_the_right_flag(testing_vault):
+    payload = {"tool_name": "Write", "tool_input": {"file_path": str(testing_vault / "x.md")}, "agent_type": ARCHITECT}
+    p = subprocess.run(["python3", str(ROOT / "hooks" / "vault_file_guard.py")], input=json.dumps(payload), capture_output=True, text=True)
+    assert '--vault \\"notes-test\\"' in p.stdout and '"deny"' in p.stdout
