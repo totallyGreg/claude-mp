@@ -33,11 +33,15 @@ designated_output_zones: 800 Generated/
 <!-- names, search and moves are not asked. Leave it out and nothing changes. -->
 <!-- untrusted_zones: Inbox/ -->
 
+<!-- Other vaults agents may write to, by name, in ANY folder but the dot-folders (`vault-write --vault NAME`). -->
+<!-- For testing vaults; the vault above keeps its zones. The Sandbox Vault is always allowed. -->
+<!-- full_access_vaults: notes-test -->
+
 
 <!-- ============================================================ -->
 <!-- OPTION B: Multiple vaults (named-profile format)             -->
 <!-- Not supported by vault-write: it refuses a config with a     -->
-<!-- vaults: key, so guarded writes stop. Use OPTION A per vault.  -->
+<!-- vaults: key, so guarded writes stop. Use full_access_vaults above.  -->
 <!-- ============================================================ -->
 
 # vaults:

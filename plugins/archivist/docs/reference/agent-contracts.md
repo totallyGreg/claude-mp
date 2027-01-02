@@ -109,7 +109,8 @@ binary; they exercise the hook and `vault-write` with fixtures (`tests/`).
 
 - `obsidian` CLI: `vault="Obsidian Sandbox"`.
 - `vault-write`: add `--sandbox` (every folder but the dot-folders is a zone; the sandbox folder must be a git
-  repo). No scratch config. Never edit the user's `local.md` for a test.
+  repo). No scratch config. Never edit the user's `local.md` for a test. Another testing vault works with
+  `--vault NAME` once the user lists it in `full_access_vaults`.
 - The rules are the same as in the user's vault: no Edit, Write, `cp` or redirect into the sandbox folder, and
   nothing that shows itself in Obsidian (`open`, `daily`, `tab:open`, `obsidian://`). The guard enforces both.
   Give the user a link to what they should look at.

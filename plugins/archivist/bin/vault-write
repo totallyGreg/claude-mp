@@ -18,8 +18,9 @@ Usage:
     vault-write move-batch --manifest moves.json [--role ROLE] [--dry-run]
     vault-write audit [--since 1d|2h|30m|ISO-TIME]
 
-Every command but `check` takes `--sandbox`: act on Obsidian's Sandbox Vault instead of the configured one, any
-folder but the dot-folders, either role. For tests; no scratch config needed.
+Every command but `check` takes `--vault NAME`: act on another vault Obsidian knows, if the user listed it in
+full_access_vaults (any folder but the dot-folders, either role). Naming the configured vault keeps its zones.
+`--sandbox` is short for `--vault "Obsidian Sandbox"`, Obsidian's Sandbox Vault, which needs no config.
 
 <note> is a vault-relative path ("600 Projects/x/y.md") or an absolute path inside the vault.
 Output is one line of JSON. Exit codes: 0 ok, 1 usage/IO error, 2 refused by policy, 3 lint errors.
@@ -29,6 +30,7 @@ a `.local.md` inside the plugin cache; it says where to move one if it finds it.
     vault_path, architect_write_zones, curator_write_zones, designated_output_zones,
     move_source_zones (folders a move-batch may take notes OUT of; never a write target),
     untrusted_zones (raw web clippings: the guard hooks ask before an agent reads a note there),
+    full_access_vaults (names of other vaults `--vault` may write to, in any folder; e.g. a testing vault),
     ignore_drift_keys (default: date modified)
 It lives outside the plugin cache so updates keep it, and outside the vault so a vault write
 can't widen its own zones. `vault-write config` shows what was loaded and what the vault says.
@@ -143,18 +145,42 @@ def obsidian_vaults() -> dict[Path, bool]:
         return {}
 
 
-def sandbox_config() -> dict:
-    """Obsidian's Sandbox Vault, for tests: same write path (hash, lint, snapshot), every folder a zone."""
-    root = next((v for v in obsidian_vaults() if v.name == SANDBOX), None)
-    if root is None or not root.is_dir():
-        raise Refused(f"Obsidian doesn't know a vault named {SANDBOX!r}; open it once with Help → Open Sandbox Vault")
-    return {"root": root, "zones": ["."], "by_key": {k: ["."] for k in ZONE_KEYS}, "move_sources": [], "untrusted": [],
-            "ignore_keys": list(DEFAULT_IGNORE_KEYS), "config": "--sandbox"}
+def vault_key(name: str) -> str:
+    """Obsidian matches vault names case-insensitively; macOS may hand us NFD."""
+    return nfc(name).casefold()
 
 
-def load_config(sandbox: bool = False) -> dict:
-    if sandbox:
-        return sandbox_config()
+def full_access_config(name: str, configured: dict | None) -> dict:
+    """The Sandbox Vault, or a vault the user listed in full_access_vaults: same write path (hash, lint, snapshot),
+    every folder a zone."""
+    listed = [SANDBOX, *(configured["full_access"] if configured else [])]
+    if vault_key(name) not in map(vault_key, listed):
+        raise Refused(f"the vault {name!r} isn't listed for writing. The user can add it to {config_path()}: "
+                      f"full_access_vaults: {', '.join([*listed[1:], name])}")
+    roots = [v for v in obsidian_vaults() if vault_key(v.name) == vault_key(name) and v.is_dir()]
+    if not roots:
+        how = "Help → Open Sandbox Vault" if vault_key(name) == vault_key(SANDBOX) else "Open folder as vault"
+        raise Refused(f"Obsidian doesn't know a vault named {name!r}; open it once with {how}")
+    if len(roots) > 1:
+        raise Refused(f"Obsidian knows {len(roots)} vaults named {name!r}: {', '.join(map(str, roots))}; rename one")
+    return {"root": roots[0], "zones": ["."], "by_key": {k: ["."] for k in ZONE_KEYS}, "move_sources": [], "untrusted": [],
+            "full_access": [], "ignore_keys": list(DEFAULT_IGNORE_KEYS), "config": f"--vault {roots[0].name}"}
+
+
+def load_config(vault: str | None = None) -> dict:
+    """The configured vault, or the one named `vault`. The configured vault keeps its zones when it is named."""
+    if not vault:
+        return configured_vault()
+    try:
+        configured = configured_vault()
+    except Refused:
+        configured = None  # the Sandbox Vault works without a config
+    if configured and vault_key(configured["root"].name) == vault_key(vault):
+        return configured
+    return full_access_config(vault, configured)
+
+
+def configured_vault() -> dict:
     p = config_path()
     if not p.is_file():
         old = legacy_config()
@@ -180,7 +206,8 @@ def load_config(sandbox: bool = False) -> dict:
     by_key = {k: [z.strip().rstrip("/") for z in cfg.get(k, "").split(",") if z.strip()] for k in ZONE_KEYS}
     move_sources = [z.strip().rstrip("/") for z in cfg.get("move_source_zones", "").split(",") if z.strip()]
     untrusted = [z.strip().rstrip("/") for z in cfg.get("untrusted_zones", "").split(",") if z.strip()]
-    return {"root": root.resolve(), "zones": zones, "by_key": by_key, "move_sources": move_sources, "untrusted": untrusted,
+    full_access = [v.strip() for v in cfg.get("full_access_vaults", "").split(",") if v.strip()]
+    return {"root": root.resolve(), "full_access": full_access, "zones": zones, "by_key": by_key, "move_sources": move_sources, "untrusted": untrusted,
             "ignore_keys": keys, "config": str(p)}
 
 
@@ -861,7 +888,7 @@ def explained(entries: list[dict], data: bytes | None, ignore_keys: list[str]) -
 
 
 def cmd_audit(args) -> dict:
-    cfg = load_config(args.sandbox)
+    cfg = load_config(args.vault)
     root: Path = cfg["root"]
     since = parse_since(args.since)
     entries = ledger_entries(root, since)
@@ -1047,7 +1074,7 @@ def plan_links(cfg: dict, rows: list[dict], role: str) -> dict:
 
 
 def cmd_move_batch(args) -> dict:
-    cfg = load_config(args.sandbox)
+    cfg = load_config(args.vault)
     root: Path = cfg["root"]
     role = resolve_role(args.role)
     try:
@@ -1171,7 +1198,7 @@ def read_source(src: str) -> str:
 
 
 def cmd_config(args) -> dict:
-    cfg = load_config(args.sandbox)
+    cfg = load_config(args.vault)
     root = cfg["root"]
     missing = [{"zone": z, "did_you_mean": suggest(root, z)} for z in missing_zones(cfg)]
     daily = daily_notes(root)
@@ -1179,13 +1206,14 @@ def cmd_config(args) -> dict:
         daily["in_zone"] = in_zone(daily["today"], cfg["zones"])
     out = {"ok": True, "action": "config", "config": cfg["config"], "vault": str(root), "vault_name": root.name, **cfg["by_key"],
            "move_source_zones": cfg["move_sources"], "untrusted_zones": cfg["untrusted"],
+           "full_access_vaults": cfg["full_access"],
            "roles": {r: role_zones(cfg, r) for r in ROLE_ZONE_KEYS},
            "missing_zones": missing, "daily_notes": daily, "profile_drift": profile_drift(root)}
     return out
 
 
 def cmd_stat(args) -> dict:
-    cfg = load_config(args.sandbox)
+    cfg = load_config(args.vault)
     path, rel = resolve_note(cfg, args.note)
     out = {"ok": True, "action": "stat", "path": rel, "exists": path.is_file(), "in_zone": in_zone(rel, cfg["zones"]),
            "roles": roles_for(cfg, rel)}
@@ -1214,7 +1242,7 @@ def cmd_check(args) -> dict:
 
 
 def cmd_write(args, forced: bool) -> dict:
-    return write_note(load_config(args.sandbox), args.note, read_source(args.source), args.base, args.section, forced,
+    return write_note(load_config(args.vault), args.note, read_source(args.source), args.base, args.section, forced,
                       role=args.role, merged_from=args.merged_from)
 
 
@@ -1319,7 +1347,10 @@ def main(argv=None) -> int:
     a.add_argument("--since", default="1d", help="ISO time (local) or a duration: 30m, 2h, 1d (default)")
     for name, p in sub.choices.items():
         if name != "check":
-            p.add_argument("--sandbox", action="store_true", help="use Obsidian's Sandbox Vault, not the configured one")
+            which = p.add_mutually_exclusive_group()
+            which.add_argument("--vault", metavar="NAME", help="another vault, listed in full_access_vaults")
+            which.add_argument("--sandbox", dest="vault", action="store_const", const=SANDBOX,
+                               help="Obsidian's Sandbox Vault, not the configured one")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "config":

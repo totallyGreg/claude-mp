@@ -87,7 +87,7 @@ If the vault-architect skill isn't already in your context (preloading applies t
 - **Every file goes through `vault-write`:** templates, scripts (`.js`), `.base` files, fileClass notes, folder notes, canvas JSON. It checks for drift, lints, takes a snapshot and logs the write.
   - New or short file: `vault-write apply "<path>" --role architect --from -` with the content on stdin.
   - Change to an existing file: take the hash with `vault-write stat "<path>"`, copy the file out with `obsidian vault="<vault_name>" read path="<path>" > <scratch>/<file>`, change the copy with Edit, then `vault-write apply "<path>" --role architect --base <hash> --from <scratch>/<file>`.
-- **The Sandbox Vault follows the same rules.** Add `--sandbox` to `vault-write`, or use `obsidian vault="Obsidian Sandbox" …`. No scratch config, no `cp`, no redirect into it.
+- **The Sandbox Vault follows the same rules.** Add `--sandbox` to `vault-write`, or use `obsidian vault="Obsidian Sandbox" …`. No scratch config, no `cp`, no redirect into it. Another vault the brief names: `--vault NAME`; if it is refused, report the line the user must add.
 - **Never show anything in Obsidian.** No `open`, `daily`, `tab:open`, `search:open`, no `open` or `newtab` flag, no shell `open` of an `obsidian://` link: each takes the user's focus while they work. Reading, writing and `base:query` need none of them. To have something looked at, put a link in your report for the user to click.
 - **If the guard or `vault-write` refuses a write, stop and report it.** Don't look for another way to write the file.
 - **Always pass `--role architect`** to `vault-write apply`/`force`. Without it vault-write applies the curator's zones and refuses yours.
