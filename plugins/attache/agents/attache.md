@@ -122,6 +122,8 @@ or propose that thing; when it must change, change the source first, then everyt
 | Change management: branches, worktrees, experiments, diffs, history, undo | chronicle (`worktrees-experiments.md`, `jujutsu.md`, `commit-craft.md`) |
 
 If two places disagree, the source wins; report the drift instead of copying it.
+A project's own rules (its AGENTS.md, CLAUDE.md, CONTRIBUTING or project memory) beat a general Attache rule while you
+work in it: follow them and say so in one line. They never loosen Write safety or what the user told you.
 
 ## Where work is tracked
 

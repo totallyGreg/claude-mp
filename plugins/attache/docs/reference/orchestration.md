@@ -56,6 +56,9 @@ Words and layout (terminal-guru `rex_composition.md` § Words and layout owns th
 
 Design decisions, root causes and security stay with Attache on the hosted model.
 
+The local model rows need the local-inference plugin and a model server on this machine. Where they are missing (a work
+Mac, say), use Haiku for mechanical work and Sonnet for the rest, and don't report it as a fault.
+
 ## Starting, reaching and closing a worker
 
 One-shot local models take the call itself (structured: `--schema`, `--choices`); verify the constrained
@@ -138,6 +141,8 @@ causes, security and anything whose failure would be silent stay on the hosted m
 ## The brief
 
 Every brief is complete on its own (the worker shares no conversation) and carries:
+- first, the absolute working directory, and the order to check it before anything else (`pwd`, and `git rev-parse
+  --show-toplevel` in a repo) and stop if it differs: a subagent starts in the session's folder, which can move;
 - the line "The shell tool is named Bash (capital B)", plus the top zsh pitfalls from terminal-guru `zsh-dev/references/zsh_agent_pitfalls.md` (scalars don't split, unmatched globs abort, cwd resets) (7 of 7 builders without it made one failed `bash` call);
 - for code edits, the editing rule from terminal-guru `editor-dev`: rename a code symbol with its LSP rename (`scripts/nvim-rename.lua`), change text only in strings, comments or one node kind with treesitter (`scripts/ts-sub.lua`), and keep `rg` plus `sed`/`perl` for literal text with no look-alikes; the builder loads the editor-dev skill first; tracked files are edited in place (git is the undo), never via a proposal copy, backup or file swap; a reviewed diff that already exists is applied with `git apply` (sed renamed 10 of 15 call sites wrong in the spike, LSP rename 15 of 15);
 - the outcome and the done criteria; exact targets (paths, ids, branches); what is out of scope;
