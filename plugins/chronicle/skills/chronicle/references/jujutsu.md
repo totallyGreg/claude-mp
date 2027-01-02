@@ -157,6 +157,40 @@ jj rebase -r 'ancestors(feature)' -d main
 
 Because jj tracks change IDs, rebasing does not break references — other changes that depend on the rebased one are automatically updated.
 
+## Reviewing a Large Change
+
+Review your own copy of the change, and move each approved file into a separate review commit. Whatever is left in the copy is what still has to be read, so a review can stop and resume at any point. Use it for changes too large to hold in one sitting; for a small one, `jj show` is enough.
+
+```bash
+jj git fetch -b big-change                 # get the branch
+jj log -r 'main..big-change@origin'        # see what it contains
+jj show big-change@origin --stat           # see its size
+
+jj duplicate big-change@origin             # make a mutable copy; prints its change ID
+jj edit <copy-id>                          # check the copy out
+jj new --no-edit --insert-before @ --message 'review: big-change'   # empty review commit under it
+
+jj status                                  # files still to review
+jj squash <file> --use-destination-message # approve a file: move it into the review commit
+
+# when nothing is left: show only the reviewer's comments and edits
+jj interdiff --from big-change@origin --to <review-id>
+```
+
+- Write review comments straight into the files; the last command collects them. Copy them to the pull request by hand.
+- `--use-destination-message` keeps the review commit's message. Without it, jj may open an editor, which hangs an agent.
+- The copy and the review commit are local. Never push them; `jj abandon` both when the review is done.
+
+Adapted from Ben Gesoff, [Reviewing large changes with Jujutsu](https://ben.gesoff.uk/posts/reviewing-large-changes-with-jj/) (2026-03-02). Steps run on jj 0.48.0.
+
+## Workspaces as Git Worktrees
+
+Since jj 0.46, `jj workspace add <path>` in a colocated repo also creates a git worktree, so `git status`, editors and other git tools work in the new workspace. Git reports a detached HEAD there, which is normal for jj.
+
+```bash
+jj workspace add -r main ../repo-experiment   # new workspace on top of main
+```
+
 ## Revsets: Querying History
 
 jj uses a functional query language called revsets to address sets of changes:

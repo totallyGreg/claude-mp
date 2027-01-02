@@ -18,13 +18,14 @@ Core change management skill covering:
 
 | Version | Changes |
 |---------|---------|
+| 0.2.0   | jj: review a large change file by file; workspaces as git worktrees |
 | 0.1.0   | Initial release — skill with 6 reference files |
 
 ## Skill: chronicle
 
 ### Current Metrics
 
-**Score: 98/100** (Excellent) — 2026-03-28
+**Score: 98/100** (Excellent) — 2027-01-01
 
 | Dimension | Score |
 |-----------|-------|
@@ -39,4 +40,5 @@ Core change management skill covering:
 
 | Version | Date | Notes | Concs | Complx | Spec | Progr | Descr | Score |
 |---------|------|-------|-------|--------|------|-------|-------|-------|
+| 0.2.0 | 2027-01-01 | jj: review a large change file by file; workspaces as git worktrees | 100 | 90 | 100 | 100 | 100 | 98 |
 | 0.1.0 | 2026-03-28 | Initial release | 100 | 90 | 100 | 100 | 100 | 98 |

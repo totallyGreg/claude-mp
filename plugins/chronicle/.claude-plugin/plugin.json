@@ -1,7 +1,7 @@
 {
   "name": "chronicle",
-  "version": "0.1.0",
-  "description": "Opinionated guidance for managing change across documents, code, and experiments. Covers git (primary), jujutsu, and historical VCS tools with strong opinions on commit craft, branching, merge strategy, and multi-agent worktree workflows.",
+  "version": "0.2.0",
+  "description": "Change management for code, documents and content: commit craft, branching, merging, parallel experiments in worktrees, and large-change review, with git, jujutsu and subversion.",
   "author": {
     "name": "J. Greg Williams",
     "email": "283704+totallyGreg@users.noreply.github.com"
