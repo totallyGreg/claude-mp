@@ -3,7 +3,7 @@ name: chronicle
 description: This skill should be used when the user asks to "write a commit message", "write good commits", "configure a branching strategy", "configure git workflow", "fix a merge conflict", "review merge strategies", "analyze branching strategies", "run parallel experiments in git", "build a multi-agent git workflow", "add version control to documents", "convert from svn to git", "review git best practices", "write commit messages for documents", or any question about managing change across code, documents, or content using git, jujutsu, subversion, or other version control tools.
 metadata:
   author: J. Greg Williams
-  version: "0.1.0"
+  version: "0.2.0"
 compatibility: Works with any git installation; jj references require jujutsu installed
 license: MIT
 ---
@@ -143,5 +143,5 @@ Want a different paradigm entirely? →
 - **`references/branching-strategies.md`** — Trunk-based, GitHub flow, git-flow, release branching — full decision tree
 - **`references/merge-strategies.md`** — merge/rebase/squash/cherry-pick/octopus — when each is appropriate with worked examples
 - **`references/worktrees-experiments.md`** — Multi-agent experiment patterns, parallel worktrees, evaluating and integrating results
-- **`references/jujutsu.md`** — jj workflow, first-class conflicts, git↔jj mental model map, when to prefer jj
+- **`references/jujutsu.md`** — jj workflow, reviewing a large change, workspaces as git worktrees, first-class conflicts, git↔jj mental model map, when to prefer jj
 - **`references/vcs-history.md`** — RCS→CVS→SVN→Git lineage, non-code use cases, SVN in regulated environments
